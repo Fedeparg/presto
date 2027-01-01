@@ -27,14 +27,19 @@ let package = Package(
         .target(name: "Engine", dependencies: ["Metrics"]),
         // Videoclips: MusicKit JS en una vista web, que es la única vía para ver la imagen. Lo único que usa WebKit.
         .target(name: "VideoEngine", dependencies: ["Metrics"]),
+        // Looks for new versions of the app on GitHub, checks who signed them and installs them. No UI.
+        .target(name: "Updates"),
         // Pantallas y componentes. No conoce la API: trabaja con modelos de presentación.
         .target(name: "PrestoUI", dependencies: ["Metrics", "Lyrics", .product(name: "Nuke", package: "Nuke")], resources: [.process("Resources")]),
         // Une API, caché, motor e interfaz.
-        .target(name: "AppCore", dependencies: ["Metrics", "MusicAPI", "Lyrics", "Store", "LibrarySync", "Engine", "VideoEngine", "PrestoUI"], resources: [.process("Resources")]),
+        .target(name: "AppCore", dependencies: ["Metrics", "MusicAPI", "Lyrics", "Store", "LibrarySync", "Engine", "VideoEngine", "Updates", "PrestoUI"], resources: [.process("Resources")]),
         // Interfaz con datos de mentira, para desarrollarla sin red ni cuenta.
         .executableTarget(name: "UIPreview", dependencies: ["PrestoUI", "Metrics", "Lyrics"]),
         // Pruebas del reproductor contra el Apple Music real. Mide y escribe un registro.
         .executableTarget(name: "EngineProbe", dependencies: ["Engine", "Metrics"]),
+
+        // Signs a release with the same code that the app checks it with. Scripts/release.sh runs it.
+        .executableTarget(name: "UpdateSigner", dependencies: ["Updates"]),
 
         .testTarget(name: "MetricsTests", dependencies: ["Metrics"]),
         // El servidor HTTP de mentira lo comparten las pruebas del cliente y las de la app.
@@ -53,6 +58,9 @@ let package = Package(
         // El reproductor de mentira lo comparten las pruebas del motor y las del coordinador.
         .target(name: "EngineTestSupport", dependencies: ["Engine"], path: "Tests/EngineTestSupport"),
         .testTarget(name: "AppCoreTests", dependencies: ["AppCore", "HTTPTestSupport", "LibrarySync", "LibraryTestSupport", "MusicAPI", "Store", "PrestoUI", "Engine", "EngineTestSupport", "PreferencesTestSupport", "VideoEngine", "Lyrics", .product(name: "GRDB", package: "GRDB.swift")]),
+        // An app with no window that updates itself, and the tests that publish versions of it on a server on this Mac.
+        .executableTarget(name: "UpdateTestApp", dependencies: ["Updates"], path: "Tests/UpdateTestApp"),
+        .testTarget(name: "UpdatesTests", dependencies: ["Updates", "UpdateSigner", "UpdateTestApp"]),
         .testTarget(name: "VideoEngineTests", dependencies: ["VideoEngine"]),
         .testTarget(name: "EngineTests", dependencies: ["Engine", "EngineTestSupport"]),
     ],
