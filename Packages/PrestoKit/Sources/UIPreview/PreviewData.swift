@@ -220,7 +220,8 @@ enum PreviewData {
         let index = Int(id) ?? 0
         let (path, hex) = covers[(index * 7 + 3) % covers.count]
         let photo = ArtworkSpec(urlTemplate: "https://is1-ssl.mzstatic.com/image/thumb/\(path)/{w}x{h}sr.{f}", width: 3000, height: 3000, backgroundHex: hex)
-        return .artist(ArtistHeader(id: id, name: artist(index), artwork: id == "sin-foto" ? nil : photo, playables: [artistPlayable(id, index)], motion: MotionSource(kind: .artist, id: id), highlights: highlights(id, index)), (60..<64).map { shelf($0, title: ["Álbumes", "Sencillos", "Apariciones", "Artistas similares"][$0 % 4]) })
+        return .artist(ArtistHeader(id: id, name: artist(index), artwork: id == "sin-foto" ? nil : photo, playables: [artistPlayable(id, index)], motion: MotionSource(kind: .artist, id: id), highlights: highlights(id, index)), (60..<64).map { shelf($0, title: ["Álbumes", "Sencillos", "Apariciones", "Artistas similares"][$0 % 4]) }
+            + [Shelf(id: "videos", title: "Videoclips", items: (0..<8).map(video))])
     }
 
     // MARK: Barra lateral

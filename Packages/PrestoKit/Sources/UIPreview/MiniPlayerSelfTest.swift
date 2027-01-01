@@ -38,6 +38,7 @@ enum MiniPlayerSelfTest {
         await keyboard()
         await controls()
         await sizes()
+        await lastRow()
         await onTop()
         await sharedLyrics()
         await lyricsCost()
@@ -45,6 +46,7 @@ enum MiniPlayerSelfTest {
         await repaints()
         await textSizes()
         await withoutMainWindow()
+        await returning()
         await fullScreen()
         await closing()
     }
@@ -137,8 +139,8 @@ enum MiniPlayerSelfTest {
         }
         mini?.makeKeyAndOrderFront(nil)
         var path: [String] = []
-        // Dos vueltas: los once controles, y lo que haya entre el último y el primero.
-        for _ in 0..<26 {
+        // Dos vueltas: los doce controles, y lo que haya entre el último y el primero.
+        for _ in 0..<28 {
             if let mini { SelfTest.inWindow(mini) { SelfTest.type("\t", code: 48) } }
             await SelfTest.pause(300)
             path.append(focusedLabel())
@@ -147,7 +149,7 @@ enum MiniPlayerSelfTest {
         print("  el tabulador pasa por: \(path.joined(separator: " · "))")
         let wanted = [
             ["Favorite", "Favorito"], ["More", "Más"], ["Playback Position", "Posición de reproducción"], ["Shuffle", "Aleatorio"], ["Previous", "Anterior"],
-            ["Pause", "Pausa"], ["Next", "Siguiente"], ["Repeat", "Repetir"], ["Lyrics", "Letra"], ["Playing Next", "A continuación"], ["Volume", "Volumen"],
+            ["Pause", "Pausa"], ["Next", "Siguiente"], ["Repeat", "Repetir"], returnLabels, ["Lyrics", "Letra"], ["Playing Next", "A continuación"], ["Volume", "Volumen"],
         ]
         check("el primer tabulador ya está en un control (\(path.first ?? "-"))", wanted[0].contains(path.first ?? ""))
         let missing = wanted.filter { Set($0).isDisjoint(with: path) }.map { $0[0] }
@@ -171,7 +173,7 @@ enum MiniPlayerSelfTest {
         let buttons = elements().filter { [kAXButtonRole, kAXMenuButtonRole, kAXPopUpButtonRole].contains($0.role) }
             // Los de cerrar y minimizar son del sistema, que los nombra por su cuenta.
             .filter { !($0.label.isEmpty && $0.frame.maxX < 90 && $0.frame.maxY < 40) }
-        check("todos los botones tienen etiqueta (\(buttons.count))", buttons.count == 9 && buttons.allSatisfy { !$0.label.isEmpty })
+        check("todos los botones tienen etiqueta (\(buttons.count))", buttons.count == 10 && buttons.allSatisfy { !$0.label.isEmpty })
         check("y miden al menos 20 puntos", buttons.allSatisfy { $0.frame.width >= 20 && $0.frame.height >= 20 })
 
         let entry = now?.id
@@ -359,6 +361,79 @@ enum MiniPlayerSelfTest {
         return found.sorted()
     }
 
+    /// Solo lo de `lastRow` y `returning`. `PRESTO_SELFTEST_ONLY=mini-room`.
+    static func room() async {
+        let hidArtwork = UIAutomation.miniPlayerHidesArtwork
+        defer { UIAutomation.miniPlayerHidesArtwork = hidArtwork }
+        UIAutomation.miniPlayerHidesArtwork = false
+        PreviewSource.shared.play(PreviewData.track(42), in: .album(id: "3", library: false))
+        await SelfTest.pause(900)
+        await reopen(hover: true)
+        await lastRow()
+        await choose(item(.option))
+        await returning()
+    }
+
+    /// Abajo del todo, la última canción de la cola se ve entera: con los dos tamaños, a cualquier alto de la ventana, con
+    /// la letra ampliada, y con la cola corta y la larga. Y la letra de la canción tampoco se sale por abajo.
+    private static func lastRow() async {
+        let queue = model.queue
+        defer { model.queue = queue }
+        for percent in [100, 200] {
+            UIAutomation.textSize = percent
+            for isCompact in [false, true] {
+                UIAutomation.miniPlayerHidesArtwork = isCompact
+                UIAutomation.toggleMiniPlayerPanel("queue")
+                await SelfTest.pause(700)
+                let what = "al \(percent) %\(isCompact ? ", pequeño" : "")"
+                for count in [3, 60] {
+                    player.fillQueue(count)
+                    for extra in [-400, 0, 90, 2000] as [CGFloat] {
+                        await setHeight(extra)
+                        guard let mini, let content = mini.contentView, let list = scrollViews(in: content).first(where: { $0.documentView is NSTableView }), let table = list.documentView as? NSTableView else {
+                            check("\(what): hay cola", false)
+                            continue
+                        }
+                        // Como con la rueda: hasta donde deje.
+                        let clip = list.contentView
+                        clip.scroll(to: clip.constrainBoundsRect(CGRect(origin: CGPoint(x: 0, y: 1e6), size: clip.bounds.size)).origin)
+                        list.reflectScrolledClipView(clip)
+                        await SelfTest.pause(150)
+                        let row = table.convert(table.rect(ofRow: table.numberOfRows - 1), to: nil), edge = list.convert(list.bounds, to: nil)
+                        check("\(what), con \(count) canciones y \(Int(mini.frame.height)) de alto, la última se ve entera (le sobran \(Int(row.minY)) por abajo)", row.minY >= 0 && row.maxY <= edge.maxY && abs(edge.minY) < 1)
+                        if count == 60, extra == 0 { SelfTest.shot("mini-cola-final-\(percent)\(isCompact ? "-pequeno" : "")", of: mini) }
+                    }
+                }
+                await setHeight(0)
+                UIAutomation.toggleMiniPlayerPanel("lyrics")
+                await SelfTest.pause(700)
+                let bottom = (mini?.contentView).flatMap { scrollViews(in: $0).first }.map { $0.convert($0.bounds, to: nil).minY }
+                check("\(what), la letra acaba donde la ventana (\(bottom.map { "\($0)" } ?? "no está"))", bottom.map { abs($0) < 1 } == true)
+                UIAutomation.toggleMiniPlayerPanel("lyrics")
+                await SelfTest.pause(500)
+            }
+        }
+        UIAutomation.miniPlayerHidesArtwork = false
+        UIAutomation.textSize = 100
+        await SelfTest.pause(600)
+        check("y sin panel la ventana mide lo de siempre (\(size))", size == CGSize(width: 320, height: 320))
+    }
+
+    private static func scrollViews(in view: NSView) -> [NSScrollView] {
+        (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrollViews)
+    }
+
+    /// Lo de siempre más `extra`, hasta donde deje la ventana, como arrastrando su borde de abajo.
+    private static func setHeight(_ extra: CGFloat) async {
+        guard let mini else { return }
+        let height = min(max(mini.frame.height + extra, mini.contentMinSize.height, mini.minSize.height), mini.contentMaxSize.height, mini.maxSize.height)
+        var frame = mini.frame
+        frame.origin.y += frame.height - height
+        frame.size.height = height
+        mini.setFrame(frame, display: true)
+        await SelfTest.pause(250)
+    }
+
     private static func onTop() async {
         check("de fábrica es una ventana normal", mini?.level == .normal && onTopItem?.state == .off)
         await choose(onTopItem)
@@ -531,6 +606,72 @@ enum MiniPlayerSelfTest {
         check("y otra vez cambia al minirreproductor", main == nil && mini != nil)
         check("sin que haya dejado de sonar", now?.id == entry && now?.isPlaying == true)
         await choose(item(.shift))
+    }
+
+    private static let returnLabels = ["Switch from MiniPlayer", "Cambiar desde minirreproductor"]
+
+    /// Cerrarlo trae la principal si estaba cerrada, como en Música, y su botón de volver la trae siempre.
+    private static func returning() async {
+        if mini != nil { await choose(item(.option)) }
+        UIAutomation.simulatesHover = true
+        let entry = now?.id, route = UIAutomation.currentRoute
+        main?.setContentSize(CGSize(width: 1180, height: 760))
+        await SelfTest.pause(500)
+        let before = main?.frame.size ?? .zero
+        func isBack() -> Bool { main?.frame.size == before && mini == nil && UIAutomation.currentRoute == route && !UIAutomation.isLyricsFullScreen && now?.id == entry && now?.isPlaying == true }
+        func close() async { mini?.performClose(nil); await SelfTest.pause(900) }
+        func press() async {
+            guard let button = elements().first(where: { $0.role == kAXButtonRole && returnLabels.contains($0.label) }) else { return check("hay botón de volver", false) }
+            check("el botón de volver está dentro de la ventana y se puede pulsar (\(button.frame))", CGRect(origin: .zero, size: size).contains(button.frame) && button.frame.width >= 20)
+            guard let root = mini?.contentView?.superview, let found = AccessibleElement.find(in: root, { returnLabels.contains($0.label) }).first else { return }
+            found.press()
+            await SelfTest.pause(900)
+        }
+
+        // Desde la letra a pantalla completa, que es por donde se llega.
+        UIAutomation.toggleLyricsFullScreen()
+        await SelfTest.pause(500)
+        await choose(item(.shift))
+        check("al venir desde la letra a pantalla completa queda solo este", main == nil && mini != nil)
+        await close()
+        check("cerrarlo trae la principal, en su página y su tamaño, sin la letra encima y sin parar la música (\(main?.frame.size ?? .zero), antes \(before))", isBack())
+
+        for isCompact in [false, true] {
+            UIAutomation.miniPlayerHidesArtwork = isCompact
+            await choose(item(.shift))
+            SelfTest.shot("mini-volver\(isCompact ? "-pequeno" : "")", of: mini)
+            await press()
+            check("el botón de volver\(isCompact ? ", pequeño," : "") también", isBack())
+        }
+        UIAutomation.miniPlayerHidesArtwork = false
+
+        await choose(item(.shift))
+        await choose(item(.option))
+        check("y cerrarlo con ⌥⌘M", isBack())
+
+        await reopen(hover: true)
+        let page = main
+        await close()
+        check("con la principal abierta, solo se cierra él", isBack() && main === page)
+
+        await reopen(hover: true)
+        main?.miniaturize(nil)
+        await SelfTest.pause(1200)
+        await close()
+        check("minimizada, se queda minimizada", mini == nil && page?.isMiniaturized == true)
+        await choose(item(.option))
+        await press()
+        check("y el botón de volver la saca del Dock", page?.isMiniaturized == false && isBack())
+
+        await reopen(hover: true)
+        // Lo que hace «Cerrar todo»: las dos en la misma vuelta.
+        main?.performClose(nil)
+        mini?.performClose(nil)
+        await SelfTest.pause(900)
+        check("cerrar todas las ventanas no vuelve a abrir ninguna", main == nil && mini == nil)
+        await choose(menuItem { $0.keyEquivalent == "0" && $0.keyEquivalentModifierMask.intersection([.command, .shift]) == .command })
+        main?.orderBack(nil)
+        if let main { SelfTest.window = main }
     }
 
     /// Con la principal cerrada, lo que pasa con las órdenes de «…» se ve aquí. No cabe encima: la ventana crece.

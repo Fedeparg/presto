@@ -180,10 +180,10 @@ public final class PlayerEngine {
     static let seekGap = Duration.milliseconds(250)
 
     /// Lo que se espera, como mucho, a que el servicio de audio asimile un cambio de cola (visto: de 30 a 46 ms, y de 277 a
-    /// 316 si le pide la ficha a Apple). Saltar antes no funciona: vuelve a empezar la actual o se queda en pausa.
-    static let queueSettleTime = Duration.milliseconds(350)
-    /// Lo que se espera a poder meter una canción en la cola que suena. Después, una cola nueva.
-    static let bringTime = Duration.milliseconds(1500)
+    /// 400 si le pide la ficha a Apple). Saltar antes no funciona: vuelve a empezar la actual o se queda en pausa. Y una cola
+    /// nueva con el cambio de camino es peor que esperar: la música se corta, el sistema da «entrada inesperada» y hay que
+    /// pedirla otra vez (visto: 1,4 s).
+    static let queueSettleTime = Duration.milliseconds(1500)
     /// Lo que se le da al servicio para que quite de su cola las pistas que no reconoce.
     static let rejectionTime = Duration.seconds(1)
     static let preparationDelay = Duration.milliseconds(120)
@@ -191,6 +191,11 @@ public final class PlayerEngine {
     /// Lo que se espera para volver a pedir una canción que el sistema no ha reconocido. Lo más pronto que se ha visto
     /// funcionar son 0,42 s; para entonces ya la tiene cargada.
     static let retryDelay = Duration.milliseconds(500)
+    /// Lo mismo con la orden de sonar ya dada, que el servicio cumple en cuanto carga aunque se haya quejado (visto 10
+    /// veces, entre 0,45 y 0,68 s después). Pedirla otra vez justo entonces la corta nada más empezar.
+    static let queuedRetryDelay = Duration.milliseconds(1500)
+    /// Recién puesta una cola, el sistema dice un momento que no tiene ninguna. Si dura más, es que se ha perdido.
+    static let lostTime = 0.3
     static let orderTimeout = 12.0
     /// Lo mismo aunque el reloj vaya y venga: la que empieza a sonar justo antes de `orderTimeout` tiene tiempo de
     /// confirmarse, y la que no acaba de arrancar no se queda así para siempre.
@@ -283,6 +288,8 @@ public final class PlayerEngine {
     @ObservationIgnored private var prepared: PlayableTrack?
     /// La preparada es lo único que hay en el reproductor (no había nada cargado).
     @ObservationIgnored private var isPreparedAlone = false
+    /// Lo que ha dicho el sistema al prepararla, si se ha quejado.
+    @ObservationIgnored private var loneComplaint: (any Error)?
     @ObservationIgnored private var preparationTask: Task<Void, Never>?
     /// Tiene el ratón encima desde hace menos de `preparationDelay`.
     @ObservationIgnored private var waiting: PlayableTrack?
@@ -332,7 +339,14 @@ public final class PlayerEngine {
             // Puede que todavía se esté preparando.
             if loneLoadTask != nil { return finishLoadingAndPlay("preparada", at: 0) }
             loadingOrder = nil
-            return begin("preparada", at: 0, isFresh: true) { try await $0.play() }
+            let complaint = loneComplaint
+            return begin("preparada", at: 0, isFresh: true) { [weak self] backend in
+                guard let complaint else { return try await backend.play() }
+                // El servicio la cumple en cuanto cargue. Si no llega a sonar, se pide otra vez, como con cualquier otra.
+                self?.isPlayQueued = true
+                backend.playLoaded()
+                throw complaint
+            }
         }
         // Es la misma que ya está sonando o en pausa: basta con volver al principio.
         if canReuse, !isBehind, canJump, window.slots[window.index].track.isSameRecording(as: target) {
@@ -674,12 +688,18 @@ public final class PlayerEngine {
             lastEdit = clock.now
             prepared = track
             isPreparedAlone = true
+            loneComplaint = nil
             backend.setVolume(volume)
             loadTask = nil
             try await waitForLoad(backend, playing: false)
             interval.end()
         } catch {
             interval.end("no se pudo")
+            // El sistema se ha quejado, pero la está cargando igual: sirve para el clic.
+            if PlayerError(error, title: track.title).isTransient, backend.canPlayWhileLoading, isPreparedAlone, prepared == track {
+                loneComplaint = error
+                return
+            }
             // Una preparación fallida no es un error para el usuario: ya fallará el clic.
             if isPreparedAlone, prepared == track { forgetPreparation() }
         }
@@ -733,7 +753,7 @@ public final class PlayerEngine {
         let shouldPlay = forcePlay || wantsToPlay
         forgetPreparation()
         // Mientras carga una cola, nombrar otra entrada pararía el hilo principal hasta que acabe.
-        // Con un cambio de la cola a medio asimilar sale a cuenta esperarlo (350 ms como mucho): una cola nueva tarda de 0,6
+        // Con un cambio de la cola a medio asimilar sale a cuenta esperarlo (casi siempre, menos de 400 ms): una cola nueva tarda de 0,6
         // a 1,3 s en sonar.
         let hasLiveQueue = timeUntilJump != nil && loadingOrder == nil && !isCrossfadePending && item.track.kind != .station
         if hasLiveQueue, let i = window.position(of: item.id, near: window.index) {
@@ -830,7 +850,7 @@ public final class PlayerEngine {
             order?.index = place
             return hasFailed
         }
-        begin(name, at: window.index + 1, after: Self.bringTime, unless: isReady, isJump: true, playing: playing) { [weak self] backend in
+        begin(name, at: window.index + 1, after: Self.queueSettleTime, unless: isReady, isJump: true, playing: playing) { [weak self] backend in
             guard let self, let index = order?.index else { return }
             guard isIn, isSettled, let now = systemIndex, now == index || now == index - 1 else { return startFresh(name, playing: playing) }
             window.index = index
@@ -1167,7 +1187,7 @@ public final class PlayerEngine {
         let isResume = !order.isFresh && !order.isJump && !order.isSeek
         var detector = StartDetector(base: order.base, isAnywhere: isResume)
         // Ha llegado a sonar en esta orden, y desde cuándo ha dejado de hacerlo.
-        var soundsSince: Double?, hasSounded = false, leftSince: Double?
+        var soundsSince: Double?, hasSounded = false, leftSince: Double?, lostSince: Double?
         // Desde cuándo se espera a que suene: lo que haya tardado el sistema en aceptar la orden, cargando con una red
         // lenta, no cuenta, y mientras el reloj avance tampoco.
         let accepted = (clock.now - start).seconds
@@ -1180,7 +1200,10 @@ public final class PlayerEngine {
             guard self.order?.id == order.id else { return }
             let elapsed = (sample.at - start).seconds
             if backend.hasLostQueue {
-                return rebuild(order)
+                lostSince = lostSince ?? elapsed
+                if !order.isFresh || elapsed - lostSince! > Self.lostTime { return rebuild(order) }
+            } else {
+                lostSince = nil
             }
             doubt?.feed(elapsed: elapsed, position: sample.position, base: order.base, isPlaying: backend.isPlaying)
             if doubt?.hasSounded == true {
@@ -1256,7 +1279,7 @@ public final class PlayerEngine {
             }
             if let now = doubt, !now.hasSounded {
                 let isHopeless = inquiry?.problem != nil && !backend.isPlaying
-                if isHopeless || inquiry?.isDone == true && now.isSettled(at: elapsed, after: Self.retryDelay.seconds) {
+                if isHopeless || inquiry?.isDone == true && now.isSettled(at: elapsed, after: (isPlayQueued ? Self.queuedRetryDelay : Self.retryDelay).seconds) {
                     return prepareAgain(order, playing: true, after: now, problem: inquiry?.problem)
                 }
             }
@@ -1440,7 +1463,7 @@ public final class PlayerEngine {
         // Mientras el servicio asimila un cambio, la cola que enseña el sistema va y viene.
         guard canJump, canEdit else {
             // Si no se aclara en 5 s, se deja: la siguiente orden empezará con una cola nueva.
-            guard attempt < 50 else { return Metrics.event("player.error", "la cola del sistema no coincide") }
+            guard attempt < 50 else { return logStuckQueue("no se aclara", edits: edits.count) }
             reconcileTask?.cancel()
             reconcileTask = Task { [weak self, clock] in
                 try? await clock.sleep(for: .milliseconds(100))
@@ -1464,15 +1487,29 @@ public final class PlayerEngine {
             scheduleReconcile(after: Self.rejectionTime + .milliseconds(100))
             return true
         } catch {
-            Metrics.event("player.error", "ventana: \(error)")
+            PlayerLog.failure(describe(PlayerError(error, title: ""), cause: error, step: "al cambiar la cola"), cause: error)
             return false
         }
+    }
+
+    /// La cola del sistema no es la nuestra, o no se deja cambiar, y se deja como está. Qué lo impide.
+    private func logStuckQueue(_ what: String, edits: Int) {
+        var why: [String] = []
+        if !backend.hasConfirmedQueue { why.append("sin confirmar") }
+        if loadTask != nil { why.append("cargando") }
+        if !jumpsOut.isEmpty { why.append("\(jumpsOut.count) saltos sin contestar") }
+        if isLanding { why.append("a medio salto") }
+        if ordersOut > 0 { why.append("\(ordersOut) órdenes fuera") }
+        why.append("\(edits) cambios por hacer")
+        if let lastEdit { why.append("el último, hace \(String(format: "%.1f", (clock.now - lastEdit).seconds)) s") }
+        let place = "suena la \(backend.currentIndex.map { "\($0 + 1)" } ?? "—") de \(backend.entryCount), esperada la \(window.index + 1) de \(window.slots.count)"
+        PlayerLog.failure("cola · \(what) · \(why.joined(separator: ", ")) · \(place)", cause: nil)
     }
 
     /// El sistema ha quitado de su cola pistas que Apple no reconoce: fuera también de la nuestra.
     private func dropRejected() {
         guard let missing = window.dropMissing(comparedTo: backend.entryNames) else {
-            return Metrics.event("player.error", "la cola del sistema no coincide")
+            return logStuckQueue("el sistema tiene otra", edits: 0)
         }
         for slot in missing {
             PlayerLog.recovery("rejected · el sistema la ha quitado de la cola · \(slot.track.kind.rawValue)", cause: nil)

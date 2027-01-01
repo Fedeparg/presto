@@ -282,10 +282,15 @@ extension MountedTests {
             }
         }
 
-        @Test func unaFilaDibujadaSeVeIgualQueSusTarjetas() async throws {
+        /// Entre álbumes, los vídeos van cuadrados; solos, apaisados.
+        @Test(arguments: [false, true]) func unaFilaDibujadaSeVeIgualQueSusTarjetas(areVideos: Bool) async throws {
             GridPace.calm = .seconds(3600)
             defer { GridPace.calm = .milliseconds(60) }
-            let (mounted, _) = try sketched(every)
+            let (mounted, _) = try sketched(every.map { card in
+                var card = card
+                if areVideos { card.shape = .wide }
+                return card
+            })
             defer { mounted.close() }
             await mounted.settle()
             #expect(buttons(mounted) == 0, "aún son dibujos")

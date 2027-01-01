@@ -1,5 +1,7 @@
 import AppKit
 import Lyrics
+import Metal
+import QuartzCore
 import SwiftUI
 import Testing
 
@@ -30,6 +32,58 @@ struct SungTextRenderingTests {
         }
     }
 
+    /// Lo que pintaría el servidor de ventanas, con sus máscaras y filtros y sin poner nada en pantalla. `ImageRenderer` no
+    /// pinta las vistas de AppKit, y lo cantado es una.
+    private static func painted(_ view: some View) -> CGImage? {
+        let host = NSHostingView(rootView: view.frame(minHeight: 200, alignment: .top).background(.black))
+        host.wantsLayer = true
+        let size = host.fittingSize, width = Int(size.width.rounded(.up)), height = Int(size.height.rounded(.up))
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: width, height: height), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        // Dos vueltas: en la primera se crean las vistas de dentro.
+        for _ in 0..<2 {
+            host.layoutSubtreeIfNeeded()
+            host.displayIfNeeded()
+            CATransaction.flush()
+            RunLoop.main.run(until: .now + 0.01)
+        }
+        guard let layer = host.layer, let device = MTLCreateSystemDefaultDevice() else { return nil }
+        let description = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
+        description.usage = [.renderTarget, .shaderRead]
+        description.storageMode = .shared
+        guard let texture = device.makeTexture(descriptor: description), let queue = device.makeCommandQueue() else { return nil }
+        // Fuera de la ventana: una capa solo puede estar en un sitio.
+        window.contentView = nil
+        let root = CALayer()
+        root.frame = CGRect(x: 0, y: 0, width: width, height: height)
+        root.addSublayer(layer)
+        layer.frame = root.bounds
+        let renderer = CARenderer(mtlTexture: texture, options: [kCARendererMetalCommandQueue: queue])
+        renderer.layer = root
+        renderer.bounds = root.bounds
+        CATransaction.flush()
+        renderer.beginFrame(atTime: CACurrentMediaTime(), timeStamp: nil)
+        renderer.addUpdate(renderer.bounds)
+        renderer.render()
+        renderer.endFrame()
+        // La orden vacía acaba cuando ha acabado lo de antes.
+        let end = queue.makeCommandBuffer()
+        end?.commit()
+        end?.waitUntilCompleted()
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        // La textura sale del revés: el origen de las capas está abajo.
+        for row in 0..<height {
+            bytes.withUnsafeMutableBytes {
+                texture.getBytes($0.baseAddress! + (height - 1 - row) * width * 4, bytesPerRow: width * 4, from: MTLRegionMake2D(0, row, width, 1), mipmapLevel: 0)
+            }
+        }
+        let info = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
+        return bytes.withUnsafeMutableBytes {
+            CGContext(data: $0.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: info)?.makeImage()
+        }
+    }
+
     private func picture(_ pieces: [(String, Range<Int>)], at position: Int, width: CGFloat? = nil, name: String, alignment: TextAlignment = .leading, _ change: @escaping (inout EnvironmentValues) -> Void = { _ in }) throws -> Picture {
         let lyrics = try timedLyrics(pieces)
         let follower = LyricsFollower(lyrics: lyrics, clock: PlaybackClock(position: Double(position) / 1000, date: epoch, duration: 200, isRunning: false), now: { epoch })
@@ -42,8 +96,7 @@ struct SungTextRenderingTests {
             .background(.black)
             .environment(\.colorScheme, .dark)
             .transformEnvironment(\.self, transform: change)
-        let renderer = ImageRenderer(content: view)
-        let image = try #require(renderer.cgImage)
+        let image = try #require(Self.painted(view))
         if let folder = ProcessInfo.processInfo.environment["PRESTO_LYRICS_SHOTS"] {
             try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: URL(filePath: folder).appending(path: "\(name)-\(position).png"))
         }

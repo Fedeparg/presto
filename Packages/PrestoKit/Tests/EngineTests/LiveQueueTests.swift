@@ -1,4 +1,5 @@
 import Foundation
+import Metrics
 import Testing
 @testable import Engine
 @testable import EngineTestSupport
@@ -257,6 +258,103 @@ struct LiveQueueTests {
         engine.play(tracks("XYZ"))
         await clock.advance(by: .seconds(7))
         #expect(service.log.contains("cola XYZ") && engine.currentTrack?.id == "X" && service.currentTitle?.title == "X" && engine.status == .playing)
+    }
+
+    // MARK: Lo que tarda el servicio y de lo que se queja
+
+    /// Con el cambio aún de camino a los 350 ms salía una cola nueva, y la música se cortaba 1,4 s.
+    @Test("Pulsar una fila recién preparada con el servicio lento: se espera lo que falte, sin cola nueva", arguments: [300, 400, 900])
+    func clickOnSlowPreparation(editTime: Int) async {
+        await start("ABC")
+        service.editTime = .milliseconds(editTime)
+        engine.prepare(track("X"))
+        engine.prepareNow()
+        await clock.advance(milliseconds: 70)
+        engine.play(tracks("XYZ"))
+        await clock.advance(by: .seconds(5))
+        #expect(service.log == ["siguiente", "sonar"], "\(service.log)")
+        #expect(service.currentTitle?.title == "X" && engine.status == .playing)
+        #expect(service.aborts.isEmpty && service.earlyJumps.isEmpty && service.hangs.isEmpty)
+    }
+
+    /// Se pedía otra vez a los 0,5 s, justo cuando empezaba a sonar, o en el acto si la pillaba sin cola.
+    @Test("El sistema se queja de la canción y la carga igual: no se pone otra cola", arguments: [200, 600, 1200], [0, 5, 150])
+    func complaintKeepsTheQueue(load: Int, blank: Int) async {
+        for song in ["ABC", "XYZ"] {
+            (service.mismatches, service.loadTime, service.blankTime) = (1, .milliseconds(load), .milliseconds(blank))
+            service.clearLog()
+            // La segunda, con la primera sonando.
+            engine.keepsQueue = false
+            engine.play(tracks(song))
+            await clock.advance(by: .seconds(5))
+            #expect(service.log == ["cola \(song)", "preparar y sonar"], "\(service.log)")
+            expect(String(song.prefix(1)), 3...5, playing: true)
+        }
+    }
+
+    @Test("Se queja y no llega a sonar: se pide otra vez, una sola")
+    func complaintWithoutSound() async {
+        (service.mismatches, service.loadTime) = (1, .milliseconds(200))
+        engine.play(tracks("ABC"))
+        await clock.advance(milliseconds: 100)
+        service.forgetPlay()
+        await clock.advance(by: .seconds(5))
+        #expect(service.log.filter { $0 == "cola ABC" }.count == 2, "\(service.log)")
+        expect("A", 2...4, playing: true)
+    }
+
+    @Test("El servicio se cae de verdad mientras carga: cola nueva")
+    func crashWhileLoading() async {
+        engine.play(tracks("ABC"))
+        await clock.advance(milliseconds: 300)
+        service.crash()
+        await clock.advance(by: .seconds(6))
+        #expect(service.log.filter { $0 == "cola ABC" }.count == 2, "\(service.log)")
+        #expect(engine.status == .playing && service.isSounding)
+    }
+
+    /// El primer clic de la sesión: se tiraba lo preparado, aunque le faltaban 80 ms.
+    @Test("La preparada con el ratón de la que se queja el sistema sirve para el clic", arguments: [100, 430, 3000])
+    func complaintWhilePreparing(wait: Int) async {
+        (service.mismatches, service.loadTime, service.blankTime) = (1, .milliseconds(700), .milliseconds(5))
+        engine.prepare(track("A"))
+        await clock.advance(milliseconds: 160 + wait)
+        engine.play(tracks("ABC"))
+        await clock.advance(by: .seconds(4))
+        #expect(service.log.filter { $0.hasPrefix("cola") } == ["cola A"], "\(service.log)")
+        #expect(engine.status == .playing && service.heard == ["A"] && engine.lastError == nil && service.hangs.isEmpty)
+        #expect(service.entries.map(\.id).joined() == "ABC")
+    }
+
+    /// Sin esto no se fiaba de la cola nunca más, y cada clic volvía a parar la música.
+    @Test("La misma cola puesta dos veces: sus entradas valen al rato, las de otra no")
+    func resentQueue() {
+        let start = ContinuousClock.now, abc = tracks("ABC")
+        var queue = QueueConfirmation()
+        queue.set(abc, startingAt: 0, old: [], new: ["p1", "p2"], at: start)
+        #expect(!queue.isConfirmed(["p1", "p2"], at: start + .seconds(9)) && queue.isConfirmed(["s1", "s2"], at: start))
+        queue.set(abc, startingAt: 0, old: ["s1", "s2"], new: ["p3", "p4"], at: start)
+        #expect(!queue.isConfirmed(["s1", "s2"], at: start + .seconds(1)), "podrían ser las de antes")
+        #expect(queue.isConfirmed(["s1", "s2"], at: start + .seconds(3)))
+        #expect(!queue.isConfirmed(["p3", "p4"], at: start + .seconds(9)))
+        // Una quitada ya no vuelve a valer.
+        queue.edit(removed: ["s2"], added: ["p5"])
+        #expect(!queue.isConfirmed(["s1", "s2"], at: start + .seconds(9)) && queue.isConfirmed(["s1", "s5"], at: start + .seconds(9)))
+        // Con otra cola, las de la anterior no valen nunca.
+        queue.set(tracks("XYZ"), startingAt: 0, old: ["s1", "s5"], new: ["p6"], at: start + .seconds(9))
+        #expect(!queue.isConfirmed(["s1", "s5"], at: start + .seconds(60)) && queue.isConfirmed(["s7"], at: start + .seconds(9)))
+    }
+
+    @Test("Si el servicio no acepta un cambio, el registro dice por qué, sin títulos")
+    func stuckQueueIsLogged() async {
+        await start("ABCD")
+        service.editTime = .seconds(60)
+        engine.playNext([track("Secreto")])
+        await clock.advance(by: .seconds(1))
+        engine.playNext([track("Secreto")])
+        await clock.advance(by: .seconds(9))
+        let line = Metrics.failures.last { $0.detail.contains("cola · no se aclara · sin confirmar") }?.detail
+        #expect(line != nil && line?.contains("Secreto") == false && engine.lastError == nil, "\(line ?? "nada")")
     }
 
     // MARK: Apretar el botón del ratón

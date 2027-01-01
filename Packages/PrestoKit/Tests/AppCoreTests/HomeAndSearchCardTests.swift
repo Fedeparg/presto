@@ -94,7 +94,7 @@ import Testing
         }
         let video: [String: Any] = ["id": "1", "kind": "musicVideo"], station: [String: Any] = ["id": "1", "kind": "radioStation"]
         let room: [String: Any] = ["url": "https://music.apple.com/WebObjects/MZStore.woa/wa/viewMultiRoom?fcId=68"]
-        #expect(try card("music-videos", ["name": "Faro", "playParams": video]) != nil)
+        #expect(try card("music-videos", ["name": "Faro", "playParams": video])?.shape == .wide)
         #expect(try card("music-videos", ["name": "Faro"]) == nil)
         #expect(try card("uploaded-videos", ["name": "Faro", "playParams": video]) == nil)
         #expect(try card("library-music-videos", ["name": "Faro"]) != nil)

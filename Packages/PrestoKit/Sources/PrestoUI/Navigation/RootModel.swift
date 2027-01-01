@@ -368,6 +368,7 @@ final class RootModel {
         isLyricsFullScreen = false
         active?.deactivate()
         active = nil
+        MiniPlayerPresence.shared.mainWindowClosed()
     }
 
     /// Mantiene al día la barra lateral, y suelta las páginas si cambia la cuenta, hasta que se cancele la tarea.

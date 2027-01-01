@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Observation
 
 /// Estado de la ventana del minirreproductor. Lo que suena no está aquí: es el mismo
@@ -204,6 +204,30 @@ final class MiniPlayerPresence {
     func takeFullScreenRequest() -> Bool {
         defer { isFullScreenPending = false }
         return isFullScreenPending
+    }
+
+    /// La principal se acaba de cerrar, en esta misma vuelta del bucle de eventos.
+    @ObservationIgnored private var isMainClosing = false
+    @ObservationIgnored private var isQuitting = false
+
+    init() {
+        // Al salir, el sistema cierra las ventanas una a una, y eso no es volver.
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { [weak self] _ in
+            MainActor.assumeIsolated { self?.isQuitting = true }
+        }
+    }
+
+    /// Si este se cierra a la vez, es que se están cerrando todas.
+    func mainWindowClosed() {
+        isMainClosing = true
+        Task { isMainClosing = false }
+    }
+
+    /// Como en Música, cerrar el minirreproductor es volver: si la principal está cerrada, se abre. Minimizada sigue
+    /// abierta, y se queda donde la han puesto.
+    func windowClosed(main: RootModel?) {
+        if main?.isOpen != true, !isMainClosing, !isQuitting { openMainWindow?() }
+        close()
     }
 
     func close() {

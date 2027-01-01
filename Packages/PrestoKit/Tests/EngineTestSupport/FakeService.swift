@@ -62,6 +62,8 @@ final class FakeService: PositionedPlayer {
     var interrupts = false
     /// Cuántas preparaciones dan el código 6, «unexpected start item», a los 37 ms; la canción sigue cargando.
     var mismatches = 0
+    /// Lo que pasa después diciendo que no tiene ninguna cola (visto: 1 ms).
+    var blankTime = Duration.zero
     /// Lo que tarda «suena» en cambiar después de llegar la posición (visto al pausar justo después de un salto: 200 ms).
     var playingLag = Duration.zero
     private var playingChange = 0
@@ -145,6 +147,10 @@ final class FakeService: PositionedPlayer {
             mismatches -= 1
             Task { try? await self.load() }
             await Task { try? await clock.sleep(for: .milliseconds(37)) }.value
+            if blankTime > .zero, queue == queueCount {
+                hasLostQueue = true
+                Task { try? await clock.sleep(for: blankTime); if queue == queueCount { hasLostQueue = false; onChange?() } }
+            }
             throw FakeBackend.mismatch
         }
         let time = isSilent ? .seconds(9) : isLoadingSlow ? slowLoad ?? loadTime : loadTime
