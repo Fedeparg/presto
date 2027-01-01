@@ -170,7 +170,7 @@ public final class AppEnvironment {
         if ProcessInfo.processInfo.environment["PRESTO_COLD_PLAYER"] == "1" { return }
 #endif
         Task { [player, session] in
-            await PlayerWarmUp.run(player) { MusicSession().access == .authorized && !session.isSignedOut }
+            await PlayerWarmUp.run(player, isAllowed: { MusicSession().access == .authorized }, isSignedOut: { session.isSignedOut })
         }
     }
 
