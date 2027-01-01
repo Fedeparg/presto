@@ -67,6 +67,21 @@ Los mismos están en **Visualización › Panel de rendimiento** (⇧⌘D), en �
 
 Una por arreglo, con el reproductor de mentira y el reloj inyectado, en `PlayerEngineTests`, `PlayableTrackTests`, `PlayerCoordinatorTests`, `DisplayMapperTests` y `MetricsTests`. Se han quitado los arreglos, por rondas, y cada prueba ha fallado sin el suyo. Lo que hace `MusicKitBackend` (mirar la red, dejar pasar el error de los datos) no tiene prueba: crearlo arranca el reproductor del sistema.
 
+### Con el reproductor de Apple, el 1-1-2027
+
+`Scripts/queue-check.sh --con-mi-cuenta saltos`, en silencio y con siete canciones del historial. Cinco pasadas:
+
+| Pasada | Resultado |
+|---|---|
+| 1 | 21 de 21 |
+| 2 | Cortada en el tercer caso: la canción recién movida, de arriba |
+| 3, 4 y 5, ya con ese arreglo | 21 de 21 las tres |
+
+- **Pausar mientras carga otra** a los 10, 100 y 300 ms: no arranca sola ninguna vez. En la primera pasada, en una de las tres, la nueva se oyó entre una y dos décimas antes de callarse.
+- **El servicio de audio se cerró solo** en la cuarta pasada, en pausa. No salió ningún aviso y al reanudar siguió por su sitio: en el panel quedó `player.recovered serviceInterrupted`.
+- **Un parón de 2,2 s**, en pausa, en la primera pasada. No ha vuelto en las otras cuatro, y no se sabe de qué era: casi no gastó procesador.
+- **Mover la barra antes de que suene la primera canción de la sesión** para la ventana de 0,6 a 1 s, en las cinco: `setCurrentPlaybackTime:` espera al servicio, que está cargando. Sin arreglar.
+
 ## 5. Límites y lo que no se ha comprobado
 
 - **El reintento no se ha visto con música de verdad.** Que pedirla otra vez funciona sale del registro, de cuando lo hizo una persona o una prueba; los 0,5 s, de que lo más rápido visto son 0,42.
@@ -74,7 +89,7 @@ Una por arreglo, con el reproductor de mentira y el reloj inyectado, en `PlayerE
 - Un 3062 puede quedar detrás de un «unexpected start item», que llega antes de que Apple conteste. En ese caso hay una repetición, una sola.
 - Si Apple cambia la pedida por otra versión y además quita otra de las cuatro de la ventana, se avisa aunque suene la buena: no hay cómo distinguirlo de que haya quitado la pedida.
 - Una pausa desde fuera en el medio segundo de espera solo se ve si la canción ya había empezado. Si aún no sonaba, el sistema no cambia de estado y se pide otra vez.
-- Si se reproduce desde fuera mientras carga una canción pausada, y el sistema no lo dice hasta que suena, al volver nuestra orden se calla también. Con el servicio de mentira vuelve a sonar sola, porque lo de fuera acaba de cargar después; con el de verdad no se ha visto. Y si entre que suena y vuelve la orden pasaran más de 0,3 s, se tomaría por algo de fuera: tampoco se ha medido.
+- Si se reproduce desde fuera mientras carga una canción pausada, y el sistema no lo dice hasta que suena, al volver nuestra orden se calla también. Con el servicio de mentira vuelve a sonar sola, porque lo de fuera acaba de cargar después; con el de verdad no se ha visto. Y si entre que suena y vuelve la orden pasaran más de 0,3 s, se tomaría por algo de fuera: no ha pasado en doce pausas con el reproductor de Apple.
 - Por probar con música: si crear la cola sin decir por cuál empieza, cuando es la primera, evita la comprobación que falla. Ahorraría el medio segundo.
 - Las canciones de la biblioteca sin equivalente en el catálogo fallaron 13 veces de 13, siempre en la primera orden de una app recién abierta, y también cargaban bien. Nunca se repitieron en el mismo proceso: deberían ir con este arreglo, sin comprobar.
 - El efecto de la carátula que sigue cargando mientras ya suena **no comparte causa**: aquí no llega a sonar nada. No se ha tocado.
