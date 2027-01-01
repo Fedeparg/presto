@@ -1,4 +1,5 @@
 import Foundation
+import Metrics
 import Nuke
 import Synchronization
 
@@ -10,12 +11,12 @@ final class ArtworkDisk: DataCaching, Sendable {
 
     init(recent: DataCache, library: LibraryArtworkFolder) { (self.recent, self.library) = (recent, library) }
 
-    func cachedData(for key: String) -> Data? { library.data(for: key) ?? recent.cachedData(for: key) }
-    func containsData(for key: String) -> Bool { library.contains(key) || recent.containsData(for: key) }
+    func cachedData(for key: String) -> Data? { MainThreadWait.watch(.file, "carátula") { library.data(for: key) ?? recent.cachedData(for: key) } }
+    func containsData(for key: String) -> Bool { MainThreadWait.watch(.file, "carátula, si está") { library.contains(key) || recent.containsData(for: key) } }
     func storeData(_ data: Data, for key: String) { recent.storeData(data, for: key) }
 
     func removeData(for key: String) {
-        library.remove(key)
+        MainThreadWait.watch(.file, "carátula, al borrarla") { library.remove(key) }
         recent.removeData(for: key)
     }
 
