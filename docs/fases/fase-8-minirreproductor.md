@@ -38,7 +38,7 @@ En el menú Ventana hay **dos** órdenes distintas [Música]: «Minirreproductor
 | ⌥⌘M, ⇧⌘M | Sí | Iguales |
 | Delante de las demás ventanas | En Ajustes | En Ventana, en Más y en Ajustes |
 | Abrirlo sin canción | No | Sí, con «No se está reproduciendo nada» y el transporte desactivado |
-| Botón verde: pantalla completa | Sí | No (apartado 7) |
+| Botón verde: pantalla completa | Sí | Sí, dentro de la ventana principal, desde la [fase 10](fase-10-mini.md) |
 | Buscar canciones | Sí | No (apartado 7) |
 | Órdenes de la canción (añadir, favorito) en Más | [supuesto] | No (apartado 7) |
 
@@ -130,7 +130,7 @@ Los fallos vistos por el camino, para quien los encuentre después:
 
 | Qué | Por qué |
 | --- | --- |
-| Botón verde a pantalla completa | La pantalla completa de Presto vive dentro de la ventana principal. El botón está desactivado |
+| Botón verde a pantalla completa | Hecho en la [fase 10](fase-10-mini.md) |
 | Buscar canciones | El buscador vive en la ventana principal |
 | Menú de la canción en Más (añadir, favorito) | Esas órdenes necesitan la página de la que viene la canción |
 | Estirarlo con la ilustración grande | SwiftUI no puede fijar la proporción de una ventana [SDK] y se deformaría. Haría falta otra excepción de AppKit |

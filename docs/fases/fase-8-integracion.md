@@ -108,6 +108,8 @@ Comprobaciones que ya no están, y por qué: las de arrastrar y quitar en la col
 | `Lyrics/Covered.swift` (`CoveredFocus`) | Quitar el foco del teclado a lo que tapa la letra a pantalla completa, y devolverlo al cerrarla. Desde la fase 9 |
 | `Video/VideoSurface.swift`, `VideoPlayerModel.swift` | Colocar en la ventana la vista web del vídeo, que crea el módulo `VideoEngine` |
 | `MiniPlayer/WindowLevelSetter.swift` | Mantener el minirreproductor delante |
+| `MiniPlayer/FullScreenButton.swift` | Que el botón verde del minirreproductor abra el reproductor a pantalla completa. Desde la [fase 10](fase-10-mini.md) |
+| `MiniPlayer/TitleBarReader.swift` | Lo que mide la barra de título, para que el contenido llegue hasta arriba. Desde la fase 10 |
 | `MiniPlayer/MiniPlayerView.swift` (`TabReader`) | Saber si el foco ha llegado con el tabulador. Desde la [fase 9](fase-9-reproductor.md) |
 | `Navigation/SidebarFoldsInPlace.swift` | Que la ventana no crezca al volver la barra lateral. Desde la fase 9 |
 | `Snapshot/WindowSnapshot.swift` | Las capturas |
