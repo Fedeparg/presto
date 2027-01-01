@@ -886,6 +886,57 @@ struct PlayerEngineTests {
         #expect(engine.status == .playing && engine.position >= position && engine.position < position + 3)
     }
 
+    /// Quien enseña la posición necesita saber si al reanudar hay que cargar: si no, avanzaría en silencio. Y enterarse.
+    @Test(arguments: [true, false]) func siSeCierraEnPausaDiceQueNecesitaOtraCola(crashes: Bool) async {
+        engine.play(tracks("ABC"))
+        #expect(!engine.needsNewQueue)
+        await settle(3000)
+        #expect(!engine.needsNewQueue)
+        engine.pause()
+        await clock.advance(by: .seconds(60))
+        #expect(!engine.needsNewQueue, "en pausa, la misma cola sigue puesta")
+        let readings = engine.readingCount
+        if crashes { backend.crash() }
+        await settle(100)
+        #expect(engine.needsNewQueue == crashes && (engine.readingCount > readings) == crashes && engine.lastError == nil)
+        backend.clearLog()
+        engine.resume()
+        #expect(!engine.needsNewQueue)
+        await settle()
+        #expect((queuesSent == 1) == crashes && engine.status == .playing)
+    }
+
+    /// Dice siempre lo que va a hacer `resume()`.
+    @Test func necesitaOtraColaCuandoReanudarLaPone() async {
+        func check(_ expected: Bool, _ what: Comment) async {
+            #expect(engine.needsNewQueue == expected, what)
+            backend.playError = nil
+            backend.clearLog()
+            engine.resume()
+            await settle()
+            #expect((queuesSent > 0) == expected && engine.status == .playing, what)
+        }
+        backend.playError = Refused()
+        engine.play(tracks("AB"))
+        await settle()
+        await check(true, "tras un fallo")
+        engine.pause()
+        await settle()
+        engine.seek(to: 60)
+        await check(false, "movida en pausa")
+        engine.seek(to: 0)
+        await settle(1500)
+        engine.pause()
+        engine.skipToNext()
+        await check(true, "con un salto sin salir")
+        backend.reachEnd()
+        await settle()
+        #expect(engine.status == .stopped)
+        await check(true, "acabada la lista")
+        engine.stop()
+        #expect(!engine.needsNewQueue, "sin nada que reanudar")
+    }
+
     /// El sistema puede decir primero que se ha parado y después que el servicio se ha cerrado: sonaba, así que se avisa.
     @Test func siSeParaYLuegoSeCierraSeAvisa() async {
         engine.play(tracks("ABC"))

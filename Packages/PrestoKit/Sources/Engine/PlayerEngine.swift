@@ -89,6 +89,21 @@ public final class PlayerEngine {
 
     public var duration: TimeInterval? { currentTrack?.duration }
 
+    /// Reanudar pone una cola nueva, así que hay que cargar otra vez la canción aunque ya hubiera empezado: se ha acabado la
+    /// lista, ha fallado, se ha caído el servicio de audio o el sistema no está donde se ha pedido. Sonando, `false`.
+    ///
+    /// No es observable, pero cuando cambia en pausa cambia también `readingCount`, `status` o `failureCount`.
+    public var needsNewQueue: Bool {
+        switch status {
+        case .playing, .loading: return false
+        case .stopped: return !queue.isEmpty
+        case .paused:
+            // Un salto en pausa que aún no ha salido es en la misma cola.
+            if let order, order.isSeek { return false }
+            return hasUnsentJump || !isWindowSent || lastError != nil || heldPosition != nil || order.map { $0.base != 0 } ?? false
+        }
+    }
+
     // MARK: Interno
 
     /// Una orden de «que suene esto» hasta que se confirma que suena.
@@ -312,11 +327,9 @@ public final class PlayerEngine {
         case .paused:
             // Un salto en pausa que aún no ha salido.
             if let order, order.isSeek { return move(to: order.base, "salto", playing: true) }
-            // Tampoco ha salido el salto a otra canción: el sistema sigue en la de antes.
-            if hasUnsentJump { isWindowSent = false }
-            // Tras un error, con la cola nueva sin enviar o aún sin mover, no hay nada que reanudar en el sistema.
-            let start = heldPosition ?? order?.base ?? 0
-            guard isWindowSent, lastError == nil, heldPosition == nil, start == 0 else { return startFresh("reanudar", from: start) }
+            // Tras un error, con la cola nueva sin enviar o aún sin mover, no hay nada que reanudar en el sistema. Con un
+            // salto a otra canción sin salir, tampoco: sigue en la de antes.
+            if needsNewQueue { return startFresh("reanudar", from: heldPosition ?? order?.base ?? 0) }
             // Preguntada ahora: si la hubieran movido desde fuera, no se reconocería que suena.
             begin("reanudar", at: window.index, base: max(backend.time, 0)) { try await $0.play() }
         case .stopped:
@@ -1116,7 +1129,11 @@ public final class PlayerEngine {
             // En pausa no se ha cortado nada: macOS cierra el servicio cuando no se usa, y al reanudar va con cola nueva. El
             // sistema puede decir primero que se ha parado, y luego que se ha cerrado.
             let hasJustStopped = stoppedAt.map { clock.now - $0 < Self.silenceTime } ?? false
-            guard status == .playing || hasJustStopped else { return PlayerLog.recovery(line, cause: nil) }
+            guard status == .playing || hasJustStopped else {
+                // Ha cambiado `needsNewQueue`, y nada más lo diría.
+                readingCount += 1
+                return PlayerLog.recovery(line, cause: nil)
+            }
             PlayerLog.failure(line, cause: nil)
             lastError = .serviceInterrupted
             failureCount += 1
