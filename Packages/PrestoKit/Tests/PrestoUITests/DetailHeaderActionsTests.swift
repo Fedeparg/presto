@@ -4,7 +4,7 @@ import Testing
 
 /// Lo que se puede hacer con un álbum o una playlist desde su cabecera.
 @MainActor
-@Suite("Cabecera de álbum y de playlist", .serialized)
+@Suite("Cabecera de álbum y de playlist", .alone)
 struct DetailHeaderActionsTests {
     private static let header = DetailHeader(title: "Disco", subtitle: "Ana")
     private static let tracks = [TrackRow(id: "1", title: "Una", artist: "Ana", isExplicit: true)]

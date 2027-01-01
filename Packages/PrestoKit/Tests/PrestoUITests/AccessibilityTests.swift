@@ -80,7 +80,7 @@ struct MenuCommandTests {
 /// Lo que oiría alguien con VoiceOver, con la vista de verdad montada fuera de la pantalla. De una en
 /// una: todas escuchan en el mismo sitio.
 @MainActor
-@Suite(.serialized) struct AnnouncementTests {
+@Suite(.alone) struct AnnouncementTests {
     private final class Source: PageSource, SearchSource {
         func cachedState(for route: Route) -> PageState? { PageState(content: .shelves(title: "Buscar", [])) }
         func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }

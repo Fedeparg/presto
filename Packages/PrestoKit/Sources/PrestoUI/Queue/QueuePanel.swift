@@ -380,7 +380,7 @@ private struct QueueHeader: View {
                 QueueSpeech.cleared()
             } label: {
                 // En rojo, como en Música: se lleva lo que hay.
-                Text(verbatim: L10n.clearQueue.text).prestoFont(.body).foregroundStyle(isEmpty ? AnyShapeStyle(.tertiary) : AnyShapeStyle(GlassInk(color: .red, brightest: 0.027)))
+                Text(verbatim: L10n.clearQueue.text).prestoFont(.body).foregroundStyle(isEmpty ? AnyShapeStyle(.tertiary) : AnyShapeStyle(GlassInk(color: .red, brightest: 0.018)))
             }
             .buttonStyle(.borderless)
             .disabled(isEmpty)

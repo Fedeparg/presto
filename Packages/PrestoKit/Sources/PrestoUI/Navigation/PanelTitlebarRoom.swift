@@ -11,7 +11,10 @@ struct PanelTitlebarRoom: View {
     let root: RootModel
     @Environment(\.textScale) private var textScale
 
-    var body: some View { Room(width: root.isPanelVisible ? root.panelWidth(textScale: textScale) : 0) }
+    /// Con la letra a pantalla completa no se ve el panel, y el hueco le correría el volumen hacia dentro.
+    private var hasRoom: Bool { root.isPanelVisible && !root.isLyricsFullScreen }
+
+    var body: some View { Room(width: hasRoom ? root.panelWidth(textScale: textScale) : 0) }
 
     private struct Room: NSViewRepresentable {
         let width: CGFloat
@@ -26,7 +29,8 @@ struct PanelTitlebarRoom: View {
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            if let window, accessory.view.window !== window { window.addTitlebarAccessoryViewController(accessory) }
+            // En una sin barra de título, el sistema cierra la app.
+            if let window, window.styleMask.contains(.titled), accessory.view.window !== window { window.addTitlebarAccessoryViewController(accessory) }
         }
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -47,8 +51,14 @@ struct PanelTitlebarRoom: View {
         @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
     }
 
-    /// Lo que hay debajo, como el botón de ampliar la letra, se sigue pulsando.
+    /// Lo que hay debajo, como el volumen con la letra a pantalla completa, se tiene que poder pulsar. La vista en la que el
+    /// sistema la mete se queda los clics aunque esté vacía: escondida no, y sigue ocupando su sitio.
     private final class Empty: NSView {
+        override func viewDidMoveToSuperview() {
+            super.viewDidMoveToSuperview()
+            superview?.isHidden = true
+        }
+
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
 }

@@ -65,7 +65,7 @@ private final class Rig {
 }
 
 @MainActor
-@Suite("Desplazamiento horizontal", .serialized)
+@Suite("Desplazamiento horizontal", .alone)
 struct HorizontalScrollerTests {
     /// La posición se cuenta desde el principio de la fila, no desde el borde de la ventana: con la barra
     /// lateral encima son 208 puntos de diferencia, y se perdían al volver.

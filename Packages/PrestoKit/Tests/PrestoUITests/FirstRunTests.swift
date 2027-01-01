@@ -69,7 +69,7 @@ private final class Mac {
 }
 
 @MainActor
-@Suite("Primera ejecución: estados")
+@Suite("Primera ejecución: estados", .alone)
 struct FirstRunTests {
     @Test func unMacNuevoVeLaBienvenidaYNoSeLePideNadaHastaPulsar() async {
         let mac = Mac()

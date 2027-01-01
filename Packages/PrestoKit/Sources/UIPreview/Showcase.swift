@@ -71,9 +71,9 @@ enum Showcase {
         case .radio: .shelves(title: PreviewText.radio, [Shelf(id: "stations", title: text("Stations for You", "Emisoras para ti"), items: (0..<12).map {
             MediaCard(id: "station-\($0)", title: text("\(artists[$0].name) Station", "Emisora de \(artists[$0].name)"), subtitle: text("Station", "Emisora"), artwork: GeneratedArtwork.spec(.portrait($0)), route: .station(id: "\($0)"))
         })])
-        case .search: .grid(title: PreviewText.search, genres.enumerated().map { index, genre in
+        case .search: .shelves(title: PreviewText.search, [Shelf(id: "categories", title: PreviewText.browseCategories, style: .tiles, items: genres.enumerated().map { index, genre in
             MediaCard(id: "genre-\(index)", title: genre, artwork: GeneratedArtwork.spec(.mix(index + 20)), route: .shelf(id: "genre-\(index)", title: genre))
-        })
+        })])
         case .recentlyAdded: .grid(title: PreviewText.recentlyAdded, albums.indices.map { card($0, library: true) })
         case .libraryArtists: .grid(title: PreviewText.artists, artists.indices.map { artistCard($0, library: true) })
         case .libraryAlbums: .grid(title: PreviewText.albums, albums.indices.sorted { albums[$0].title < albums[$1].title }.map { card($0, library: true) })

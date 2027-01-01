@@ -23,7 +23,7 @@ struct DiscHeadingsTests {
 }
 
 @MainActor
-@Suite("La página de un álbum, montada", .serialized)
+@Suite("La página de un álbum, montada", .alone)
 struct DetailPageMountedTests {
     private func mount(_ content: PageContent, _ route: Route = .album(id: "7", library: false), size: CGSize = CGSize(width: 900, height: 900)) async -> (window: Mounted, page: PageModel, source: RecordingSource) {
         let source = RecordingSource()

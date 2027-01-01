@@ -160,6 +160,7 @@ struct ShelvesPage: View {
         PageScrollView(page: page) {
             LazyVStack(alignment: .leading, spacing: 26) {
                 PageTitle(title: title).padding(.bottom, -6)
+                if page.route == .search { LandingRecents(page: page) }
                 ForEach(uniqueItems(shelves)) { ShelfView(shelf: $0.value, page: page).preparesNext(after: $0.index, in: shelves) }
                 if shelves.isEmpty { EmptyListNotice(page: page) }
             }

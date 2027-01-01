@@ -5,7 +5,7 @@ import Testing
 
 /// Lo que une la ventana con el modelo de la primera ejecución, en una ventana que no se llega a enseñar.
 @MainActor
-@Suite("Primera ejecución: lo que nota la ventana")
+@Suite("Primera ejecución: lo que nota la ventana", .alone)
 struct FirstRunGateTests {
     /// Lo que se sabe del permiso, que se pregunta desde otro hilo.
     final class System: Sendable {

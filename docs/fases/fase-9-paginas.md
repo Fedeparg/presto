@@ -205,7 +205,7 @@ Autotest en Release, cada parte a solas y con otros trabajos en marcha: `lists` 
 
 1. **El color de la página no depende del modo.** Un álbum oscuro se ve oscuro también en claro, como en Música. Desde la
    [fase 10](fase-10-tinte.md), en modo oscuro la página siempre es oscura, y su color pasa por debajo de las columnas.
-2. **Las carátulas casi grises** se quedan sin color.
+2. **Las carátulas casi grises** se quedaban sin color. Desde la fase 10 también llevan el suyo.
 3. **El orden de una playlist no se recuerda.**
 4. **⌥⌘F** para buscar en la página.
 5. **Los artistas** ofrecen «Compartir» también en su tarjeta.

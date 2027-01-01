@@ -10,7 +10,7 @@ private let page = Route.album(id: "70", library: false), saved = Route.album(id
 /// La lista exacta de cada menú de la barra, con sus separadores, sus atajos y sus iconos, como los recibe el sistema.
 /// Dónde queda cada uno respecto a lo que pone macOS lo mira el autotest, que tiene la barra entera.
 @MainActor
-@Suite("La barra de menús, la de Música")
+@Suite("La barra de menús, la de Música", .alone)
 struct MenuBarTests {
     private let source = RecordingSource(), player = PlayerBarModel()
 

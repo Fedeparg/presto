@@ -4,7 +4,7 @@ import Testing
 @testable import PrestoUI
 
 /// De una en una: montar vistas ocupa el hilo principal, y otras pruebas miden tiempos en él.
-@Suite(.serialized) enum MountedTests {
+@Suite(.alone) enum MountedTests {
     @MainActor struct MiniPlayerPanelTests {
         private func player() -> PlayerBarModel {
             let player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", title: "Uno", artist: "Alguien", isPlaying: false, position: 60, duration: 200))

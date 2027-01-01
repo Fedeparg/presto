@@ -5,7 +5,7 @@ import Testing
 
 /// El ratón encima mientras la página se mueve por debajo.
 @MainActor
-@Suite("El ratón al desplazarse", .serialized)
+@Suite("El ratón al desplazarse", .alone)
 struct RestingHoverTests {
     @MainActor private final class Page {
         var isMoving = false

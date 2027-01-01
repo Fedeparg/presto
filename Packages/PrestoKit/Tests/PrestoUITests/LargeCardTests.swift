@@ -99,7 +99,7 @@ struct CardBackdropTests {
 }
 
 @MainActor
-@Suite("Tarjetas grandes")
+@Suite("Tarjetas grandes", .alone)
 struct LargeCardTests {
     /// La tarjeta pintada, sin enseñarla, en grises y a un píxel por punto.
     private func pixels(_ card: MediaCard, _ size: CGSize, textScale: CGFloat) throws -> [UInt8] {

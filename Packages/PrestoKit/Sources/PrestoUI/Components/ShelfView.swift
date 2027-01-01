@@ -101,7 +101,7 @@ struct ShelfView: View {
 
 /// Las flechas entre las tarjetas de una fila o de una rejilla. Con el teclado en una, pasan a la de al lado; si
 /// allí no hay ninguna, no hacen nada y la página se desplaza.
-private struct CardArrows: ViewModifier {
+struct CardArrows: ViewModifier {
     let items: [UniqueItem<MediaCard>]
     let columns: Int
     let focused: FocusState<String?>.Binding
