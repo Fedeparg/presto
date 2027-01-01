@@ -69,13 +69,16 @@ final class FakeBackend: PlayerBackend {
     /// - Parameter clock: el mismo que use el motor. Sin él, tiempo real.
     init(clock: ManualClock? = nil) { self.clock = clock?.engineClock ?? EngineClock() }
 
+    /// Lo que sigue diciendo que suena, por la canción de antes, después de ponerle una cola nueva.
+    var staleTime = Duration.zero
+    private var staleUntil: ContinuousClock.Instant?
     /// Lo que tarda en contestar por la cuenta.
     var problemDelay = Duration.zero
     /// Lo que tarda en enseñar las de alrededor de una cola nueva. Solo vale empezando por la primera.
     var neighborsDelay = Duration.zero
     private var hidesNeighborsUntil: ContinuousClock.Instant?
 
-    var isPlaying: Bool { startedAt != nil }
+    var isPlaying: Bool { startedAt != nil || staleUntil.map { clock.now < $0 } ?? false }
     var entryCount: Int { entryNames.count }
     var entryNames: [(id: String?, title: String)] {
         let shown = hidesNeighborsUntil.map { clock.now < $0 } ?? false ? entries.prefix(1) : entries[...]
@@ -129,6 +132,7 @@ final class FakeBackend: PlayerBackend {
         log.append("cola " + tracks.map(\.id).joined())
         entries = tracks
         hasLostQueue = false
+        staleUntil = startedAt != nil && staleTime > .zero ? clock.now + staleTime : nil
         hidesNeighborsUntil = neighborsDelay > .zero ? clock.now + neighborsDelay : nil
         move(to: index, playing: false)
         rejectUnknown()
@@ -187,6 +191,7 @@ final class FakeBackend: PlayerBackend {
         log.append("pausa")
         offset = elapsed
         startedAt = nil
+        staleUntil = nil
         onChange?()
     }
 

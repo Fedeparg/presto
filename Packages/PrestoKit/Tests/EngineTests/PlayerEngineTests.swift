@@ -552,6 +552,123 @@ struct PlayerEngineTests {
         #expect(backend.log.count { $0.hasPrefix("cola") } == 3)
     }
 
+    private var queuesSent: Int { backend.log.count { $0.hasPrefix("cola") } }
+
+    /// Lo más corriente, cambiar de canción con otra sonando: el sistema sigue diciendo «suena» un momento por la de antes, y
+    /// eso no es que suene la nueva.
+    @Test(arguments: [0, 60, 200, 450]) func alCambiarDeCancionTambienSePideOtraVez(stale: Int) async {
+        engine.play(tracks("AB"))
+        await settle(3000)
+        backend.clearLog()
+        backend.staleTime = .milliseconds(stale)
+        backend.mismatches = 1
+        engine.play(tracks("CD"))
+        await clock.advance(milliseconds: 2500)
+        #expect(engine.status == .playing && engine.failureCount == 0 && engine.currentTrack?.id == "C")
+        #expect(backend.isPlaying && queuesSent == 2)
+    }
+
+    /// En una emisora no hay posición que mirar: basta con que lo siga diciendo cuando lo de antes ya se ha callado.
+    @Test func unaEmisoraTambienSePideOtraVez() async {
+        engine.play(tracks("AB"))
+        await settle(3000)
+        backend.clearLog()
+        backend.staleTime = .milliseconds(200)
+        backend.mismatches = 1
+        engine.play([station])
+        await clock.advance(milliseconds: 2500)
+        #expect(engine.status == .playing && engine.failureCount == 0 && backend.isPlaying && queuesSent == 2)
+    }
+
+    /// Mientras se espera para pedirla otra vez empieza a sonar sola, también si era para seguir por la mitad: se deja.
+    @Test(arguments: [0.0, 60]) func siEmpiezaASonarEnLaEsperaNoSeCorta(start: Double) async {
+        engine.play(tracks("AB"))
+        await settle()
+        engine.pause()
+        backend.crash()
+        await settle()
+        engine.seek(to: start)
+        backend.clearLog()
+        backend.mismatches = 1
+        engine.resume()
+        await clock.advance(milliseconds: 300)
+        backend.externalPlay()
+        await clock.advance(milliseconds: 3000)
+        #expect(engine.status == .playing && engine.failureCount == 0 && backend.isPlaying)
+        #expect(queuesSent == 1 && !backend.log.contains("pausa"))
+        #expect(engine.position >= start && engine.position < start + 4)
+    }
+
+    /// Y si en ese rato la paran con una tecla multimedia, parada se queda. Al reanudar, sigue.
+    @Test func siLaParanEnLaEsperaNoVuelve() async {
+        backend.mismatches = 1
+        engine.play(tracks("AB"))
+        await clock.advance(milliseconds: 200)
+        backend.externalPlay()
+        await clock.advance(milliseconds: 100)
+        backend.pause()
+        await clock.advance(milliseconds: 3000)
+        #expect(engine.status == .paused && engine.failureCount == 0 && !backend.isPlaying && queuesSent == 1)
+        engine.resume()
+        await settle()
+        #expect(engine.status == .playing && backend.isPlaying)
+    }
+
+    /// Lo mismo con una que se carga en pausa.
+    @Test(arguments: [true, false]) func enPausaTambienSePideOtraVez(isStarted: Bool) async {
+        engine.play(tracks("ABCDEFGH"))
+        await settle()
+        engine.pause()
+        await settle(1500)
+        backend.clearLog()
+        backend.mismatches = 1
+        engine.skip(to: engine.queue.upcoming[5].id)
+        engine.pause()
+        engine.skipToNext()
+        await clock.advance(milliseconds: 300)
+        if isStarted { backend.externalPlay() }
+        await clock.advance(milliseconds: 3000)
+        #expect(engine.failureCount == 0 && engine.currentTrack?.id == "H")
+        #expect(queuesSent == (isStarted ? 1 : 2) && backend.isPlaying == isStarted)
+        #expect(engine.status == (isStarted ? .playing : .paused))
+    }
+
+    /// A punto de acabar no da tiempo a comprobar que suena y se da por buena, pero no si el sistema se ha quejado.
+    @Test func cercaDelFinalTambienSePideOtraVez() async {
+        engine.play(tracks("AB"))
+        await settle()
+        engine.pause()
+        backend.crash()
+        await settle()
+        engine.seek(to: 199)
+        backend.clearLog()
+        backend.mismatches = 1
+        engine.resume()
+        await clock.advance(milliseconds: 700)
+        #expect(queuesSent == 2 && engine.failureCount == 0 && backend.isPlaying)
+    }
+
+    /// Si falla también la segunda y no suena nada, no hay a qué esperar.
+    @Test func aLaSegundaSeDiceEnElActo() async {
+        backend.mismatches = .max
+        engine.play(tracks("AB"))
+        await clock.advance(milliseconds: 700)
+        #expect(queuesSent == 2 && engine.failureCount == 1 && engine.status == .paused)
+    }
+
+    /// El reloj de la canción de antes no vale, aunque acabara de empezar. El de la nueva sí, pero un adelanto corto no es
+    /// que haya sonado.
+    @Test func laDudaSoloSeFiaDelRelojDeLaNueva() {
+        func doubt(from position: Double, runs: Double) -> StartDoubt {
+            var doubt = StartDoubt(.notPrepared(title: ""), cause: FakeBackend.mismatch, since: 0.05)
+            for t in stride(from: 0.05, to: 0.9, by: 0.01) { doubt.feed(elapsed: t, position: position + min(t, runs), base: 0, isPlaying: true) }
+            return doubt
+        }
+        #expect(!doubt(from: 0.3, runs: 5).hasSounded && doubt(from: 0.3, runs: 5).ranAt == nil)
+        #expect(!doubt(from: 0, runs: 0.4).hasSounded && doubt(from: 0, runs: 0.4).ranAt != nil)
+        #expect(doubt(from: 0, runs: 5).hasSounded)
+    }
+
     @Test func lasQueElSistemaRechazaSalenDeLaCola() async {
         backend.unknown = ["X"]
         engine.play(tracks("AXBCD"))
@@ -641,9 +758,17 @@ struct PlayerEngineTests {
         #expect(engine.failureCount == 0 && engine.status == .playing && backend.isPlaying)
     }
 
-    /// El reloj avanza y se rebobina sin acabar de arrancar: tampoco se queda así para siempre.
-    @Test func siNoAcabaDeArrancarSeAvisa() async {
+    /// El reloj avanza y se rebobina sin acabar de arrancar: tampoco se queda así para siempre, se haya quejado o no.
+    @Test(arguments: [0, 1]) func siNoAcabaDeArrancarSeAvisa(mismatches: Int) async {
+        engine.play(tracks("XY"))
+        await settle(3000)
+        backend.mismatches = mismatches
+        backend.staleTime = .seconds(600)
         engine.play(tracks("AB"))
+        if mismatches > 0 {
+            await clock.advance(milliseconds: 100)
+            backend.externalPlay()
+        }
         for _ in 0..<36 {
             await clock.advance(milliseconds: 500)
             backend.setTime(0)

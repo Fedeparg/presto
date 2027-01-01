@@ -642,7 +642,7 @@ public final class PlayerEngine {
 
     /// Cola nueva en el sistema: la anterior, la actual y las dos siguientes.
     /// - Parameter seconds: por dónde empieza la actual.
-    private func startFresh(_ name: String, playing: Bool = true, retries: Retries = Retries(), from seconds: TimeInterval = 0, after wait: Duration = .zero) {
+    private func startFresh(_ name: String, playing: Bool = true, retries: Retries = Retries(), from seconds: TimeInterval = 0) {
         guard let item = queue.current else { return }
         forgetPreparation()
         isStation = item.track.kind == .station
@@ -655,7 +655,7 @@ public final class PlayerEngine {
         isWindowSent = false
         let tracks = window.slots.map(\.track)
         let seconds = isStation ? 0 : seconds
-        begin(name, at: index, base: seconds, after: wait, retries: retries, isFresh: true, playing: playing) { [weak self] backend in
+        begin(name, at: index, base: seconds, retries: retries, isFresh: true, playing: playing) { [weak self] backend in
             self?.sendCrossfade()
             try backend.setQueue(tracks, startingAt: index)
             self?.lastEdit = self?.clock.now
@@ -726,6 +726,7 @@ public final class PlayerEngine {
         status = playing ? .loading : .paused
         let title = currentTrack?.title ?? ""
         orderTask = Task { [weak self, backend, clock] in
+            var doubt: StartDoubt?
             // Hablar con el reproductor del sistema ocupa el hilo principal (la primera vez, más
             // de 150 ms). Cediendo un instante, la interfaz pinta antes el fotograma del clic.
             try? await clock.sleep(for: Self.paintGap)
@@ -753,14 +754,18 @@ public final class PlayerEngine {
                     self.heldPosition = order.base
                     return self.cancelOrder()
                 }
-                let problem = await AccountInquiry(backend, clock: clock).answer()
-                guard self.order?.id == order.id else { return }
-                let failure = problem ?? PlayerError(error, title: title)
-                // Puede haberse quejado y estar sonando: entonces, como cualquier otra.
-                let isSounding = failure.isTransient && playing && !order.isSeek && backend.isPlaying && self.systemIndex == order.index
-                if !isSounding {
-                    if failure.isTransient, order.retries.preparation { return self.prepareAgain(order, playing: playing, after: failure, cause: error) }
-                    return self.fail(failure, cause: error, step: "al pedirla")
+                let failure = PlayerError(error, title: title)
+                // A la segunda, solo si parece que suena.
+                if failure.isTransient, order.retries.preparation || playing && backend.isPlaying {
+                    // Puede estar sonando, o empezar mientras se espera para pedirla otra vez: se vigila como las demás.
+                    doubt = StartDoubt(failure, cause: error, since: (clock.now - start).seconds)
+                    // Hasta que suene no se cuenta con esa cola: lo que se pida entretanto lleva una nueva.
+                    self.isWindowSent = false
+                    if !playing { return await self.prepareAgainInPause(order, after: doubt!) }
+                } else {
+                    let problem = await AccountInquiry(backend, clock: clock).answer()
+                    guard self.order?.id == order.id else { return }
+                    return self.fail(problem ?? failure, cause: error, step: "al pedirla")
                 }
             }
             guard let self, self.order?.id == order.id else {
@@ -774,7 +779,7 @@ public final class PlayerEngine {
                 return
             }
             // Con fundido, la siguiente entra esos segundos antes.
-            if playing, base > 0, let duration = self.duration, duration - base < Self.unconfirmableTail + (self.systemCrossfade ?? 0) {
+            if playing, doubt == nil, base > 0, let duration = self.duration, duration - base < Self.unconfirmableTail + (self.systemCrossfade ?? 0) {
                 // Se da por buena: lo que venga ahora (la siguiente, o el final de la lista) lo
                 // recoge `sync()` como cualquier otro final de pista.
                 self.isEnding = duration - base < Self.unconfirmableTail
@@ -782,7 +787,7 @@ public final class PlayerEngine {
                 self.queue.markCurrentHeard()
                 self.finishOrder(order)
             } else if playing {
-                await self.confirm(order, metric: metric, since: start, title: title)
+                await self.confirm(order, metric: metric, since: start, title: title, doubt: doubt)
             } else {
                 self.reading = Reading(position: base, at: clock.now, isRunning: false)
                 self.finishOrder(order)
@@ -791,8 +796,11 @@ public final class PlayerEngine {
     }
 
     /// Vigila el reloj hasta estar seguro de que la pista pedida suena.
-    private func confirm(_ order: Order, metric: String, since start: ContinuousClock.Instant, title: String) async {
-        var inquiry: AccountInquiry?
+    /// - Parameter doubt: el sistema se ha quejado de ella. Si no suena enseguida, se pide otra vez.
+    private func confirm(_ order: Order, metric: String, since start: ContinuousClock.Instant, title: String, doubt: StartDoubt?) async {
+        var doubt = doubt
+        // Se pregunta a la vez que se vigila: puede tardar, y mientras tanto puede empezar a sonar, o pararla alguien.
+        var inquiry = doubt.map { _ in AccountInquiry(backend, clock: clock) }
         var detector = StartDetector(base: order.base)
         // Ha llegado a sonar en esta orden, y desde cuándo ha dejado de hacerlo.
         var soundsSince: Double?, hasSounded = false, leftSince: Double?
@@ -809,9 +817,18 @@ public final class PlayerEngine {
             if backend.hasLostQueue {
                 return rebuild(order)
             }
+            doubt?.feed(elapsed: elapsed, position: sample.position, base: order.base, isPlaying: backend.isPlaying)
+            if doubt?.hasSounded == true {
+                hasSounded = true
+                isWindowSent = true
+                finishLoading(order.id)
+            }
+            // Lo que se ve y se oye es de esta orden, y no de la canción de antes.
+            let isOurs = doubt?.hasSounded ?? true
             if isStation {
                 // Una emisora no tiene posición fiable: basta con que el sistema diga que suena.
-                if backend.isPlaying, backend.currentIndex != nil || backend.currentTitle != nil { return finish(order, metric, elapsed) }
+                let isOld = doubt.map { !$0.wasSilent && elapsed - $0.since < Self.retryDelay.seconds } ?? false
+                if !isOld, backend.isPlaying, backend.currentIndex != nil || backend.currentTitle != nil { return finish(order, metric, elapsed, after: doubt) }
             } else if hasSounded, hasLeft(order) {
                 // Pausa o «siguiente» desde fuera (tecla multimedia, auriculares): manda quien lo ha
                 // pedido. Se espera un poco por si es el sistema, que aún está cargando.
@@ -819,7 +836,7 @@ public final class PlayerEngine {
                 if elapsed - leftSince! > Self.leavingTime { return release(order, at: sample.position) }
             } else if let index = backend.currentIndex, index == order.index || !order.isJump {
                 leftSince = nil
-                if backend.isPlaying, index == order.index, backend.entryCount == window.slots.count {
+                if isOurs, backend.isPlaying, index == order.index, backend.entryCount == window.slots.count {
                     soundsSince = soundsSince ?? elapsed
                     hasSounded = hasSounded || detector.hasAdvanced || elapsed - soundsSince! > 0.25
                 } else {
@@ -830,7 +847,7 @@ public final class PlayerEngine {
                 if let sound = detector.feed(elapsed: elapsed, position: sample.position, isPlaying: backend.isPlaying) {
                     if isAsked(at: index, of: order) {
                         reading = Reading(position: sample.position, at: sample.at, isRunning: true)
-                        return finish(order, metric, sound)
+                        return finish(order, metric, sound, after: doubt)
                     }
                     // Si no reconoce la pedida, el sistema puede haber arrancado con la de al lado. Recién puesta la cola
                     // puede no enseñarla entera todavía: entonces se sigue mirando.
@@ -845,20 +862,26 @@ public final class PlayerEngine {
                     continue
                 }
                 if let advancedAt = detector.advancedAt { waitingSince = max(waitingSince, advancedAt) }
-                if detector.hasAdvanced { orderPosition = sample.position }
-                if detector.hasAdvanced, status == .loading { status = .playing }
+                if isOurs, detector.hasAdvanced { orderPosition = sample.position }
+                if isOurs, detector.hasAdvanced, status == .loading { status = .playing }
             }
-            if order.isJump, !hasSounded, !detector.hasAdvanced, elapsed > Self.jumpTimeout,
+            if doubt == nil, order.isJump, !hasSounded, !detector.hasAdvanced, elapsed > Self.jumpTimeout,
                backend.currentIndex != order.index || !backend.isPlaying {
                 Metrics.event("player.jumpFailed", order.name)
                 return startFresh(order.name + " (rehecha)", retries: Retries(service: false, preparation: order.retries.preparation), from: order.base)
             }
+            if let now = doubt, !now.hasSounded {
+                let isHopeless = inquiry?.problem != nil && !backend.isPlaying
+                if isHopeless || inquiry?.isDone == true && now.isSettled(at: elapsed, after: Self.retryDelay.seconds) {
+                    return prepareAgain(order, playing: true, after: now, problem: inquiry?.problem)
+                }
+            }
             if elapsed - waitingSince > Self.orderTimeout || elapsed - accepted > Self.startLimit {
                 // No se repite sola: así se ve también, sin ningún código, la cuenta sonando en otro dispositivo. Mientras
                 // se pregunta se sigue vigilando: si empieza a sonar, no ha fallado.
-                if inquiry == nil { inquiry = AccountInquiry(backend, clock: clock) }
+                if inquiry == nil || doubt != nil { (inquiry, doubt) = (AccountInquiry(backend, clock: clock), nil) }
                 if let inquiry, inquiry.isDone { return fail(inquiry.problem ?? .timedOut(title: title), step: "esperando a que suene") }
-            } else {
+            } else if doubt == nil {
                 inquiry = nil
             }
             try? await clock.sleep(for: .milliseconds(15))
@@ -888,12 +911,30 @@ public final class PlayerEngine {
         startFresh(order.name + " (rehecha)", retries: Retries(service: false, preparation: order.retries.preparation), from: order.base)
     }
 
-    /// El sistema no ha reconocido la canción que acababa de poner, pero la está cargando: se le pide otra vez, una sola, y
-    /// mientras tanto se sigue viendo que carga.
-    private func prepareAgain(_ order: Order, playing: Bool, after failure: PlayerError, cause: any Error) {
-        PlayerLog.recovery(describe(failure, cause: cause, step: "se pide otra vez"), cause: cause)
-        isWindowSent = false
-        startFresh(order.name + " (repetida)", playing: playing, retries: Retries(service: order.retries.service, preparation: false), from: order.base, after: Self.retryDelay)
+    /// El sistema no ha reconocido la canción que acababa de poner, pero la está cargando: se le pide otra vez, una sola.
+    private func prepareAgain(_ order: Order, playing: Bool, after doubt: StartDoubt, problem: PlayerError?) {
+        guard problem == nil, order.retries.preparation else { return fail(problem ?? doubt.failure, cause: doubt.cause, step: "al pedirla") }
+        PlayerLog.recovery(describe(doubt.failure, cause: doubt.cause, step: "se pide otra vez"), cause: doubt.cause)
+        startFresh(order.name + " (repetida)", playing: playing, retries: Retries(service: order.retries.service, preparation: false), from: order.base)
+    }
+
+    /// Lo mismo con una que se carga sin que suene. Si entretanto la ponen a sonar desde fuera, se recoge.
+    private func prepareAgainInPause(_ order: Order, after doubt: StartDoubt) async {
+        let inquiry = AccountInquiry(backend, clock: clock), failedAt = clock.now
+        var wasSilent = false
+        while clock.now - failedAt < Self.retryDelay || !inquiry.isDone {
+            if !backend.isPlaying {
+                wasSilent = true
+            } else if wasSilent {
+                isWindowSent = true
+                finishLoading(order.id)
+                if order.base > 0 { heldPosition = order.base }
+                return finishOrder(order)
+            }
+            try? await clock.sleep(for: .milliseconds(15))
+            guard self.order?.id == order.id else { return }
+        }
+        prepareAgain(order, playing: false, after: doubt, problem: inquiry.problem)
     }
 
     /// Lo pedido ya no suena, o el sistema está en otra pista de la misma ventana.
@@ -919,7 +960,12 @@ public final class PlayerEngine {
         scheduleSync()
     }
 
-    private func finish(_ order: Order, _ metric: String, _ seconds: Double) {
+    private func finish(_ order: Order, _ metric: String, _ seconds: Double, after doubt: StartDoubt? = nil) {
+        if let doubt {
+            isWindowSent = true
+            finishLoading(order.id)
+            PlayerLog.recovery(describe(doubt.failure, cause: doubt.cause, step: "suena igual"), cause: doubt.cause)
+        }
         Metrics.record(name: metric, detail: order.name, milliseconds: seconds * 1000)
         status = .playing
         // El reloj podía ir adelantado cuando se empezó a enseñar que suena.
