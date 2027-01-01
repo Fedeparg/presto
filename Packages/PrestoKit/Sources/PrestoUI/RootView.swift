@@ -72,6 +72,7 @@ public struct RootView: View {
         .preference(key: CoversToolbar.self, value: root.isLyricsFullScreen)
         .modifier(LibraryDialogs(root: root))
         .background { EscapeKey(model: root) }
+        .background { OpeningFocus() }
         .background { PanelMotionWindow(motion: root.panelMotion) }
         .background { PanelTitlebarRoom(root: root) }
         .modifier(TextSizing())

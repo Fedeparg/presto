@@ -36,7 +36,7 @@ public struct MiniPlayerScene: Scene {
 }
 
 /// Crea el modelo al aparecer la ventana y lo suelta al cerrarla.
-private struct MiniPlayerWindow: View {
+struct MiniPlayerWindow: View {
     let player: PlayerBarModel
 
     @Environment(\.openWindow) private var openWindow
@@ -45,6 +45,7 @@ private struct MiniPlayerWindow: View {
         ZStack {
             if let model = MiniPlayerPresence.shared.model { MiniPlayerView(model: model).focusedSceneValue(model) }
         }
+        .background { OpeningFocus() }
         .background { TextSizeAlternateKey() }
         .modifier(TextSizing())
         .onAppear {
