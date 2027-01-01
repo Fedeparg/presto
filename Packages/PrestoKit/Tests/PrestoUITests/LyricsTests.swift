@@ -483,7 +483,7 @@ struct LyricsEffectsTests {
     func accessibility() {
         #expect(effects().isAnimated && effects().isBlurred && effects().isGlowing && effects().scroll != nil)
         let still = effects(reduceMotion: true)
-        #expect(still.scroll == nil && still.cascade(3) == nil && still.isBlurred)
+        #expect(still.scroll == nil && still.isBlurred)
         for plain in [effects(reduceTransparency: true), effects(contrast: .increased)] {
             #expect(!plain.isBlurred && !plain.isGlowing && plain.blur(distance: 5, style: .fullScreen) == 0 && plain.isAnimated)
         }
@@ -507,8 +507,12 @@ struct LyricsEffectsTests {
 
     @Test("Las líneas salen una detrás de otra, hasta un tope")
     func cascade() {
-        #expect(effects().cascade(2) == LyricsEffects.spring.delay(2 * LyricsTuning.cascadeStep))
-        #expect(effects().cascade(50) == effects().cascade(LyricsTuning.cascadeLimit))
+        func wait(_ rank: Int) -> Double { RowMotionView.spring(rank: rank).beginTime }
+        #expect(wait(0) == 0 && wait(2) == 2 * LyricsTuning.cascadeStep)
+        #expect(wait(50) == wait(LyricsTuning.cascadeLimit))
+        // Como el de SwiftUI con `bounce: 0`: no rebota.
+        let spring = RowMotionView.spring(rank: 0)
+        #expect(abs(spring.damping * spring.damping - 4 * spring.stiffness * spring.mass) < 0.001 && spring.isAdditive)
     }
 }
 

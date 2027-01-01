@@ -69,11 +69,6 @@ struct LyricsEffects: Equatable {
 
     static var spring: Animation { .spring(duration: LyricsTuning.scrollDuration, bounce: LyricsTuning.scrollBounce) }
 
-    /// La de una línea que sale `rank` puestos detrás de la actual.
-    @MainActor func cascade(_ rank: Int) -> Animation? {
-        scroll?.delay(Double(min(rank, LyricsTuning.cascadeLimit)) * LyricsTuning.cascadeStep)
-    }
-
     /// Radio del desenfoque a `distance` líneas de la actual.
     func blur(distance: Int, style: LyricsStyle) -> CGFloat {
         isBlurred ? min(CGFloat(distance) * LyricsTuning.blurPerLine, LyricsTuning.blurLimit) * style.fontSize * style.blur : 0
@@ -140,46 +135,21 @@ final class LyricsGlide {
     }
 }
 
-/// Corre lo que se dibuja. No vale `offset`: dos seguidos con animaciones distintas no se animan (medido).
-///
-/// En marcha va de cuarto en cuarto de punto, medio píxel. Un muelle tarda más de dos segundos en
-/// asentarse del todo; así, en cuanto lo que falta no se ve, SwiftUI deja de mover nada.
-struct Shift: GeometryEffect {
-    var y: CGFloat
-
-    var animatableData: CGFloat {
-        get { y }
-        set { y = (newValue * 4).rounded() / 4 }
-    }
-
-    func effectValue(size: CGSize) -> ProjectionTransform { ProjectionTransform(CGAffineTransform(translationX: 0, y: y)) }
-}
-
-/// Mueve una fila desde donde estaba hasta su sitio. Va aparte para no volver a evaluar la fila.
-struct Glides: ViewModifier {
+/// El aspecto de una fila según lo lejos que está de la actual, y su recorrido al cambiar de línea. Los dos los anima el
+/// servidor. Va aparte para no volver a evaluar la fila cuando solo se mueve.
+struct RowMotion: ViewModifier {
     let glide: LyricsGlide
+    var look = LyricLineState.Look()
+    var blur: CGFloat = 0
     @LyricsEffectsReader private var effects
 
     func body(content: Content) -> some View {
-        let travel = glide.travel
         content
-            .modifier(Shift(y: -travel.distance).animation(effects.cascade(travel.rank)))
-            .modifier(Shift(y: travel.distance))
-    }
-}
-
-/// Difumina una línea según lo lejos que está de la actual.
-struct DistanceBlur: ViewModifier {
-    let look: LyricLineState.Look
-    let effects: LyricsEffects
-    let style: LyricsStyle
-
-    func body(content: Content) -> some View {
-        content.animation(animation) { $0.blur(radius: effects.blur(distance: look.distance, style: style)) }
-    }
-
-    private var animation: Animation? {
-        guard effects.scroll != nil else { return nil }
-        return look.isManual ? .smooth(duration: LyricsTuning.sharpenDuration) : effects.scroll
+            .blur(radius: blur)
+            // Un grupo dentro de otro: se funde el de dentro y se mueve el de fuera. Con uno solo, lo que se va se queda quieto
+            // donde estaba mientras la fila se mueve, y se ve doble.
+            .compositingGroup()
+            .background { LyricsRowMotion(travel: glide.travel, look: look, isAnimated: effects.scroll != nil) }
+            .compositingGroup()
     }
 }
