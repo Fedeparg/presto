@@ -191,7 +191,7 @@ extension MountedTests {
 struct ThinProgressLineTests {
     @Test("Mide lo reproducido, y al empezar es un punto", arguments: [(0, 2), (0.001, 2), (0.5, 100), (1, 200), (1.2, 200)] as [(Double, CGFloat)])
     func fills(progress: Double, width: CGFloat) {
-        let drawn = ThinProgressLine.Filled(progress: progress).path(in: CGRect(x: 0, y: 0, width: 200, height: ThinProgressLine.height)).boundingRect
+        let drawn = ThinProgressLine.Filled(progress: progress).path(in: CGRect(x: 0, y: 0, width: 200, height: ProgressLineStyle.thin.height)).boundingRect
         #expect(abs(drawn.width - width) < 0.01 && drawn.minX == 0 && drawn.height == 2, "\(drawn)")
     }
 }

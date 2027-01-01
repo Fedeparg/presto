@@ -398,12 +398,12 @@ struct PlaybackSlider: View {
 extension View {
     /// Un deslizador del sistema que mientras no se usa se ve como una línea fina, con el tirador escondido. Sigue
     /// siendo él quien recibe los clics y lo que lee VoiceOver.
-    func thinLineWhenIdle(progress: Double, isInUse: Bool) -> some View {
+    func thinLineWhenIdle(progress: Double, isInUse: Bool, line: ProgressLineStyle = .thin) -> some View {
         sliderThumbVisibility(isInUse ? .visible : .hidden)
             // Transparente del todo no recibiría el ratón ni existiría para VoiceOver.
             .opacity(isInUse ? 1 : 0.02)
             // Aunque vaya detrás, la línea se quedaría con los clics.
-            .background { ThinProgressLine(progress: progress).opacity(isInUse ? 0 : 1).allowsHitTesting(false) }
+            .background { ThinProgressLine(progress: progress, style: line).opacity(isInUse ? 0 : 1).allowsHitTesting(false) }
             .animation(PlayerMotion.control, value: isInUse)
     }
 }
@@ -412,8 +412,7 @@ extension View {
 /// gruesa, y no se puede cambiar.
 struct ThinProgressLine: View {
     let progress: Double
-
-    static let height: CGFloat = 2
+    var style = ProgressLineStyle.thin
 
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.colorScheme) private var colorScheme
@@ -421,9 +420,10 @@ struct ThinProgressLine: View {
     var body: some View {
         // Blanco o negro, y no `.primary`: sobre el cristal sale a la mitad, y lo reproducido no destacaría del resto.
         let color: Color = colorScheme == .dark ? .white : .black
-        Capsule().fill(color.opacity(contrast == .increased ? 0.45 : 0.25))
-            .overlay { Filled(progress: progress).fill(color) }
-            .frame(height: Self.height)
+        Capsule().fill(color.opacity(contrast == .increased ? max(style.unplayed, 0.45) : style.unplayed))
+            .overlay { Filled(progress: progress).fill(color.opacity(contrast == .increased ? 1 : style.played)) }
+            .clipShape(.capsule)
+            .frame(height: style.height)
             .accessibilityHidden(true)
     }
 
@@ -436,6 +436,16 @@ struct ThinProgressLine: View {
             return Path(roundedRect: CGRect(x: rect.minX, y: rect.minY, width: width, height: rect.height), cornerRadius: rect.height / 2)
         }
     }
+}
+
+/// Cómo es la línea mientras no se usa: de alto, y lo claras que son sus dos partes.
+struct ProgressLineStyle: Equatable {
+    var height: CGFloat
+    var played: Double
+    var unplayed: Double
+
+    /// La de la cápsula.
+    static let thin = ProgressLineStyle(height: 2, played: 1, unplayed: 0.25)
 }
 
 extension View {
