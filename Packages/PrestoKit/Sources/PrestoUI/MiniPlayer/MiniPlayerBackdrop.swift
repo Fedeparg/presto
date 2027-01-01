@@ -39,15 +39,7 @@ struct ArtworkVeil: Sendable {
         (self.soft, self.deep, average) = (soft, deep, BackdropColor(red: sum.red / count, green: sum.green / count, blue: sum.blue / count))
     }
 
-    /// La misma imagen que pinta la carátula, sin pedir otra. `nil` si no hay, o si se ha cancelado.
-    @MainActor
-    static func load(_ request: ArtworkRequest?, brightest: Double) async -> ArtworkVeil? {
-        guard let request, let image = try? await request.load(), !Task.isCancelled,
-              let source = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
-        return await render(source, brightest: brightest)
-    }
-
-    @concurrent private static func render(_ image: CGImage, brightest: Double) async -> ArtworkVeil? { ArtworkVeil(image, brightest: brightest) }
+    @concurrent static func render(_ image: CGImage, brightest: Double) async -> ArtworkVeil? { ArtworkVeil(image, brightest: brightest) }
 
     // MARK: Píxeles
 

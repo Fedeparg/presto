@@ -98,3 +98,89 @@ struct MiniPlayerBackdropTests {
         #expect(try pixels(veil.soft).allSatisfy { $0.green > 0.9 && $0.red < 0.1 }, "de los lados no se ve nada")
     }
 }
+
+@MainActor
+@Suite("La carátula del minirreproductor y su fondo")
+struct MiniPlayerCoverTests {
+    /// Nada contesta ahí: lo que se vea es lo que pone la ventana.
+    static func spec(_ name: String, _ hex: String) -> ArtworkSpec { ArtworkSpec(urlTemplate: "https://127.0.0.1:9/\(name)/{w}x{h}.jpg", backgroundHex: hex) }
+
+    static func plain(_ color: NSColor) -> NSImage {
+        NSImage(size: CGSize(width: 32, height: 32), flipped: false) { rect in
+            color.setFill()
+            rect.fill()
+            return true
+        }
+    }
+
+    /// Las imágenes llegan cuando se le dice.
+    @MainActor final class Images {
+        private var waiting: [CheckedContinuation<NSImage, any Error>] = []
+        var count: Int { waiting.count }
+        func load(_ request: ArtworkRequest) async throws -> NSImage { try await withCheckedThrowingContinuation { waiting.append($0) } }
+        func answer(_ color: NSColor?) {
+            let next = waiting.removeFirst()
+            if let color { next.resume(returning: MiniPlayerCoverTests.plain(color)) } else { next.resume(throwing: CancellationError()) }
+        }
+    }
+
+    private func show(_ artwork: ArtworkSpec?, in cover: MiniPlayerCover) -> Task<Void, Never> {
+        Task { await cover.show(artwork, request: ArtworkRequest(artwork, size: CGSize(width: 320, height: 320), scale: 2), brightest: 0.18) }
+    }
+
+    @Test("Cambian a la vez, y si la nueva no llega no se queda la de la canción anterior")
+    func together() async throws {
+        let images = Images(), cover = MiniPlayerCover(load: images.load), red = Self.spec("a", "ff0000"), blue = Self.spec("b", "0000ff"), lost = Self.spec("c", "00ff00")
+        let first = show(red, in: cover)
+        #expect(await eventually { images.count == 1 } && cover.shown == nil)
+        images.answer(.red)
+        await first.value
+        #expect(cover.shown?.artwork == red && (cover.shown?.veil?.average.red ?? 0) > 0.2)
+
+        let second = show(blue, in: cover)
+        #expect(await eventually { images.count == 1 })
+        #expect(cover.shown?.artwork == red && cover.shown?.veil?.average.blue == 0, "mientras llega, todo es de la anterior")
+        images.answer(.blue)
+        await second.value
+        #expect(cover.shown?.artwork == blue && cover.shown?.veil?.average.red == 0)
+
+        let third = show(lost, in: cover)
+        #expect(await eventually { images.count == 1 })
+        images.answer(nil)
+        await third.value
+        #expect(cover.shown?.artwork == ArtworkSpec(urlTemplate: "", backgroundHex: "00ff00") && cover.shown?.veil == nil)
+
+        // Al pasar canciones deprisa, la que ya no suena no llega a salir.
+        let skipped = show(red, in: cover)
+        #expect(await eventually { images.count == 1 })
+        skipped.cancel()
+        images.answer(.red)
+        await skipped.value
+        #expect(cover.shown?.artwork?.backgroundHex == "00ff00")
+    }
+}
+
+extension Mounted {
+    /// El color de un punto, contado desde arriba a la izquierda.
+    func color(x: CGFloat, y: CGFloat) throws -> HexColor {
+        guard let view = window.contentView, let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { throw CocoaError(.featureUnsupported) }
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        return try Self.color(of: bitmap, x: x, y: y, scale: CGFloat(bitmap.pixelsWide) / view.bounds.width)
+    }
+
+    /// Las filas, de arriba abajo, donde hay algo de otro color que el de la esquina de abajo.
+    func inkedRows(in region: CGRect) throws -> Set<Int> {
+        guard let view = window.contentView, let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { throw CocoaError(.featureUnsupported) }
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        let scale = CGFloat(bitmap.pixelsWide) / view.bounds.width
+        let plain = try Self.color(of: bitmap, x: 1, y: view.bounds.height - 2, scale: scale).red
+        return try Set((Int(region.minY)..<Int(region.maxY)).filter { y in
+            try (Int(region.minX)..<Int(region.maxX)).contains { x in try abs(Self.color(of: bitmap, x: CGFloat(x), y: CGFloat(y), scale: scale).red - plain) > 0.3 }
+        })
+    }
+
+    private static func color(of bitmap: NSBitmapImageRep, x: CGFloat, y: CGFloat, scale: CGFloat) throws -> HexColor {
+        guard let color = bitmap.colorAt(x: Int(x * scale), y: Int(y * scale))?.usingColorSpace(.sRGB) else { throw CocoaError(.featureUnsupported) }
+        return HexColor(red: color.redComponent, green: color.greenComponent, blue: color.blueComponent)
+    }
+}

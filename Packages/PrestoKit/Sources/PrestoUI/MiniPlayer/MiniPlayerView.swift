@@ -119,8 +119,6 @@ private struct MiniPlayerArtwork: View {
     private static let fade: CGFloat = 40
 
     @State private var isHovering = false
-    /// Se prepara con la carátula y no al pasar el ratón: los controles salen con su fondo puesto.
-    @State private var veil: ArtworkVeil?
     @FocusState private var focus: MiniPlayerControl?
     /// Los controles no existen hasta que se ven: el tabulador llega antes a la ilustración, y ella los saca.
     @FocusState private var isArtworkFocused: Bool
@@ -137,7 +135,9 @@ private struct MiniPlayerArtwork: View {
             isHovering: isHovering || UIAutomation.simulatesHover, hasFocus: focus != nil || (isArtworkFocused && isTabbing),
             usesAssistiveControl: usesVoiceOver || usesSwitchControl, hasContent: now != nil
         ).showsControls
-        ArtworkView(now?.artwork, side: metrics.width, cornerRadius: 0, hasBorder: false)
+        // El fondo se prepara con la carátula y no al pasar el ratón: los controles salen con él puesto.
+        let cover = model.cover.shown ?? .init(artwork: now?.artwork)
+        ArtworkView(cover.artwork, side: metrics.width, cornerRadius: 0, hasBorder: false)
             .gesture(WindowDragGesture())
             .modifier(TabReader(isFocused: $isArtworkFocused, isTabbing: $isTabbing))
             .accessibilityElement(children: .ignore)
@@ -148,7 +148,10 @@ private struct MiniPlayerArtwork: View {
             .accessibilityHidden(isRevealed)
             .overlay(alignment: .bottom) {
                 ZStack {
-                    if isRevealed { controls(now).transition(Motion.fade) }
+                    if isRevealed {
+                        controls(now, over: cover)
+                            .transition(Motion.fade)
+                    }
                 }
             }
             .overlay(alignment: .top) {
@@ -157,7 +160,7 @@ private struct MiniPlayerArtwork: View {
                 }
             }
             .modifier(HoverReader(isHovering: $isHovering))
-            .modifier(VeilLoader(artwork: now?.artwork, side: metrics.width, veil: $veil))
+            .modifier(MiniPlayerCoverLoader(artwork: now?.artwork, side: metrics.width, cover: model.cover))
             // En la barra de herramientas del sistema, como en Música: es la que mete los botones de la ventana hacia
             // dentro, y se esconde con ellos.
             .toolbar { MiniPlayerCorner(model: model, focus: $focus) }
@@ -166,7 +169,7 @@ private struct MiniPlayerArtwork: View {
             .windowButtons(isVisible: isRevealed)
     }
 
-    private func controls(_ now: NowPlaying?) -> some View {
+    private func controls(_ now: NowPlaying?, over cover: MiniPlayerCover.Shown) -> some View {
         let controls = MiniPlayerContents(layout: .artwork, player: model.player).controls
         let ink = MiniPlayerInk(contrast)
         return VStack(spacing: 0) {
@@ -201,36 +204,12 @@ private struct MiniPlayerArtwork: View {
         .foregroundStyle(.white, .white.opacity(ink.artist), .white.opacity(ink.disabled))
         .background(alignment: .bottom) {
             GeometryReader { proxy in
-                MiniPlayerBackdrop(veil: veil, artwork: now?.artwork, side: metrics.width, height: proxy.size.height - Self.fade, fade: Self.fade)
+                MiniPlayerBackdrop(veil: cover.veil, artwork: cover.artwork, side: metrics.width, height: proxy.size.height - Self.fade, fade: Self.fade)
                     .offset(y: proxy.size.height - metrics.width)
             }
         }
         // Lo encendido también en blanco, sobre un fondo: el color de énfasis no se leería encima de cualquier cosa.
         .tint(.white)
-    }
-}
-
-/// Prepara el fondo de los controles con cada carátula. Aparte, por lo mismo que `HoverReader`.
-private struct VeilLoader: ViewModifier {
-    let artwork: ArtworkSpec?
-    let side: CGFloat
-    @Binding var veil: ArtworkVeil?
-
-    @Environment(\.displayScale) private var displayScale
-    @Environment(\.colorSchemeContrast) private var contrast
-
-    private struct Key: Hashable {
-        var request: ArtworkRequest?
-        var brightest: Double
-    }
-
-    func body(content: Content) -> some View {
-        // La misma petición que hace la carátula: sale de la memoria.
-        let key = Key(request: ArtworkRequest(artwork, size: CGSize(width: side, height: side), scale: displayScale), brightest: ArtworkVeil.brightest(contrast))
-        content.task(id: key) { [$veil] in
-            let new = await ArtworkVeil.load(key.request, brightest: key.brightest)
-            if !Task.isCancelled { $veil.wrappedValue = new }
-        }
     }
 }
 

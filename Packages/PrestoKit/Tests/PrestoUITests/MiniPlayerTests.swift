@@ -341,6 +341,40 @@ extension MountedTests {
             #expect(hasControls(), "al pasar a ellos no se esconden")
         }
 
+        private func large(_ cover: MiniPlayerCover, _ look: @MainActor (Mounted) async throws -> Void) async throws {
+            UIAutomation.simulatesHover = true
+            defer { UIAutomation.simulatesHover = false }
+            let model = MiniPlayerModel(player: player, isLyricsShownElsewhere: { false }, cover: cover)
+            let mounted = Mounted(MiniPlayerView(model: model), size: CGSize(width: 320, height: 320), isAccessible: true)
+            defer { mounted.close() }
+            #expect(await mounted.until { mounted.element(L10n.play.text) != nil })
+            try await look(mounted)
+        }
+
+        @Test("La carátula no cambia hasta que está su fondo, y entonces cambian los dos")
+        func theCoverAndWhatIsBehindTheControlsChangeTogether() async throws {
+            let images = MiniPlayerCoverTests.Images()
+            player.nowPlaying?.artwork = MiniPlayerCoverTests.spec("a", "ff0000")
+            try await large(MiniPlayerCover(load: images.load)) { mounted in
+                // Arriba, la carátula, que aquí no llega y es el color liso; abajo, lo que hay detrás de los controles.
+                @MainActor func top() throws -> HexColor { try mounted.color(x: 20, y: 90) }
+                @MainActor func bottom() throws -> HexColor { try mounted.color(x: 4, y: 240) }
+                #expect(await mounted.until { images.count == 1 })
+                images.answer(.green)
+                #expect(await mounted.until { (try? bottom()).map { $0.green > $0.red + 0.05 } == true }, "es el de la imagen, y no el color liso")
+                var seen = try top()
+                #expect(seen.red > 0.8)
+                player.nowPlaying?.artwork = MiniPlayerCoverTests.spec("b", "0000ff")
+                #expect(await mounted.until { images.count == 1 })
+                await mounted.settle()
+                seen = try top()
+                let behind = try bottom()
+                #expect(seen.red > 0.8 && behind.green > behind.blue, "la nueva aún no ha llegado")
+                images.answer(.blue)
+                #expect(await mounted.until { (try? top()).map { $0.blue > 0.8 } == true && (try? bottom()).map { $0.blue > $0.green } == true })
+            }
+        }
+
         @Test("Aleatorio y repetir están a los lados del transporte, y dicen cómo están")
         func playbackOrder() async throws {
             var calls: [String] = []
