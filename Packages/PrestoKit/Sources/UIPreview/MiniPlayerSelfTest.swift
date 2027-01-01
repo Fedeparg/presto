@@ -55,15 +55,11 @@ enum MiniPlayerSelfTest {
 
     /// Un clic en la carátula de la barra abre «Ahora suena», y no este.
     private static func fromTheBar() async {
-        let name = ["Now Playing", "Ahora suena"]
-        guard let artwork = SelfTest.accessibleElements().first(where: { $0.role == kAXButtonRole && name.contains($0.label) }) else {
-            return check("la carátula de la barra es un botón que dice adónde lleva", false)
-        }
-        check("la carátula de la barra es un botón que dice adónde lleva", true)
+        guard let cover = NowPlayingSelfTest.coverCenter() else { return }
         // Cargando y con el indicador girando encima, que no puede quedarse el clic.
         model.actions.next?()
         await SelfTest.pause(500)
-        SelfTest.click(x: artwork.frame.midX, y: artwork.frame.midY)
+        SelfTest.click(x: cover.x, y: cover.y)
         await SelfTest.pause(900)
         check("pulsarla abre «Ahora suena» en la misma ventana, sin tocar lo que suena", mini == nil && main != nil && UIAutomation.isLyricsFullScreen && now?.isPlaying == true)
         UIAutomation.toggleLyricsFullScreen()

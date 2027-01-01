@@ -7,10 +7,12 @@ struct SongMenuButton: View {
     /// Identificador de lo que suena. Sin canción, en directo o mientras se piden las canciones de una tarjeta,
     /// no hay nada que ofrecer.
     let song: String?
+    /// Sin las órdenes que abren una página: en esta ventana no hay dónde.
+    var isInPlace = false
 
     var body: some View {
         Menu {
-            if let now = player.nowPlaying, now.id == song { SongMenuItems(player: player, now: now, root: root) }
+            if let now = player.nowPlaying, now.id == song { SongMenuItems(player: player, now: now, root: root, isInPlace: isInPlace) }
         } label: {
             Image(systemName: "ellipsis")
                 .font(.system(size: 14, weight: .medium))
@@ -31,10 +33,11 @@ struct SongMenuItems: View {
     let player: PlayerBarModel
     let now: NowPlaying
     let root: RootModel
+    var isInPlace = false
 
     var body: some View {
         if let row = Self.row(now, isExplicit: player.queue.current?.isExplicit == true) {
-            LibraryMenuItems(target: Self.target(row, in: root), root: root)
+            LibraryMenuItems(target: isInPlace ? .track(row, route: .home) : Self.target(row, in: root), root: root, isInPlace: isInPlace)
         }
     }
 

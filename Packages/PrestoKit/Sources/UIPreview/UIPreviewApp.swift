@@ -49,6 +49,7 @@ struct UIPreviewApp: App {
         .keyboardShortcut("0", modifiers: .command)
         .commands { PrestoCommands(settings: PreviewSettings.shared.model) }
         MiniPlayerScene(player: player, opensAtLaunch: AppDelegate.showsOnlyMiniPlayer)
+        NowPlayingScene(player: player)
         DebugPanelScene()
         VideoScene(video: PreviewVideo.shared.model)
         PrestoSettingsScene(model: PreviewSettings.shared.model)
@@ -83,7 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let isAutomated = Self.snapshot != nil || Self.isSelfTest
         if isAutomated {
             UIAutomation.forgetSorts()
-            UIAutomation.forgetMiniPlayerPlace()
+            UIAutomation.forgetWindowPlaces()
         }
         for (key, value) in UserDefaults.standard.dictionaryRepresentation() where key.hasPrefix("NSWindow Frame ") || key.hasPrefix("NSSplitView Subview Frames ") {
             // En las pruebas, ancho de la barra lateral y tamaño de ventana siempre iguales. A mano
@@ -91,7 +92,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if isAutomated || (value as? String)?.hasPrefix("-") == true { UserDefaults.standard.removeObject(forKey: key) }
         }
         if Self.isParked {
-            UIAutomation.miniPlayerScreens = [CGRect(x: -100_000, y: -100_000, width: 200_000, height: 200_000)]
+            UIAutomation.windowScreens = [CGRect(x: -100_000, y: -100_000, width: 200_000, height: 200_000)]
             // Tras cada vuelta del bucle de eventos y antes de que se pinte: la ventana que SwiftUI
             // acaba de crear se va fuera de la pantalla sin llegar a verse.
             parking = NotificationCenter.default.addObserver(forName: NSApplication.didUpdateNotification, object: nil, queue: nil) { _ in

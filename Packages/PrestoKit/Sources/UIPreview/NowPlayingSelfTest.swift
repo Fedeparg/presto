@@ -3,6 +3,8 @@ import PrestoUI
 
 /// «Ahora suena» sube desde abajo y baja por donde vino, sin enseñar antes cómo queda. `PRESTO_SELFTEST_ONLY=now-playing`.
 ///
+/// Con ⌘, en su propia ventana.
+///
 /// Se mira en capturas seguidas de la ventana, que es lo que se ve: hasta qué fila sigue igual que antes de abrirla, o que
 /// después de cerrarla. Con `PRESTO_SELFTEST_SHOTS` se guardan todas.
 @MainActor
@@ -25,6 +27,7 @@ enum NowPlayingSelfTest {
         UIAutomation.open(.album(id: "3", library: false))
         await SelfTest.pause(2500)
         await hovering()
+        await ownWindow()
         for (name, panel) in [("la página", nil), ("con el panel de la letra", UIAutomation.toggleLyrics), ("con la cola", UIAutomation.toggleQueue)] as [(String, (() -> Void)?)] {
             panel?()
             await SelfTest.pause(1200)
@@ -39,19 +42,80 @@ enum NowPlayingSelfTest {
         await turningAround()
     }
 
+    private static var own: NSWindow? { NSApp.windows.first { $0.isVisible && $0.identifier?.rawValue.hasPrefix(NowPlayingScene.id) == true } }
+
+    /// El centro de la carátula de la cápsula, contado desde arriba. Con otra app a pantalla completa el sistema no da la ventana
+    /// a la accesibilidad, y entonces va por su sitio en un álbum, con la ventana de las pruebas.
+    static func coverCenter() -> CGPoint? {
+        let elements = SelfTest.accessibleElements()
+        guard !elements.isEmpty else {
+            SelfTest.skip("la carátula dice adónde lleva", "el sistema no da la ventana a la accesibilidad")
+            return CGPoint(x: 639, y: 779)
+        }
+        let cover = elements.first { $0.role == kAXButtonRole && ["Now Playing", "Ahora suena"].contains($0.label) }
+        SelfTest.check("la carátula de la barra es un botón que dice adónde lleva", cover != nil)
+        return cover.map { CGPoint(x: $0.frame.midX, y: $0.frame.midY) }
+    }
+
+    /// ⌘ sobre la carátula: el símbolo cambia sin mover el ratón, y el clic abre una ventana aparte.
+    private static func ownWindow() async {
+        guard let cover = coverCenter() else { return }
+        let (x, y) = (cover.x, cover.y)
+        SelfTest.point(x: x, y: y)
+        await SelfTest.pause(500)
+        for isDown in [true, false, true] {
+            press(isDown)
+            await SelfTest.pause(400)
+            SelfTest.shot("raton-\(isDown ? "con" : "sin")-comando")
+        }
+        press(false)
+        SelfTest.check("cerrada, no hay ventana ni nada vivo", own == nil && !UIAutomation.isNowPlayingWindowAlive)
+        let start = CACurrentMediaTime()
+        SelfTest.click(x: x, y: y, modifiers: .command)
+        while own == nil, CACurrentMediaTime() < start + 3 { await SelfTest.pause(5) }
+        print("  del ⌘ clic a la ventana: \(Int((CACurrentMediaTime() - start) * 1000)) ms")
+        await SelfTest.pause(1200)
+        guard let window = own else { return SelfTest.check("⌘ clic abre la ventana de «Ahora suena»", false) }
+        SelfTest.check("⌘ clic abre la ventana de «Ahora suena», y la principal se queda como está", !UIAutomation.isLyricsFullScreen && SelfTest.window.isVisible)
+        SelfTest.check("nace con su medida (\(window.frame.size))", window.frame.size == CGSize(width: 1100, height: 700))
+        SelfTest.shot("ventana-letra", of: window)
+        UIAutomation.showInNowPlayingWindow(queue: true)
+        await SelfTest.pause(700)
+        SelfTest.shot("ventana-cola", of: window)
+        SelfTest.shot("principal-al-lado")
+        SelfTest.click(x: x, y: y, modifiers: .command)
+        await SelfTest.pause(700)
+        SelfTest.check("otro ⌘ clic no abre otra", NSApp.windows.count { $0.isVisible && $0.identifier?.rawValue.hasPrefix(NowPlayingScene.id) == true } == 1)
+        window.setContentSize(CGSize(width: 820, height: 520))
+        await SelfTest.pause(700)
+        SelfTest.shot("ventana-pequena", of: window)
+        let size = window.frame.size
+        window.performClose(nil)
+        await SelfTest.pause(900)
+        SelfTest.check("al cerrarla no queda nada vivo", own == nil && !UIAutomation.isNowPlayingWindowAlive)
+        SelfTest.click(x: x, y: y, modifiers: .command)
+        await SelfTest.pause(1200)
+        SelfTest.check("vuelve con la medida que se le dio (\(own?.frame.size ?? .zero), era \(size))", own?.frame.size == size)
+        own?.performClose(nil)
+        await SelfTest.pause(500)
+    }
+
+    private static func press(_ isDown: Bool) {
+        guard let event = NSEvent.keyEvent(
+            with: .flagsChanged, location: .zero, modifierFlags: isDown ? .command : [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: SelfTest.window.windowNumber,
+            context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 55
+        ) else { return }
+        NSApp.postEvent(event, atStart: false)
+    }
+
     /// Desde la carátula de la cápsula, con el ratón encima.
     private static func hovering() async {
-        let names = ["Now Playing", "Ahora suena"]
-        let elements = SelfTest.accessibleElements()
-        guard !elements.isEmpty else { return SelfTest.skip("la carátula de la barra", "el sistema no da la ventana a la accesibilidad") }
-        guard let cover = elements.first(where: { $0.role == kAXButtonRole && names.contains($0.label) }) else {
-            return SelfTest.check("la carátula de la barra es un botón que dice adónde lleva", false)
-        }
+        guard let cover = coverCenter() else { return }
         SelfTest.shot("raton-fuera")
-        SelfTest.point(x: cover.frame.midX, y: cover.frame.midY)
+        SelfTest.point(x: cover.x, y: cover.y)
         await SelfTest.pause(500)
         SelfTest.shot("raton-encima")
-        SelfTest.click(x: cover.frame.midX, y: cover.frame.midY)
+        SelfTest.click(x: cover.x, y: cover.y)
         await SelfTest.pause(900)
         SelfTest.check("pulsarla abre «Ahora suena»", UIAutomation.isLyricsFullScreen)
         UIAutomation.toggleLyricsFullScreen()

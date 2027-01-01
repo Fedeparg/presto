@@ -6,6 +6,10 @@ import SwiftUI
 struct LyricsFullScreen: View {
     let player: PlayerBarModel
     let root: RootModel
+    /// La que sabe qué se puede hacer con la canción. Solo es otra en la ventana propia de «Ahora suena».
+    var songs: RootModel?
+    /// En su ventana no tapa a ninguna: la cierran sus botones, y el volumen lo pone ella.
+    var isInWindow = false
 
     @Environment(\.textScale) private var textScale
     @Environment(\.openWindow) private var openWindow
@@ -18,7 +22,7 @@ struct LyricsFullScreen: View {
         GeometryReader { proxy in
             let side = Self.artworkSide(in: proxy.size, textScale: textScale)
             HStack(spacing: 0) {
-                NowPlayingColumn(player: player, root: root, side: side, isSongSpoken: $isSongSpoken)
+                NowPlayingColumn(player: player, root: root, songs: isInWindow ? songs : root, isInWindow: isInWindow, side: side, isSongSpoken: $isSongSpoken)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 ZStack {
                     switch root.fullScreenPanel {
@@ -44,7 +48,7 @@ struct LyricsFullScreen: View {
         }
         // Arriba, en la propia barra de título: lo que hay debajo de ella no recibe los clics.
         .background {
-            if !root.nowPlaying.isMoving { TitlebarControls { windowControls } trailing: { FullScreenVolume(player: player) } }
+            if !isInWindow, !root.nowPlaying.isMoving { TitlebarControls { windowControls } trailing: { FullScreenVolume(player: player) } }
         }
         // Mientras sube o baja van en ella, en el mismo sitio: en la barra de título, que no se mueve, saldrían sueltos.
         .overlay {
@@ -68,8 +72,7 @@ struct LyricsFullScreen: View {
         .contentShape(Rectangle())
         .onTapGesture {}
         .accessibilityElement(children: .contain)
-        .accessibilityAddTraits(.isModal)
-        .accessibilityAction(.escape) { root.toggleLyricsFullScreen() }
+        .modifier(OverTheWindow(root: isInWindow ? nil : root))
         .focusSection()
         .onAppear { AfterCommit.run { isSongSpoken = true } }
     }
@@ -98,9 +101,22 @@ struct LyricsFullScreen: View {
     }
 }
 
+/// Por encima de una ventana: para VoiceOver no hay nada más, y se sale con Escape.
+private struct OverTheWindow: ViewModifier {
+    let root: RootModel?
+
+    func body(content: Content) -> some View {
+        if let root {
+            content.accessibilityAddTraits(.isModal).accessibilityAction(.escape) { root.toggleLyricsFullScreen() }
+        } else { content }
+    }
+}
+
 private struct NowPlayingColumn: View {
     let player: PlayerBarModel
     let root: RootModel
+    let songs: RootModel?
+    let isInWindow: Bool
     let side: CGFloat
     let isSongSpoken: AccessibilityFocusState<Bool>.Binding
 
@@ -128,12 +144,12 @@ private struct NowPlayingColumn: View {
                     .accessibilityLabel(PlayerSpeech.song(title: now.title, artist: now.artist, album: now.album))
                     .accessibilityValue(PlayerSpeech.status(isPlaying: now.isPlaying, isLoading: now.isLoading, isLive: now.isLive))
                     .accessibilityFocused(isSongSpoken)
-                    if let row = SongMenuItems.row(now, isExplicit: false) {
-                        FullScreenStar(row: row, root: root)
-                        SongMenuButton(player: player, root: root, song: now.id).background { SmallCircle() }
+                    if let songs, let row = SongMenuItems.row(now, isExplicit: false) {
+                        FullScreenStar(row: row, root: songs)
+                        SongMenuButton(player: player, root: songs, song: now.id, isInPlace: isInWindow).background { SmallCircle() }
                     }
                 }
-                if !now.isLive { FullScreenProgress(player: player, root: root, clock: now.clock) }
+                if !now.isLive { FullScreenProgress(player: player, isWindowVisible: root.isWindowVisible, clock: now.clock) }
                 TransportControls(player: player, isPlaying: now.isPlaying, isLive: now.isLive, isShuffled: now.isShuffled, repeatMode: now.repeatMode, spacing: transport.spacing)
                     .scaleEffect(transport.scale)
             }
@@ -145,7 +161,9 @@ private struct NowPlayingColumn: View {
 /// Línea de progreso con los tiempos debajo. El salto se envía al soltar.
 private struct FullScreenProgress: View {
     let player: PlayerBarModel
-    let root: RootModel
+    /// Y no el estado de la ventana: el deslizador del sistema se queda con sus cierres después de cerrarla, y con él dentro
+    /// no se soltaría.
+    let isWindowVisible: Bool
     let clock: PlaybackClock
 
     @State private var scrub = PlaybackScrub()
@@ -171,7 +189,7 @@ private struct FullScreenProgress: View {
         let canSeek = player.actions.seek != nil && clock.duration != nil
         let dragged = scrub.dragged(in: player.nowPlaying?.id)
         return VStack(spacing: Self.spacing) {
-            TimelineView(PlaybackSchedule(clock: clock, step: 1, isVisible: root.isWindowVisible && dragged == nil)) { context in
+            TimelineView(PlaybackSchedule(clock: clock, step: 1, isVisible: isWindowVisible && dragged == nil)) { context in
                 let date = max(context.date, clock.date)
                 Slider(value: Binding { dragged ?? clock.progress(at: date) } set: { seek(to: scrub.change(to: $0, in: player.nowPlaying?.id)) }) {
                     seek(to: scrub.editingChanged($0, in: player.nowPlaying?.id))
@@ -186,8 +204,8 @@ private struct FullScreenProgress: View {
             .focused($isFocused)
             // Una barra sin tirador, como en Música y como la de la cápsula, hasta que se va a usar.
             .sliderThumbVisibility(canSeek && (isHovering || isFocused || dragged != nil) ? .visible : .hidden)
-            .onHover { isHovering = $0 }
-            PlaybackTimes(clock: clock, dragged: dragged, isVisible: root.isWindowVisible)
+            .modifier(HoverReader(isHovering: $isHovering))
+            PlaybackTimes(clock: clock, dragged: dragged, isVisible: isWindowVisible)
         }
     }
 
@@ -268,7 +286,7 @@ private struct WindowControls: View {
 }
 
 /// El volumen, siempre desplegado: aquí sobra sitio.
-private struct FullScreenVolume: View {
+struct FullScreenVolume: View {
     let player: PlayerBarModel
 
     var body: some View {

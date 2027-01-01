@@ -132,7 +132,7 @@ struct MountedMenuTests {
     @Test(arguments: RepeatChoice.allCases)
     func elMinirreproductorTambiénDejaElegirElModo(_ choice: RepeatChoice) throws {
         player.nowPlaying = song(repeatMode: .all)
-        let menu = NSHostingMenu(rootView: MiniPlayerMenu(model: MiniPlayerModel(player: player, isLyricsShownElsewhere: { false })))
+        let menu = NSHostingMenu(rootView: MiniPlayerMenu(model: MiniPlayerModel(player: player)))
         #expect(RepeatChoice.allCases.filter { item($0.title, in: menu)?.state == .on } == [.all])
         try choose(choice.title, in: menu)
         #expect(player.nowPlaying?.repeatMode == choice.mode)
@@ -145,7 +145,7 @@ struct MountedMenuTests {
         source.menu = LibraryMenuState(membership: .canRemove, isFavorite: false, isSuggestedLess: false, playlists: [])
         let root = root(.home)
         func menu(_ root: RootModel?) -> NSHostingMenu<MiniPlayerMenu> {
-            NSHostingMenu(rootView: MiniPlayerMenu(model: MiniPlayerModel(player: player, isLyricsShownElsewhere: { false }, songs: { root })))
+            NSHostingMenu(rootView: MiniPlayerMenu(model: MiniPlayerModel(player: player, songs: { root })))
         }
         let titles = items(menu(root)).map(\.title)
         #expect(Set([L10n.createStation, .addToFavorites, .suggestLess].map(\.text)).isSubset(of: titles))

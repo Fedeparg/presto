@@ -3,14 +3,14 @@ import Testing
 @testable import PrestoUI
 
 /// Las pantallas son lo que dejan libre la barra de menús y el Dock.
-@Suite("Sitio del minirreproductor") struct MiniPlayerPlaceTests {
+@Suite("Sitio de las ventanas") struct WindowPlaceTests {
     private let laptop = CGRect(x: 0, y: 70, width: 1512, height: 879)
     /// A la izquierda y más abajo.
     private let left = CGRect(x: -1920, y: -200, width: 1920, height: 1055)
     private let size = CGSize(width: 320, height: 320)
 
     private func open(_ size: CGSize? = nil, minimumHeight: CGFloat = 0, saved: CGRect? = nil, main: CGRect? = nil, on screens: [CGRect]) -> CGRect? {
-        MiniPlayerPlace.opening(size: size ?? self.size, minimumHeight: minimumHeight, saved: saved, main: main, screens: screens)
+        WindowPlace.opening(size: size ?? self.size, minimumHeight: minimumHeight, saved: saved, main: main, screens: screens)
     }
 
     @Test("La primera vez, arriba a la derecha de la pantalla de la ventana principal") func laPrimeraVez() {
@@ -43,7 +43,7 @@ import Testing
 
     @Test("Al crecer no se sale, y al encoger vuelve a su sitio") func alCrecer() {
         let home = CGRect(x: 400, y: 100, width: 320, height: 320)
-        func grow(_ height: CGFloat, from home: CGRect, width: CGFloat = 320) -> CGRect { MiniPlayerPlace.resized(to: CGSize(width: width, height: height), from: home, screens: [left, laptop]) }
+        func grow(_ height: CGFloat, from home: CGRect, width: CGFloat = 320) -> CGRect { WindowPlace.resized(to: CGSize(width: width, height: height), from: home, screens: [left, laptop]) }
         #expect(grow(640, from: home) == CGRect(x: 400, y: 70, width: 320, height: 640), "sube lo justo")
         #expect(grow(320, from: home) == home)
         #expect(grow(640, from: home.offsetBy(dx: 0, dy: 400)) == CGRect(x: 400, y: 180, width: 320, height: 640), "si cabe, el borde de arriba no se mueve")
@@ -52,36 +52,36 @@ import Testing
 
     @Test("Lo que el usuario ha sacado de la pantalla se respeta, y no se sale más") func medioFuera() {
         let home = CGRect(x: 1400, y: -50, width: 320, height: 320)
-        #expect(MiniPlayerPlace.resized(to: CGSize(width: 320, height: 640), from: home, screens: [laptop]) == CGRect(x: 1400, y: -50, width: 320, height: 640))
-        #expect(MiniPlayerPlace.resized(to: size, from: home, screens: [laptop]) == home)
+        #expect(WindowPlace.resized(to: CGSize(width: 320, height: 640), from: home, screens: [laptop]) == CGRect(x: 1400, y: -50, width: 320, height: 640))
+        #expect(WindowPlace.resized(to: size, from: home, screens: [laptop]) == home)
     }
 
     @Test(arguments: [nil, "", "1 2 3", "a b c d", "1 2 0 0", "1 2 -320 320", "nan 1 320 320", "99999999 0 320 320"]) func loGuardadoQueNoSirve(_ text: String?) {
-        #expect(MiniPlayerPlace.frame(from: text) == nil)
+        #expect(WindowPlace.frame(from: text) == nil)
     }
 
     @Test func loGuardadoVuelveIgual() {
         let frame = CGRect(x: -1500, y: -20, width: 320, height: 640)
-        #expect(MiniPlayerPlace.frame(from: MiniPlayerPlace.text(of: frame)) == frame)
+        #expect(WindowPlace.frame(from: WindowPlace.text(of: frame)) == frame)
     }
 }
 
 /// La ventana de verdad, sin que se vea.
 @MainActor
-@Suite("El minirreproductor se abre en su sitio", .alone) struct MiniPlayerPlacerTests {
+@Suite("Las ventanas se abren en su sitio", .alone) struct WindowPlacerTests {
     private let screen = CGRect(x: 0, y: 70, width: 1512, height: 879)
     private let corner = CGRect(x: 1172, y: 609, width: 320, height: 320)
     private let defaults = UserDefaults.temporary()
 
-    private func window() -> NSWindow {
+    private func window(_ size: CGSize? = nil) -> NSWindow {
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 320, height: 320), styleMask: .borderless, backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
-        window.contentViewController = MiniPlayerPlacer.Placer(defaults: defaults, screens: { [screen] in [screen] }, main: { nil })
+        window.contentViewController = WindowPlacer.Placer(key: MiniPlayerScene.placeKey, size: size, defaults: defaults, screens: { [screen] in [screen] }, main: { nil })
         window.setFrame(CGRect(x: 0, y: 0, width: 320, height: 320), display: false)
         return window
     }
 
-    private var saved: CGRect? { MiniPlayerPlace.frame(from: defaults.string(forKey: MiniPlayerPlace.key)) }
+    private var saved: CGRect? { WindowPlace.frame(from: defaults.string(forKey: MiniPlayerScene.placeKey)) }
 
     @Test("Colocada antes de verse, y solo se apunta lo que mueve el usuario") func seColocaAntesDeVerse() {
         let window = window()
@@ -125,5 +125,36 @@ import Testing
         window.orderOut(nil)
         window.orderInvisibly()
         #expect(window.frame.maxX == 1512)
+    }
+
+    /// La primera vez, SwiftUI avisa de que va a verse antes de ponerla en su ventana.
+    @Test("También si le llega tarde su ventana") func suVentanaLlegaTarde() {
+        let placer = WindowPlacer.Placer(key: MiniPlayerScene.placeKey, size: CGSize(width: 1100, height: 700), defaults: defaults, screens: { [screen] in [screen] }, main: { nil })
+        let late = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 800, height: 500), styleMask: .borderless, backing: .buffered, defer: true)
+        late.isReleasedWhenClosed = false
+        placer.viewWillAppear()
+        late.contentView?.addSubview(placer.view)
+        #expect(late.frame == CGRect(x: 206, y: 160, width: 1100, height: 700))
+        late.setFrame(CGRect(x: 100, y: 120, width: 1100, height: 700), display: false)
+        #expect(saved == CGRect(x: 100, y: 120, width: 1100, height: 700))
+    }
+
+    /// «Ahora suena»: la primera vez sale entera en el centro, y luego también con la medida que se le dio.
+    @Test("La que se estira recuerda sitio y medida") func laQueSeEstira() {
+        let first = window(CGSize(width: 1100, height: 700))
+        first.orderInvisibly()
+        #expect(first.frame == CGRect(x: 206, y: 160, width: 1100, height: 700))
+        first.setFrame(CGRect(x: 100, y: 120, width: 900, height: 600), display: false)
+        first.orderOut(nil)
+        let second = window(CGSize(width: 1100, height: 700))
+        second.orderInvisibly()
+        #expect(second.frame == CGRect(x: 100, y: 120, width: 900, height: 600))
+        second.orderOut(nil)
+        // Se dejó en una pantalla mayor que ya no está.
+        defaults.set("-3000 0 2400 1300", forKey: MiniPlayerScene.placeKey)
+        let third = window(CGSize(width: 1100, height: 700))
+        third.orderInvisibly()
+        #expect(third.frame == screen)
+        third.orderOut(nil)
     }
 }

@@ -263,6 +263,7 @@ enum L10n: String, CaseIterable {
     case newMenu = "menu.new"
     case playlistFromSelection = "menu.playlistFromSelection"
     case nowPlaying = "dock.nowPlaying"
+    case openInNewWindow = "nowPlaying.newWindow"
 
     // La barra de menús, como la de Música.
     case showArtistInLibrary = "menu.showArtistInLibrary"

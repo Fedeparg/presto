@@ -28,6 +28,7 @@ public struct PrestoScene: Scene {
         .keyboardShortcut("0", modifiers: .command)
         .commands { PrestoCommands(settings: AppEnvironment.shared.settings) }
         MiniPlayerScene(player: AppEnvironment.shared.player.bar)
+        NowPlayingScene(player: AppEnvironment.shared.player.bar)
         DebugPanelScene()
         VideoScene(video: AppEnvironment.shared.videos.video)
         PrestoSettingsScene(model: AppEnvironment.shared.settings)

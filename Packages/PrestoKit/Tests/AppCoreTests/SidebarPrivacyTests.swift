@@ -449,7 +449,7 @@ enum OpenPanel: CaseIterable {
         root.open(.album(id: "1", library: false))
         root.open(.artist(id: "2", library: false))
         panel.open(in: root)
-        let mini = MiniPlayerModel(player: bar, isLyricsShownElsewhere: { false })
+        let mini = MiniPlayerModel(player: bar)
         mini.toggle(.queue)
         root.editing.ask(.newPlaylist(.track(songs[0], route: .librarySongs)))
         root.editing.draft = "A medias"

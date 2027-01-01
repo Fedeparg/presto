@@ -5,6 +5,7 @@ public struct MiniPlayerScene: Scene {
     public static let id = "mini-player"
     /// Identificador de la ventana principal, con la que se alterna.
     public static let mainWindowID = "main"
+    static let placeKey = "miniPlayer.place"
 
     private let player: PlayerBarModel
     private let opensAtLaunch: Bool
@@ -45,7 +46,7 @@ struct MiniPlayerWindow: View {
             if let model = MiniPlayerPresence.shared.model { MiniPlayerView(model: model, hasTitleBar: true).focusedSceneValue(model) } else { MiniPlayerRoom() }
         }
         .windowResizeAnchor(.top)
-        .background { MiniPlayerPlacer() }
+        .background { WindowPlacer(key: MiniPlayerScene.placeKey) }
         .background { OpeningFocus() }
         .background { TextSizeAlternateKey() }
         .modifier(TextSizing())

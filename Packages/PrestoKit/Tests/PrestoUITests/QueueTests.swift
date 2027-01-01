@@ -172,7 +172,7 @@ extension MountedTests {
 
         @Test func theMiniPlayerEmptiesItToo() async throws {
             let player = player(history: 5, upcoming: 30)
-            let model = MiniPlayerModel(player: player, isLyricsShownElsewhere: { false })
+            let model = MiniPlayerModel(player: player)
             let mounted = Mounted(MiniPlayerView(model: model), size: CGSize(width: 300, height: 620))
             defer { mounted.close() }
             model.toggle(.queue)
@@ -188,7 +188,7 @@ extension MountedTests {
         /// posición y lo elegido.
         @Test func hidingTheArtworkKeepsTheList() async throws {
             let settings = MiniSettings()
-            let model = MiniPlayerModel(player: player(history: 5, upcoming: 30), isLyricsShownElsewhere: { false })
+            let model = MiniPlayerModel(player: player(history: 5, upcoming: 30))
             let mounted = Mounted(MiniWithSettings(model: model, settings: settings), size: CGSize(width: 300, height: 620))
             defer { mounted.close() }
             model.toggle(.queue)

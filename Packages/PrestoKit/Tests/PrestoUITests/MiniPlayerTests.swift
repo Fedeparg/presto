@@ -201,7 +201,7 @@ struct MiniPlayerLayoutTests {
     }
 
     @Test func onePanelAtATime() {
-        let model = MiniPlayerModel(player: player(), isLyricsShownElsewhere: { false })
+        let model = MiniPlayerModel(player: player())
         #expect(model.panel == nil)
         model.toggle(.queue)
         #expect(model.panel == .queue)
@@ -213,7 +213,7 @@ struct MiniPlayerLayoutTests {
 
     @Test func nothingToOpenWithoutASong() {
         let player = player(hasContent: false)
-        let model = MiniPlayerModel(player: player, isLyricsShownElsewhere: { false })
+        let model = MiniPlayerModel(player: player)
         for panel in MiniPlayerPanel.allCases {
             #expect(!model.canToggle(panel))
             model.toggle(panel)
@@ -222,7 +222,7 @@ struct MiniPlayerLayoutTests {
     }
 
     @Test func anOpenPanelCanAlwaysBeClosed() {
-        let model = MiniPlayerModel(player: player(), isLyricsShownElsewhere: { false })
+        let model = MiniPlayerModel(player: player())
         model.toggle(.queue)
         model.player.nowPlaying = nil
         #expect(model.canToggle(.queue) && !model.canToggle(.lyrics))
@@ -232,7 +232,7 @@ struct MiniPlayerLayoutTests {
 
     /// También la segunda vez que se cierra la sesión, y no cuando solo se acaba la música.
     @Test(arguments: MiniPlayerPanel.allCases) func signingOutClosesThePanel(panel: MiniPlayerPanel) async {
-        let model = MiniPlayerModel(player: player(), isLyricsShownElsewhere: { false }), song = model.player.nowPlaying
+        let model = MiniPlayerModel(player: player()), song = model.player.nowPlaying
         for _ in 0..<2 {
             model.player.nowPlaying = song
             model.toggle(panel)
@@ -248,13 +248,13 @@ struct MiniPlayerLayoutTests {
     @Test func lyricsNeedSomeoneToProvideThem() {
         let player = player()
         player.actions.showLyrics = nil
-        let model = MiniPlayerModel(player: player, isLyricsShownElsewhere: { false })
+        let model = MiniPlayerModel(player: player)
         #expect(!model.canToggle(.lyrics) && model.canToggle(.queue))
     }
 
     @Test func closingHereKeepsTheLyricsOfTheMainWindow() {
         let lyrics = Lyrics()
-        let model = MiniPlayerModel(player: player(lyrics), isLyricsShownElsewhere: { true })
+        let model = MiniPlayerModel(player: player(lyrics))
         model.player.setLyricsPresented(true)
         model.toggle(.lyrics)
         #expect(lyrics.shown == 1, "ya estaba pedida")
@@ -262,24 +262,21 @@ struct MiniPlayerLayoutTests {
         #expect(model.player.lyrics.isPresented && lyrics.hidden == 0)
     }
 
-    @Test func closingTheMainWindowKeepsTheLyricsHere() async {
+    @Test func closingTheMainWindowKeepsTheLyricsHere() {
         let lyrics = Lyrics()
-        let model = MiniPlayerModel(player: player(lyrics), isLyricsShownElsewhere: { false })
-        // Dos veces, para que quede una vigilancia antigua sin gastar.
-        for _ in 0..<3 { model.toggle(.lyrics) }
-        let before = lyrics.shown
+        let model = MiniPlayerModel(player: player(lyrics))
+        model.player.setLyricsPresented(true)
+        model.toggle(.lyrics)
         model.player.setLyricsPresented(false)
-        for _ in 0..<50 where !model.player.lyrics.isPresented { await Task.yield() }
-        #expect(model.player.lyrics.isPresented && lyrics.shown == before + 1)
+        #expect(model.player.lyrics.isPresented && lyrics.shown == 1 && lyrics.hidden == 0, "ni se suelta ni se vuelve a pedir")
         model.close()
-        for _ in 0..<50 { await Task.yield() }
-        #expect(!model.player.lyrics.isPresented, "cerrada, no la vuelve a pedir")
+        #expect(!model.player.lyrics.isPresented && lyrics.hidden == 1)
     }
 
     @Test func closedItIsReleased() {
         weak var released: MiniPlayerModel?
         do {
-            let model = MiniPlayerModel(player: player(), isLyricsShownElsewhere: { false })
+            let model = MiniPlayerModel(player: player())
             released = model
             model.toggle(.lyrics)
             model.close()
@@ -293,7 +290,7 @@ struct MiniPlayerLayoutTests {
     @Test(arguments: MainWindow.allCases) func whatHappensIsToldWhereItCanBeSeen(main: MainWindow) async {
         let source = RecordingSource(), root = RootModel(source: source, initialRoute: .home, isDebugPanelVisible: false)
         root.isWindowVisible = main != .hidden
-        let model = MiniPlayerModel(player: player(), isLyricsShownElsewhere: { false }, songs: { root })
+        let model = MiniPlayerModel(player: player(), songs: { root })
         var saidHere: [String] = [], saidThere: [String] = []
         model.notices.say = { saidHere.append($0) }
         root.editing.say = { saidThere.append($0) }
@@ -344,7 +341,7 @@ extension MountedTests {
         )
 
         private func mounted() -> Mounted {
-            let model = MiniPlayerModel(player: player, isLyricsShownElsewhere: { false })
+            let model = MiniPlayerModel(player: player)
             return Mounted(MiniPlayerView(model: model), size: CGSize(width: 320, height: 320), styleMask: [.titled], isAccessible: true)
         }
 
@@ -398,7 +395,7 @@ extension MountedTests {
         /// dentro haberse quedado con los de antes.
         @Test("Con la ilustración grande es oscura con cualquier apariencia, y pequeña tiene los colores del sistema", arguments: [ColorScheme.light, .dark])
         func theLargeWindowIsDark(scheme: ColorScheme) async throws {
-            let defaults = UserDefaults.temporary(), model = MiniPlayerModel(player: player, isLyricsShownElsewhere: { false })
+            let defaults = UserDefaults.temporary(), model = MiniPlayerModel(player: player)
             let mounted = Mounted(MiniPlayerView(model: model, system: SystemAppearance(scheme)).background(.background).defaultAppStorage(defaults), size: CGSize(width: 320, height: 320))
             defer { mounted.close() }
             for hidesArtwork in [true, false, true, false, true] {
@@ -418,7 +415,7 @@ extension MountedTests {
         func theOldCoverIsGoneWhenTheArtworkComesBack() async throws {
             let defaults = UserDefaults.temporary(), images = MiniPlayerCoverTests.Images(), cover = MiniPlayerCover(load: images.load)
             player.nowPlaying?.artwork = MiniPlayerCoverTests.spec("a", "ff0000")
-            let model = MiniPlayerModel(player: player, isLyricsShownElsewhere: { false }, cover: cover)
+            let model = MiniPlayerModel(player: player, cover: cover)
             let mounted = Mounted(MiniPlayerView(model: model).defaultAppStorage(defaults), size: CGSize(width: 320, height: 320))
             defer { mounted.close() }
             #expect(await mounted.until { images.count == 1 })
@@ -442,7 +439,7 @@ extension MountedTests {
         private func large(_ cover: MiniPlayerCover, _ look: @MainActor (Mounted) async throws -> Void) async throws {
             UIAutomation.simulatesHover = true
             defer { UIAutomation.simulatesHover = false }
-            let model = MiniPlayerModel(player: player, isLyricsShownElsewhere: { false }, cover: cover)
+            let model = MiniPlayerModel(player: player, cover: cover)
             let mounted = Mounted(MiniPlayerView(model: model), size: CGSize(width: 320, height: 320), isAccessible: true)
             defer { mounted.close() }
             #expect(await mounted.until { mounted.element(L10n.play.text) != nil })

@@ -84,7 +84,7 @@ extension MountedTests {
         @Test("Sin el ratón encima no tapa la letra, ni en el panel ni en el minirreproductor, y sigue existiendo")
         func hiddenAtRest() async throws {
             let player = player(try sample()), root = RootModel(source: NoSource(), initialRoute: .home, player: player, isDebugPanelVisible: false)
-            let mini = MiniPlayerModel(player: player, isLyricsShownElsewhere: { false })
+            let mini = MiniPlayerModel(player: player)
             mini.toggle(.lyrics)
             let places = [AnyView(LyricsPanel(player: player, root: root)), AnyView(MiniPlayerView(model: mini).defaultAppStorage(.temporary()))]
             for (index, view) in places.enumerated() {

@@ -199,10 +199,11 @@ private struct HistoryToolbar: ToolbarContent {
 public struct PrestoCommands: Commands {
     @FocusedValue(RootModel.self) private var root
     @FocusedValue(MiniPlayerModel.self) private var mini
+    @FocusedValue(NowPlayingWindowModel.self) private var nowPlaying
     @FocusedValue(VideoPlayerModel.self) private var video
     private let settings: SettingsModel?
 
-    private var player: PlayerBarModel? { root?.player ?? mini?.player }
+    private var player: PlayerBarModel? { root?.player ?? mini?.player ?? nowPlaying?.player }
 
     /// - Parameter settings: el de la ventana de Ajustes, para cerrar la sesión desde «Cuenta».
     public init(settings: SettingsModel?) { self.settings = settings }

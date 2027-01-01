@@ -20,8 +20,12 @@ public final class LyricsModel {
     public private(set) var state: LyricsState = .loading
     /// Entrada de la cola (`NowPlaying.id`) a la que corresponde `state`.
     public private(set) var entryID: String?
+    /// Las ventanas que pueden enseñarla.
+    enum Viewer { case mainWindow, miniPlayer, nowPlayingWindow }
+    /// Las que la enseñan. Hay una sola letra para todas.
+    @ObservationIgnored var viewers: Set<Viewer> = []
     /// Hay una vista de la letra abierta.
-    @ObservationIgnored public internal(set) var isPresented = false
+    public var isPresented: Bool { !viewers.isEmpty }
 
     public init() {}
 

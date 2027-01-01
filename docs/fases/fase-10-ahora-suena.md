@@ -28,9 +28,21 @@ No sirve `CATransition` de tipo `moveIn` o `reveal` sobre la ventana, que sería
 
 Con «Reducir movimiento», el fundido de siempre.
 
+## Con ⌘, en su propia ventana
+
+También lo ha pedido el dueño: es lo que hace Música. Con el ratón encima, al pulsar ⌘ el símbolo pasa a ser un cuadrado con una flecha (`arrow.up.right.square`) y la ayuda dice «Abrir en una ventana nueva». El teclado solo se mira mientras el ratón está encima (`CommandKeyReader`). Para VoiceOver es una acción de la carátula.
+
+La ventana (`NowPlayingWindow.swift`) enseña lo mismo que la de dentro, y la principal se queda como está:
+
+- **Una sola.** Otro ⌘ clic la trae delante. Cerrada no existe: ni vistas ni estado.
+- **Sitio y tamaño**, los que le dejó el usuario. La primera vez, en el centro y entera. Lo lleva `WindowPlacer`, el del minirreproductor.
+- **Cada ventana elige letra o cola.** La letra es una sola para todas, y ahora se sabe qué ventanas la enseñan (`LyricsModel.viewers`): se suelta al cerrar la última. Antes, cada una miraba si la otra la tenía puesta, y el minirreproductor la volvía a pedir cuando la principal la soltaba.
+- **El «…»** lleva las mismas órdenes que en el minirreproductor: aquí tampoco hay dónde abrir una página.
+- **Sus cierres no llevan el modelo.** El deslizador del sistema guarda los suyos después de cerrar la ventana, y con ellos se quedaba vivo el estado entero. Hay una prueba.
+
 ## Comprobar
 
-`PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=now-playing swift run -c release UIPreview` abre y cierra con la página sola, con el panel de la letra y con la cola, y mira en capturas seguidas que la hoja va de un borde al otro sin saltos ni nada suelto. Con `PRESTO_SELFTEST_SHOTS=carpeta` las guarda.
+`PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=now-playing swift run -c release UIPreview` abre y cierra con la página sola, con el panel de la letra y con la cola, y mira en capturas seguidas que la hoja va de un borde al otro sin saltos ni nada suelto. También abre, estira, cierra y reabre la ventana aparte. Con `PRESTO_SELFTEST_SHOTS=carpeta` las guarda.
 
 De la orden al primer movimiento, en capturas, con el Mac ocupado compilando (release, tres veces cada una):
 
