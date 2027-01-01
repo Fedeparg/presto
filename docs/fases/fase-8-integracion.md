@@ -156,7 +156,7 @@ Rama `trabajo/fase-8-arreglos-verificacion-2`, desde `b83ceab`. Los del vídeo, 
 | Colores de AppKit donde SwiftUI tiene los suyos | `.windowBackground` y `Color.accentColor` | `d3bc7ed` |
 | La migración a la v4 solo se probaba desde una base sin biblioteca | Prueba desde la v3 con datos | `0fb9170` |
 | Al 200 %, la estrella de una fila se quedaba en 10 puntos | Crece hasta una vez y media: ver «Tamaño del texto» | `36919c9` |
-| «Añadido recientemente» salía cortado en la barra lateral | La columna mide 238 puntos, y 260 con los iconos grandes del sistema: cabe marcada y con las barras de desplazamiento siempre a la vista. A 760 quedan 522 para la página, y 252 con la cola abierta | `728dc77` |
+| «Añadido recientemente» salía cortado en la barra lateral | La columna mide 238 puntos, y 260 con los iconos grandes del sistema: cabe marcada y con las barras de desplazamiento siempre a la vista. Desde la fase 10 mide 208, como la de Música, y el final se corta. A 760 quedan 522 para la página, y 252 con la cola abierta | `728dc77` |
 | Un vídeo de una lista se editaba como si fuera una canción | Va a las playlists como vídeo. Añadirlo a la biblioteca, quitarlo y marcarlo ni se ofrecen ni se envían | `d11e3fa` |
 | Un diálogo de edición abierto seguía ahí al cambiar de cuenta | Se cierra y se descarta lo escrito | `520e4dd` |
 
