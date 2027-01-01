@@ -119,12 +119,7 @@ extension PageModel {
 }
 
 extension View {
-    /// La cápsula del reproductor, que flota sobre la página que se ve.
-    func floatsOverPage(of root: RootModel) -> some View {
-        BodyCount.add("PlayerOverPage")
-        return floats(over: root.page(for: root.navigation.current))
-    }
-    /// Lo que flota sobre la página y lleva algo en el color de énfasis.
+    /// Lo que flota sobre la página y lleva texto en el color de énfasis.
     func floats(over page: PageModel) -> some View { modifier(FloatsOverPage(page: page)) }
 }
 
@@ -142,8 +137,8 @@ private struct FloatsOverPage: ViewModifier {
 extension EnvironmentValues {
     /// El color de la página sobre la que está la vista. `nil`: el fondo de siempre.
     @Entry var coverPalette: CoverPalette?
-    /// Va en un cristal claro con el color de la página debajo, que queda en un tono medio: el color de énfasis no se
-    /// distingue de él.
+    /// Va en un cristal claro con el color de la página debajo, que queda en un tono medio: un texto en el
+    /// color de énfasis no se lee.
     @Entry var isOnTintedGlass = false
     /// El modo de la ventana, para lo que se abre desde una página teñida y no va sobre su color.
     @Entry var windowColorScheme = ColorScheme.light

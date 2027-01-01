@@ -44,15 +44,18 @@ struct WindowOverPageTests {
         #expect(bar.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
     }
 
-    /// Sobre el cristal con el color de la página, el de énfasis no se distingue: lo encendido lleva un fondo.
-    @Test(arguments: [false, true]) func loEncendidoSeVeSobreElCristalConColor(isTinted: Bool) async throws {
-        let mounted = Mounted(PlayerButton(label: .debugPanel, symbol: "list.bullet", size: 14, isOn: true, action: {}).environment(\.isOnTintedGlass, isTinted).background(.white), size: CGSize(width: 60, height: 60))
+    /// Como en Música: encendido cambia de color y nada más. Con los ajustes que piden no fiarse del color, lleva un fondo.
+    @Test(arguments: [(false, false), (true, false), (false, true)]) func loEncendidoSoloCambiaDeColor(sinColor: Bool, contraste: Bool) async throws {
+        let button = PlayerButton(label: .debugPanel, symbol: "list.bullet", size: 14, isOn: true, action: {})
+            .environment(\._accessibilityDifferentiateWithoutColor, sinColor).environment(\._colorSchemeContrast, contraste ? .increased : .standard)
+        let mounted = Mounted(button.background(.white), size: CGSize(width: 60, height: 60))
         defer { mounted.close() }
         mounted.window.appearance = NSAppearance(named: .aqua)
         await mounted.settle()
         let pixels = try mounted.pixels()
         let colored = pixels.count { max($0.red, $0.green, $0.blue) - min($0.red, $0.green, $0.blue) > 0.3 }
-        #expect(isTinted ? colored == 0 : colored > 0, "\(colored) puntos de color")
-        #expect(isTinted == (pixels.count { $0.red > 0.7 && $0.red < 0.97 } > 50), "el fondo")
+        // El fondo es un gris liso: lo que no llega a blanco y no tiene color.
+        let shaded = pixels.count { $0.red > 0.7 && $0.red < 0.97 && abs($0.red - $0.blue) < 0.02 }
+        #expect(colored > 0 && (shaded > 50) == (sinColor || contraste), "\(colored) puntos de color y \(shaded) de fondo")
     }
 }
