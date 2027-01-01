@@ -1463,7 +1463,7 @@ public final class PlayerEngine {
         // Mientras el servicio asimila un cambio, la cola que enseña el sistema va y viene.
         guard canJump, canEdit else {
             // Si no se aclara en 5 s, se deja: la siguiente orden empezará con una cola nueva.
-            guard attempt < 50 else { return Metrics.event("player.error", "la cola del sistema no coincide") }
+            guard attempt < 50 else { return logStuckQueue("no se aclara", edits: edits.count) }
             reconcileTask?.cancel()
             reconcileTask = Task { [weak self, clock] in
                 try? await clock.sleep(for: .milliseconds(100))
@@ -1487,15 +1487,29 @@ public final class PlayerEngine {
             scheduleReconcile(after: Self.rejectionTime + .milliseconds(100))
             return true
         } catch {
-            Metrics.event("player.error", "ventana: \(error)")
+            PlayerLog.failure(describe(PlayerError(error, title: ""), cause: error, step: "al cambiar la cola"), cause: error)
             return false
         }
+    }
+
+    /// La cola del sistema no es la nuestra, o no se deja cambiar, y se deja como está. Qué lo impide.
+    private func logStuckQueue(_ what: String, edits: Int) {
+        var why: [String] = []
+        if !backend.hasConfirmedQueue { why.append("sin confirmar") }
+        if loadTask != nil { why.append("cargando") }
+        if !jumpsOut.isEmpty { why.append("\(jumpsOut.count) saltos sin contestar") }
+        if isLanding { why.append("a medio salto") }
+        if ordersOut > 0 { why.append("\(ordersOut) órdenes fuera") }
+        why.append("\(edits) cambios por hacer")
+        if let lastEdit { why.append("el último, hace \(String(format: "%.1f", (clock.now - lastEdit).seconds)) s") }
+        let place = "suena la \(backend.currentIndex.map { "\($0 + 1)" } ?? "—") de \(backend.entryCount), esperada la \(window.index + 1) de \(window.slots.count)"
+        PlayerLog.failure("cola · \(what) · \(why.joined(separator: ", ")) · \(place)", cause: nil)
     }
 
     /// El sistema ha quitado de su cola pistas que Apple no reconoce: fuera también de la nuestra.
     private func dropRejected() {
         guard let missing = window.dropMissing(comparedTo: backend.entryNames) else {
-            return Metrics.event("player.error", "la cola del sistema no coincide")
+            return logStuckQueue("el sistema tiene otra", edits: 0)
         }
         for slot in missing {
             PlayerLog.recovery("rejected · el sistema la ha quitado de la cola · \(slot.track.kind.rawValue)", cause: nil)

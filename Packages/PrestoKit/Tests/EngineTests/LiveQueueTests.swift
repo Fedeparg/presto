@@ -1,4 +1,5 @@
 import Foundation
+import Metrics
 import Testing
 @testable import Engine
 @testable import EngineTestSupport
@@ -342,6 +343,18 @@ struct LiveQueueTests {
         // Con otra cola, las de la anterior no valen nunca.
         queue.set(tracks("XYZ"), startingAt: 0, old: ["s1", "s5"], new: ["p6"], at: start + .seconds(9))
         #expect(!queue.isConfirmed(["s1", "s5"], at: start + .seconds(60)) && queue.isConfirmed(["s7"], at: start + .seconds(9)))
+    }
+
+    @Test("Si el servicio no acepta un cambio, el registro dice por qué, sin títulos")
+    func stuckQueueIsLogged() async {
+        await start("ABCD")
+        service.editTime = .seconds(60)
+        engine.playNext([track("Secreto")])
+        await clock.advance(by: .seconds(1))
+        engine.playNext([track("Secreto")])
+        await clock.advance(by: .seconds(9))
+        let line = Metrics.failures.last { $0.detail.contains("cola · no se aclara · sin confirmar") }?.detail
+        #expect(line != nil && line?.contains("Secreto") == false && engine.lastError == nil, "\(line ?? "nada")")
     }
 
     // MARK: Apretar el botón del ratón
