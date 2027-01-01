@@ -13,7 +13,7 @@ La decidió el dueño. Está en una sola función sin efectos, `ConcertLocation.
 | Apagado | El que sea | La ciudad, si la hay |
 | Sin ubicación y sin ciudad | | Ninguna: Inicio, sin la fila y sin pedirla |
 
-Retirar el permiso en Ajustes del Sistema con Presto abierto lo aplica en el momento: lo avisa `CLLocationManagerDelegate`. Si se retira con Presto cerrado, al abrirlo se olvida dónde estaba y se borran los conciertos guardados; al devolverlo se lee otra posición, aunque no hayan pasado seis horas.
+Retirar el permiso en Ajustes del Sistema con Presto abierto lo aplica en el momento: lo avisa `CLLocationManagerDelegate`. Si se retira con Presto cerrado, al abrirlo se olvida dónde estaba y se borran los conciertos guardados; al devolverlo se lee otra posición, aunque no hayan pasado seis horas. Al abrir, macOS puede tardar un momento en decir que el permiso ya estaba dado: hasta su primer aviso no se olvida nada, y así no se lee la posición de más en cada arranque.
 
 **Con permiso, pero sin una posición nueva** (acaba de abrirse, no hay wifi), vale **la última conocida**. Estar en otra ciudad es lo raro, y usar la escrita unos segundos en cada arranque cambiaría la fila dos veces. Si nunca ha habido ninguna, mientras tanto vale la ciudad, y Ajustes lo dice.
 
@@ -35,7 +35,7 @@ Va aparte de la portada (`HomeRecipe`), por dos motivos: tarda más (0,8–1,2 s
 
 Al cambiar de zona, `LivePageSource.searchConcerts(_:)` quita la fila de antes en el momento, descarta lo que aún viniera en camino y pide la nueva. Lo demás de Inicio no se mueve.
 
-La portada no espera a los conciertos ni la primera vez ni al actualizarla: se da por cargada sin ellos (`PageRecipe.isSettled`). Mientras llegan se siguen viendo los que había y, si no había, la fila ocupa ya su sitio con la misma altura, para que al rellenarse no se mueva nada. Lo de debajo solo se mueve si cambia que haya fila o no: si al final no hay ninguno, o fallan sin nada guardado, el hueco se quita; y si antes no había ninguno, no se guarda hueco, y la fila aparece si los hay.
+La portada no espera a los conciertos ni la primera vez ni al actualizarla: se da por cargada sin ellos (`PageRecipe.isSettled`). Mientras llegan se siguen viendo los que había y, si no había, la fila ocupa ya su sitio con la misma altura, para que al rellenarse no se mueva nada. Lo de debajo solo se mueve si cambia que haya fila o no: si al final no hay ninguno, o fallan sin nada guardado (también si lo que falla es la portada, como al abrir sin red), el hueco se quita; y si antes no había ninguno, no se guarda hueco, y la fila aparece si los hay.
 
 ## 4. Qué se ve
 
@@ -57,7 +57,7 @@ El texto de la pregunta está en `Info.plist`, en los dos idiomas.
 
 ## 6. Pruebas
 
-- `swift test` entero: 2354 pruebas, en verde. Cubren la regla en todas sus combinaciones, también retirar y devolver el permiso con la app abierta o cerrada; que abrir Ajustes no pregunta nada a Mapas; que Inicio no espera a los conciertos; la conversión; que un fallo de los conciertos no estropea Inicio; y que al cambiar de zona la fila de antes se va, no vuelve si llega tarde y se borra de la caché.
+- `swift test` entero: 2358 pruebas, en verde. Cubren la regla en todas sus combinaciones, también retirar y devolver el permiso con la app abierta o cerrada; que abrir Ajustes no pregunta nada a Mapas; que Inicio no espera a los conciertos; la conversión; que un fallo de los conciertos no estropea Inicio; y que al cambiar de zona la fila de antes se va, no vuelve si llega tarde y se borra de la caché.
 - Autotest de Ajustes en segundo plano: sin fallos. Los atajos y los clics en la barra lateral piden la ventana delante, y no se han probado.
 - Vista previa, con datos inventados: la fila y su hueco, «Ver todo», la página (también la de uno ya celebrado) y Ajustes, en claro y oscuro, en los dos idiomas y con la letra al 200 %. Ahí se vio que el menú de entradas no crecía; ya crece.
 - App real, con `PRESTO_CONCERTS_ZONE=eycs` (Lisboa) y una carpeta de datos aparte: «Ver todo» enseña los conciertos de esa zona, con foto, fecha, sala y ciudad, y la página de uno de ellos, la dirección y el menú de entradas. La fila de Inicio queda por debajo de lo que cabe en la captura: con datos reales no se ha visto.

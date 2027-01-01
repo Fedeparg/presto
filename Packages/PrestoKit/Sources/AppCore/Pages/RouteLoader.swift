@@ -305,7 +305,7 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
             interval.end("error")
             // Ya hay otra carga en su lugar, o es de otra cuenta.
             guard !Task.isCancelled else { return }
-            publish(PageState(content: state?.content, failure: error, isPartial: state?.isPartial == true))
+            publish(PageState(content: state?.content?.withoutAwaitedConcerts, failure: error, isPartial: state?.isPartial == true))
         }
         task = nil
         if mustRepeat { refresh() }

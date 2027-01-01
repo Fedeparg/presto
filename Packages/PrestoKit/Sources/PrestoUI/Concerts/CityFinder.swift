@@ -47,6 +47,19 @@ final class CityFinder {
     /// Lo que hay escrito es la ciudad elegida: no hay nada que proponer.
     @ObservationIgnored private var settled = ""
     @ObservationIgnored private let cities: any CitySearching
+    /// Lo que se está preguntando.
+    @ObservationIgnored private var asking: Question?
+
+    /// Una pregunta a Mapas. Pueden esperarla a la vez quien escribe e Intro: preguntar otra vez lo mismo cancelaría la
+    /// primera.
+    private final class Question {
+        let text: String
+        var reply: Task<[CitySuggestion], any Error>?
+        /// Ya se ha enseñado lo que ha contestado.
+        var isShown = false
+
+        init(_ text: String) { self.text = text }
+    }
 
     static let maximum = 5
     static let pause = Duration.milliseconds(250)
@@ -60,7 +73,8 @@ final class CityFinder {
     /// Tras cada cambio en el campo. Quien la llama la cancela con la letra siguiente.
     func textChanged(pause: () async throws -> Void = { try await Task.sleep(for: CityFinder.pause) }) async {
         guard hasQuestion else { return clear() }
-        guard (try? await pause()) != nil, answered != query else { return }
+        // Entretanto puede haberse elegido una ciudad con Intro.
+        guard (try? await pause()) != nil, hasQuestion, answered != query else { return }
         await ask()
     }
 
@@ -74,11 +88,23 @@ final class CityFinder {
         return await place(first)
     }
 
+    private func question(_ text: String) -> Question {
+        if let asking, asking.text == text { return asking }
+        let question = Question(text)
+        asking = question
+        question.reply = Task { [cities] in
+            defer { if asking === question { asking = nil } }
+            return try await cities.suggestions(for: text)
+        }
+        return question
+    }
+
     private func ask() async {
-        let asked = query
+        let asked = query, question = question(asked)
+        var isCurrent: Bool { !Task.isCancelled && !question.isShown && query == asked && hasQuestion }
         do {
-            let found = try await cities.suggestions(for: asked)
-            guard !Task.isCancelled, query == asked, hasQuestion else { return }
+            let found = try await question.reply?.value ?? []
+            guard isCurrent else { return }
             answered = asked
             suggestions = Array(found.prefix(Self.maximum))
             problem = found.isEmpty ? .nothingFound : nil
@@ -86,10 +112,11 @@ final class CityFinder {
             // Se ha preguntado otra cosa.
             return
         } catch {
-            guard !Task.isCancelled, query == asked, hasQuestion else { return }
+            guard isCurrent else { return }
             answered = nil
             (suggestions, problem) = ([], .failed)
         }
+        question.isShown = true
         say(problem?.text ?? Self.announcement(suggestions.count))
     }
 
