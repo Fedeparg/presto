@@ -195,7 +195,9 @@ public struct PrestoCommands: Commands {
     public init(settings: SettingsModel?) { self.settings = settings }
 
     public var body: some Commands {
-        CommandGroup(replacing: .newItem) { NewPlaylistMenu(root: root) }
+        // En el grupo de «Cerrar»: en el suyo, el sistema pondría entre los dos un separador que Música no tiene.
+        CommandGroup(replacing: .newItem) {}
+        CommandGroup(before: .saveItem) { NewPlaylistMenu(root: root) }
         CommandGroup(after: .saveItem) {
             Divider()
             SidebarItemMenu(root: root)
