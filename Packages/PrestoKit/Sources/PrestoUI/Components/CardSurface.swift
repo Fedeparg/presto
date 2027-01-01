@@ -91,7 +91,7 @@ extension MediaCard {
     var opensSomething: Bool { playsOnClick || route != nil }
 
     @MainActor func open(in root: RootModel) {
-        if playsOnClick { root.source.play(self) } else if let route { root.open(route) }
+        if playsOnClick { root.play(self) } else if let route { root.open(route) }
     }
 
     /// Lo que se lee en la tarjeta, seguido.

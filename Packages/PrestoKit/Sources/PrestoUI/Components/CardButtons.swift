@@ -90,7 +90,7 @@ struct CardPlayAction: ViewModifier {
 
     func body(content: Content) -> some View {
         if card.isPlayable {
-            content.accessibilityAction(named: Text(verbatim: L10n.play.text)) { root.source.play(card) }
+            content.accessibilityAction(named: Text(verbatim: L10n.play.text)) { root.play(card) }
         } else {
             content
         }
@@ -104,13 +104,13 @@ struct CardPlayButton: View {
 
     var body: some View {
         if card.isPlayable {
-            Button { root.source.play(card) } label: { CardButtonFace(symbol: "play.fill") }
+            Button { root.play(card) } label: { CardButtonFace(symbol: "play.fill") }
                 .buttonStyle(.plain)
                 .help(L10n.play.text)
                 .onHover { root.source.preparePlay(card, isInside: $0) }
                 // Con el teclado, el sistema solo atiende al espacio.
                 .onKeyPress(.return) {
-                    root.source.play(card)
+                    root.play(card)
                     return .handled
                 }
         }

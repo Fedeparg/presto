@@ -7,6 +7,7 @@ import PrestoUI
 public final class LiveSearchSource: SearchSource {
     private struct Key: Hashable { let context: APIContext; let term: String }
 
+    public let recents: RecentSearches?
     private let access: APIAccess
     /// Pausa antes de pedir, para no lanzar una petición por letra a quien escribe rápido.
     private let delay: Duration
@@ -17,9 +18,10 @@ public final class LiveSearchSource: SearchSource {
     private var known: [Key: [SearchSuggestion]] = [:]
     private static let maximumKnown = 100
 
-    init(access: APIAccess, delay: Duration = .milliseconds(80), library: @escaping @MainActor (String, Int) -> LibrarySearchContent = { _, _ in LibrarySearchContent() }) {
+    init(access: APIAccess, recents: RecentSearches? = nil, delay: Duration = .milliseconds(80), library: @escaping @MainActor (String, Int) -> LibrarySearchContent = { _, _ in LibrarySearchContent() }) {
         self.library = library
         self.access = access
+        self.recents = recents
         self.delay = delay
     }
 

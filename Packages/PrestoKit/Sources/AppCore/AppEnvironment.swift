@@ -79,7 +79,8 @@ public final class AppEnvironment {
         }
         library = LibraryService(store: store.library, transport: AppLibraryTransport(access: access), tokens: tokenWatch)
         pages = LivePageSource(access: access, cache: store.responses, library: library)
-        search = LiveSearchSource(access: access) { [pages] in pages.searchLibrary($0, limitPerKind: $1) }
+        let recents = RecentSearches.stored(in: store.state)
+        search = LiveSearchSource(access: access, recents: recents) { [pages] in pages.searchLibrary($0, limitPerKind: $1) }
         player = PlayerCoordinator(state: store.state) {
             let engine = makeEngine(developerTokens)
             crossfade.drive(engine)
@@ -89,6 +90,7 @@ public final class AppEnvironment {
         pages.player = player
         pages.forgetArtwork = forgetArtwork
         pages.playCounts.read = PlayedSong.inSystemLibrary
+        pages.forgetSearches = { recents.forget() }
         videos = VideoCoordinator(player: player, access: access, state: store.state) { [access] forceRefresh in
             try await access.videoSession(forceRefresh: forceRefresh, developerTokens: developerTokens, userTokens: userTokens, recordsHistory: LaunchOptions.current.recordsVideoHistory)
         }
