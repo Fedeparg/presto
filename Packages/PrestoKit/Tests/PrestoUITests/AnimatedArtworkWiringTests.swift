@@ -8,7 +8,7 @@ import Testing
 /// Que los ajustes del sistema lleguen de verdad a la decisión: se monta la vista en una ventana que
 /// nunca se enseña y se mira si llega a preguntar por el vídeo, que es lo primero que hace.
 @MainActor
-@Suite("Ajustes del sistema en una carátula montada", .serialized)
+@Suite("Ajustes del sistema en una carátula montada", .alone)
 struct AnimatedArtworkWiringTests {
     private final class Source: PageSource {
         var asked = 0

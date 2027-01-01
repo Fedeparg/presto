@@ -4,7 +4,7 @@ import Testing
 @testable import PrestoUI
 
 @MainActor
-@Suite("Ventana de vídeo", .serialized)
+@Suite("Ventana de vídeo", .alone)
 struct VideoTests {
     private final class Orders { var all: [String] = [] }
     private let orders = Orders()

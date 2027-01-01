@@ -276,7 +276,7 @@ struct SelectionMenuTests {
 
 /// En la lista de verdad, montada en una ventana que no se enseña. De una en una: miden y cuentan repintados.
 @MainActor
-@Suite("Selección en una lista montada", .serialized)
+@Suite("Selección en una lista montada", .alone)
 struct SelectionMountedTests {
     private func mount(_ source: Source, route: Route = .librarySongs, isAccessible: Bool = false) async -> (mounted: Mounted, page: PageModel) {
         let root = RootModel(source: source, initialRoute: route, isDebugPanelVisible: false, defaults: .temporary())

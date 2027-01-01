@@ -3,7 +3,7 @@ import Testing
 @testable import PrestoUI
 
 @MainActor
-struct FavoriteStarSizeTests {
+@Suite(.alone) struct FavoriteStarSizeTests {
     /// Ancho, en puntos, de lo que se pinta de la estrella de una fila.
     private func width(textScale: CGFloat) throws -> Double {
         let source = RecordingSource()

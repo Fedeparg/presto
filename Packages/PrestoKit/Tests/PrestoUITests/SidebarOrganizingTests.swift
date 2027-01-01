@@ -48,7 +48,7 @@ private let tracks = (0..<6).map { TrackRow(id: "i.\($0)", title: "Canción \($0
 private let album = MediaCard(id: "l.9", title: "Álbum", route: .album(id: "l.9", library: true))
 
 @MainActor
-@Suite("Organizar la barra lateral", .serialized)
+@Suite("Organizar la barra lateral", .alone)
 struct SidebarOrganizingTests {
     private let source = Source()
 

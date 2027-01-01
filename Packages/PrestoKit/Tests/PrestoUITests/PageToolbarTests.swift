@@ -5,7 +5,7 @@ import Testing
 
 /// Lo que cada página pone en la barra de herramientas y en la de menús.
 @MainActor
-@Suite("Barra de herramientas de la página", .serialized)
+@Suite("Barra de herramientas de la página", .alone)
 struct PageToolbarTests {
     private let source = RecordingSource()
 

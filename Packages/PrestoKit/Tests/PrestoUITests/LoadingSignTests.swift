@@ -5,7 +5,7 @@ import Testing
 
 /// Lo que se ve y lo que se dice entre pulsar una canción y que suene.
 @MainActor
-@Suite("La espera hasta que suena")
+@Suite("La espera hasta que suena", .alone)
 struct LoadingSignTests {
     enum Place: CaseIterable { case bar, mini }
 

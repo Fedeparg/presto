@@ -4,7 +4,7 @@ import Testing
 @testable import PrestoUI
 
 @MainActor
-@Suite("Ancho de la barra lateral")
+@Suite("Ancho de la barra lateral", .alone)
 struct SidebarWidthTests {
     /// Lo que quitan las barras de desplazamiento cuando están siempre a la vista.
     private static let scroller: CGFloat = 18

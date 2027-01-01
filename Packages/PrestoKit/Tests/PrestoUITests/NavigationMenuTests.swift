@@ -7,7 +7,7 @@ private typealias Source = EmptySource
 /// El menú «Ir» con la letra a pantalla completa, mirado en las órdenes montadas: ir a otra página la cierra,
 /// así que solo se apaga recargar la que tapa.
 @MainActor
-@Suite("El menú «Ir» montado")
+@Suite("El menú «Ir» montado", .alone)
 struct NavigationMenuEnabledTests {
     @Test func conLaLetraAPantallaCompletaSoloSeApagaRecargar() async {
         let root = RootModel(source: Source(), initialRoute: .home, isDebugPanelVisible: false, defaults: .temporary())

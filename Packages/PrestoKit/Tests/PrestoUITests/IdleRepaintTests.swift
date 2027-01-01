@@ -6,7 +6,7 @@ import Testing
 /// Con la ventana delante y sin tocar nada, SwiftUI solo vuelve a evaluar lo que se mueve: sonando, la
 /// línea de progreso, y en pausa, nada. El autotest (`PRESTO_SELFTEST_ONLY=reposo`) mira además los vídeos
 /// en marcha y la letra, pero necesita la pantalla encendida; esto, no.
-@Suite("En reposo no se repinta nada alrededor")
+@Suite("En reposo no se repinta nada alrededor", .alone)
 struct IdleRepaintTests {
     /// En un proceso aparte: el recuento es de todo el proceso, y las demás pruebas montan estas mismas vistas a la vez.
     @Test("Sonando, solo la línea de progreso; en pausa, nada")
