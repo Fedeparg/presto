@@ -51,6 +51,9 @@ private final class Rig {
     /// Puntos desplazados desde el principio, medidos en la vista del sistema.
     var scrolled: CGFloat? { scroll.map { $0.contentView.bounds.origin.x + Self.sidebar } }
 
+    /// Lo que mide la vista que corta.
+    var rowHeight: CGFloat? { scroll?.frame.height }
+
     func scroll(to offset: CGFloat) async {
         guard let scroll else { return }
         scroll.contentView.scroll(to: CGPoint(x: offset - Self.sidebar, y: scroll.contentView.bounds.origin.y))
@@ -77,5 +80,20 @@ struct HorizontalScrollerTests {
             await rig.mount()
             #expect(rig.scrolled == offset && rig.saved == offset)
         }
+    }
+
+    /// El aro del foco y la sombra de una tarjeta se salen de ella, y la vista del sistema corta lo que se sale de la fila.
+    @Test("La fila de tarjetas deja sitio por arriba y por abajo, sin ocuparlo en la página")
+    func theRowLeavesRoomForTheFocusRing() async throws {
+        let rig = Rig()
+        defer { rig.close() }
+        await rig.mount()
+        let card = MediaCardView.height(side: PageLayout(width: Rig.width).cardSide, textScale: 1)
+        let row = try #require(rig.rowHeight)
+        #expect(row == card + 20, "\(row) para \(card)")
+        func height(overhang: CGFloat) -> CGFloat {
+            NSHostingView(rootView: HorizontalScroller(id: "otra", page: rig.page, step: 100, visible: 3, height: 100, overhang: overhang) { Color.red.frame(width: 900, height: 100) }).fittingSize.height
+        }
+        #expect(height(overhang: 10) == 100 && height(overhang: 0) == 100)
     }
 }

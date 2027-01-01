@@ -48,7 +48,11 @@ struct LargeCardView: View {
                 }
                 .clipShape(shape)
                 .overlay { ArtworkBorder(shape: shape) }
+                // La da una forma quieta puesta detrás, y no la tarjeta: con un vídeo encima habría que rehacerla en
+                // cada fotograma. Cabe en lo que la fila deja sobresalir.
+                .background { shape.fill(ground.color).shadow(color: .black.opacity(0.18), radius: 5, y: 2) }
                 .contentShape(Rectangle())
+                .contentShape(.focusEffect, shape)
         }
         // El título puede no estar escrito, y se dice igual.
         .accessibilityLabel(spoken(isLive: isLive))

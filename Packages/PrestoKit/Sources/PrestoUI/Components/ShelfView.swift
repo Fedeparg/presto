@@ -12,10 +12,13 @@ struct ShelfView: View {
     /// Tarjeta a la que se va con las flechas, hasta que recibe el foco.
     @State private var target: Int?
 
+    /// Entre el título y las tarjetas. La fila sube justo hasta él, sin taparlo.
+    private static let gap: CGFloat = 10
+
     var body: some View {
         let _ = BodyCount.add("ShelfView")
         let items = uniqueItems(shelf.items)
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Self.gap) {
             header.padding(.horizontal, margin)
             if shelf.style.isGrid { grid(items) } else { row(items) }
         }
@@ -24,7 +27,7 @@ struct ShelfView: View {
     }
 
     private func row(_ items: [UniqueItem<MediaCard>]) -> some View {
-        HorizontalScroller(id: shelf.id, page: page, step: itemSize.width + spacing, visible: visibleItems, height: itemSize.height, revealed: target) {
+        HorizontalScroller(id: shelf.id, page: page, step: itemSize.width + spacing, visible: visibleItems, height: itemSize.height, overhang: Self.gap, revealed: target) {
             LazyHStack(alignment: .top, spacing: spacing) {
                 ForEach(items) { cell($0) }
             }
