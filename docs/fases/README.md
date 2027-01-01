@@ -54,6 +54,7 @@ Un documento por fase. Cada uno cuenta qué se quería conseguir, qué se decidi
 | 9. Integración final | `trabajo/fase-9-integracion-final` | [fase-9-integracion-final.md](fase-9-integracion-final.md) |
 | 9. El cristal sigue el ajuste del sistema | `trabajo/fase-9-cristal` | [fase-9-cristal.md](fase-9-cristal.md) |
 | 9. Documentación y guiones de la 0.1, sobre el código final | `trabajo/fase-9-publicacion` | [../ESTADO.md](../ESTADO.md) |
+| 10. Tarjetas como las de Música y la cápsula vacía | `trabajo/fase-10-tarjetas` | [fase-10-tarjetas.md](fase-10-tarjetas.md) |
 | Experimento descartado: páginas vivas | `experimento/fase-6-paginas-vivas` | [experimento-paginas-vivas.md](experimento-paginas-vivas.md) |
 
 Las cifras de velocidad y memoria tras cada cambio están en [../MEDICIONES.md](../MEDICIONES.md).
