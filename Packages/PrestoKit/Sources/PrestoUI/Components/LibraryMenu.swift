@@ -1,3 +1,4 @@
+import AppKit
 import Observation
 import SwiftUI
 
@@ -15,6 +16,14 @@ enum LibraryPrompt: Hashable {
     case newFolder(parent: String?, containing: String?)
     case renameFolder(id: String, current: String)
     case removeFolder(id: String, name: String)
+
+    /// Si no, es una confirmación.
+    var asksName: Bool {
+        switch self {
+        case .newPlaylist, .newEmptyPlaylist, .rename, .newPlaylistWith, .newFolder, .renameFolder: true
+        case .remove, .removeTracks, .removeFolder: false
+        }
+    }
 }
 
 /// Preguntas y avisos de la edición de la biblioteca en una ventana.
@@ -288,20 +297,35 @@ struct LibraryDialogs: ViewModifier {
         @Bindable var editing = root.editing
         content
             .alert(Self.title(editing.prompt), isPresented: Binding { editing.prompt != nil } set: { if !$0 { editing.prompt = nil } }, presenting: editing.prompt) { prompt in
-                switch prompt {
-                case .newPlaylist, .newEmptyPlaylist, .rename, .newPlaylistWith, .newFolder, .renameFolder:
+                if prompt.asksName {
                     TextField((isFolder(prompt) ? L10n.folderName : .playlistName).text, text: $editing.draft)
                     Button(isRename(prompt) ? L10n.rename.text : L10n.create.text) { editing.confirm(prompt, in: root) }
-                case .remove, .removeTracks, .removeFolder:
+                } else {
                     Button(L10n.delete.text, role: .destructive) { editing.confirm(prompt, in: root) }
                 }
                 Button(L10n.cancel.text, role: .cancel) {}
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.willBeginSheetNotification)) { notice in
+                guard let window = notice.object as? NSWindow, editing.prompt?.asksName == true else { return }
+                // Se avisa justo antes de ponerla.
+                Task { Self.focusName(in: window) }
             }
             .overlay(alignment: .top) { LibraryNoticeView(editing: editing) }
             .task { await editing.follow(root.source.libraryNotices()) }
             // El panel de «Obtener información»: ver `Info/InfoMenu.swift`.
             .modifier(InfoSheet(root: root))
             .modifier(PlaylistChooser(root: root))
+    }
+
+    /// Se empieza escribiendo el nombre. Con «Navegación con teclado» en el sistema, la alerta le da el foco a un botón, y
+    /// ni `@FocusState` ni `defaultFocus` llegan a su campo (visto en macOS 27.3).
+    private static func focusName(in window: NSWindow) {
+        func field(in view: NSView) -> NSTextField? {
+            if let field = view as? NSTextField, field.isEditable { return field }
+            return view.subviews.lazy.compactMap(field).first
+        }
+        guard let sheet = window.attachedSheet, let name = sheet.contentView.flatMap(field) else { return }
+        sheet.makeFirstResponder(name)
     }
 
     private func isRename(_ prompt: LibraryPrompt) -> Bool {
