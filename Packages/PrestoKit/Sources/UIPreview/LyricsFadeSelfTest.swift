@@ -31,6 +31,9 @@ enum LyricsFadeSelfTest {
         UIAutomation.textSize = 200
         await SelfTest.pause(1500)
         SelfTest.shot("letra-200")
+        // Los puntos, con el reloj de la canción en pausa.
+        let frozen = stopped(in: SelfTest.window.contentView?.superview?.layer)
+        SelfTest.check("al crecer la letra en pausa, nada se queda a medio mover (\(frozen.count) paradas)", !frozen.isEmpty && !frozen.contains { $0.animationKeys()?.contains { $0.hasPrefix("bounds") || $0 == "position" } == true })
         UIAutomation.textSize = 100
         await SelfTest.pause(1200)
         for second in [0.5, 2.25, 4] {
@@ -52,5 +55,11 @@ enum LyricsFadeSelfTest {
         player.model.actions.togglePlayPause?()
         UIAutomation.toggleLyrics()
         await SelfTest.pause(600)
+    }
+    /// Las capas con el reloj parado, y lo que llevan dentro.
+    private static func stopped(in layer: CALayer?, isInside: Bool = false) -> [CALayer] {
+        guard let layer else { return [] }
+        let isStopped = isInside || layer.speed == 0
+        return (isStopped ? [layer] : []) + (layer.sublayers ?? []).flatMap { stopped(in: $0, isInside: isStopped) }
     }
 }

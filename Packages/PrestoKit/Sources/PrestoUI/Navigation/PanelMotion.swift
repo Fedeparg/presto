@@ -183,6 +183,8 @@ final class PanelMotion {
         Self.walk(root) { layer in
             // La columna va entera.
             if panels.contains(ObjectIdentifier(layer)) { return false }
+            // Con su reloj parado, como los puntos de la letra en pausa, una animación no acaba nunca.
+            if layer.speed == 0 { return false }
             guard let old = places[ObjectIdentifier(layer)] else {
                 // Lo que no estaba, como las filas que ahora caben, viene de donde habría estado, o aparece.
                 if let container = layer.superlayer, let guess = siblings(in: container).guess(layer.position, layer.bounds.size, isBack: true) {
