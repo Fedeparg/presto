@@ -927,6 +927,20 @@ struct PlayerEngineTests {
         #expect((queuesSent == 1) == crashes && engine.status == .playing)
     }
 
+    /// Pausada mientras carga, mover la barra hace que al reanudar vaya con otra cola. También eso hay que decirlo.
+    @Test func moverLaBarraPausadaMientrasCargaDiceQueNecesitaOtraCola() async {
+        backend.loadDelay = .seconds(3)
+        backend.ignoresCancellation = true
+        engine.play(tracks("AB"))
+        await clock.advance(milliseconds: 200)
+        engine.pause()
+        await clock.advance(milliseconds: 100)
+        let readings = engine.readingCount
+        #expect(!engine.needsNewQueue)
+        engine.seek(to: 60)
+        #expect(engine.needsNewQueue && engine.readingCount > readings)
+    }
+
     /// Dice siempre lo que va a hacer `resume()`.
     @Test func necesitaOtraColaCuandoReanudarLaPone() async {
         func check(_ expected: Bool, _ what: Comment) async {

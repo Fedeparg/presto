@@ -631,9 +631,11 @@ struct AudioServiceTests {
         engine.pause()
         service.isSilent = true
         await clock.advance(milliseconds: 100)
+        let readings = engine.readingCount
         engine.seek(to: 60)
         await clock.advance(by: .seconds(5))
         #expect(engine.lastError == nil && !engine.hasPendingOrder && engine.status == .paused && engine.position == 60 && service.hangs.isEmpty)
+        #expect(engine.needsNewQueue && engine.readingCount > readings)
         service.isSilent = false
         engine.resume()
         await settle()

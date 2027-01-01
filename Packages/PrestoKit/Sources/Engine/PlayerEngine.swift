@@ -92,7 +92,8 @@ public final class PlayerEngine {
     /// Reanudar pone una cola nueva, así que hay que cargar otra vez la canción aunque ya hubiera empezado: se ha acabado la
     /// lista, ha fallado, se ha caído el servicio de audio o el sistema no está donde se ha pedido. Sonando, `false`.
     ///
-    /// No es observable, pero cuando cambia en pausa cambia también `readingCount`, `status` o `failureCount`.
+    /// No es observable, pero cuando pasa a `true` en pausa cambia también `readingCount`, `status`, `failureCount`
+    /// o la canción.
     public var needsNewQueue: Bool {
         switch status {
         case .playing, .loading: return false
@@ -439,6 +440,8 @@ public final class PlayerEngine {
         if isLoading, !playing {
             cancelOrder()
             heldPosition = target
+            // Ha cambiado `needsNewQueue`, y nada más lo diría.
+            readingCount += 1
             return
         }
         let index = window.index, asked = clock.now
@@ -768,6 +771,7 @@ public final class PlayerEngine {
                     if playing { return self.rebuild(order) }
                     // No hay nada que se tenga que oír: se recuerda el sitio y, al reanudar, va con cola nueva.
                     self.heldPosition = order.base
+                    self.readingCount += 1
                     return self.cancelOrder()
                 }
                 let failure = PlayerError(error, title: title)
