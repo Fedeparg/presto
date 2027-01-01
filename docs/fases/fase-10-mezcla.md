@@ -73,7 +73,7 @@ A lo que ya salió en las últimas mezclas (200 canciones) o ha sonado desde que
 
 **Biblioteca pequeña.** Con menos de 40 suenan todas, una vez. Si casi todo es de un artista, sale seguido: no hay otra cosa. Sin ninguna, un aviso, y lo que sonaba sigue sonando.
 
-**Si la primera no llega a sonar**, se pasa a la siguiente sin avisar, hasta tres intentos.
+**Si la primera no llega a sonar**, depende de por qué. Si no está disponible, se pasa a la siguiente sin avisar, hasta tres intentos. Si no contesta o no se ha podido cargar, se prueba solo una más y se avisa: cada una puede tardar 12 segundos en darse por perdida, y entonces lo más fácil es que no sea cosa de la canción (no hay red, o la cuenta está sonando en otro dispositivo).
 
 **El aleatorio se apaga** al poner la mezcla: ya va al azar, y barajarla juntaría a los artistas.
 

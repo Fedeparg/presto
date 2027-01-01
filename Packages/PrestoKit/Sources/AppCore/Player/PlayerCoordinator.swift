@@ -116,6 +116,8 @@ public final class PlayerCoordinator {
     /// Estado del motor, para las comprobaciones: la barra se adelanta al motor a propósito, así
     /// que no sirve para saber cuándo suena de verdad.
     var engineStatus: PlayerEngine.Status? { engine?.status }
+    /// Por qué no ha sonado lo último. Lo mira `fallback` para saber si vale la pena probar con otra.
+    var lastError: PlayerError? { engine?.lastError }
 
     // MARK: Reproducir
 

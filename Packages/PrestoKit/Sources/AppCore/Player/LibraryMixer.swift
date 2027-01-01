@@ -32,7 +32,7 @@ final class LibraryMixer {
         init(_ batch: LibraryMix.Batch) { (seed, used) = (batch.seed, batch.songs) }
     }
 
-    /// Si la primera no llega a sonar, se prueba con la siguiente, hasta tres.
+    /// Si la primera no está disponible, se prueba con la siguiente, hasta tres. Eso se sabe enseguida.
     static let maximumAttempts = 3
 
     private let library: LibraryStore
@@ -77,11 +77,14 @@ final class LibraryMixer {
 
     private var memory: Memory { state?.value(for: .libraryMix) ?? Memory() }
 
-    private func play(_ rows: ArraySlice<TrackRow>, _ current: Current, attempt: Int) {
+    /// - Parameter isLast: la anterior no contestó, así que no se prueba con ninguna más. Cada una puede tardar doce segundos
+    ///   en darse por perdida y lo más fácil es que no sea cosa de la canción: no hay red, o la cuenta suena en otro sitio.
+    private func play(_ rows: ArraySlice<TrackRow>, _ current: Current, attempt: Int, isLast: Bool = false) {
         guard player.playMix(content(Array(rows)), refill: { [weak self] in await self?.more(for: current) }) else { return }
         player.fallback = { [weak self] in
-            guard let self, attempt < Self.maximumAttempts, rows.count > 1 else { return false }
-            play(rows.dropFirst(), current, attempt: attempt + 1)
+            guard let self, !isLast, attempt < Self.maximumAttempts, rows.count > 1 else { return false }
+            let isUnavailable = if case .notPlayable = player.lastError { true } else { false }
+            play(rows.dropFirst(), current, attempt: attempt + 1, isLast: !isUnavailable)
             return true
         }
     }

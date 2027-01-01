@@ -174,6 +174,34 @@ struct LibraryMixerTests {
         #expect(other.bar.nowPlaying?.title == expected[1] && errors == 0)
     }
 
+    /// Pone la mezcla con un reproductor en el que no suena nada, y deja pasar un minuto.
+    private func failing(_ spoil: (FakeBackend) -> Void) async throws -> (played: Int, errors: [PlayerError]) {
+        try await save(400)
+        let backend = FakeBackend(clock: clock)
+        spoil(backend)
+        let other = PlayerCoordinatorTests.makeCoordinator(backend: backend, store: store, box: .init(), clock: clock)
+        let mixer = LibraryMixer(library: store.library, state: store.state, player: other) { SeededRNG(state: 42) }
+        @MainActor final class Errors { var all: [PlayerError] = [] }
+        let errors = Errors()
+        other.onError = { errors.all.append($0) }
+        mixer.start()
+        await other.cardTask?.value
+        await clock.advance(by: .seconds(60))
+        return (backend.log.count { $0.hasPrefix("cola ") }, errors.all)
+    }
+
+    @Test("Si no están disponibles se prueban tres, y se avisa una vez")
+    func givesUpAfterThree() async throws {
+        let result = try await failing { $0.playError = PlayerError.notPlayable(title: "") }
+        #expect(result.played == LibraryMixer.maximumAttempts && result.errors == [.notPlayable(title: "")])
+    }
+
+    @Test("Si la primera no contesta o no carga, solo se prueba una más antes de avisar", arguments: [true, false])
+    func givesUpSoonerWhenNothingAnswers(neverSounds: Bool) async throws {
+        let result = try await failing { if neverSounds { $0.neverSounds = true } else { $0.playError = Refused() } }
+        #expect(result.played == 2 && result.errors.count == 1, "\(result)")
+    }
+
     /// Lo que se lee y lo que se elige, con 6.000 canciones en un fichero. Cifras fiables, con `PRESTO_MEASURE=1` y en Release:
     ///
     ///     PRESTO_MEASURE=1 swift test -c release -Xswiftc -enable-testing --filter LibraryMixerTests/speed
