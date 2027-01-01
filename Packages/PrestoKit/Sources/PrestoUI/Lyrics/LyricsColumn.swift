@@ -40,13 +40,28 @@ struct LyricsContent: View {
     // vez de 76, medido).
     @AppStorage(LyricsExtras.translationKey) private var showsTranslation = false
     @AppStorage(LyricsExtras.pronunciationKey) private var showsPronunciation = false
+    @State private var stage = LyricsStage()
+    /// Solo para volver a evaluar la vista cuando se vacía la lista que ya no se ve.
+    @State private var emptied = 0
 
     var body: some View {
         let _ = BodyCount.add("LyricsContent")
+        let _ = emptied
         let model = player.lyrics
         // Al cambiar de canción puede pasar un instante con la letra de la anterior.
         let state: LyricsState = model.entryID == player.nowPlaying?.id ? model.state : .loading
-        Group {
+        let songs = stage.songs(showing: state, of: model.entryID, clock: player.nowPlaying?.clock)
+        ZStack {
+            // Dos listas que están siempre, y se turnan: la canción nueva entra en la que no se ve mientras la otra se
+            // funde. Con una vista nueva para cada canción, cada cambio ponía y quitaba una lista que llega hasta debajo de
+            // la barra de título, y la ventana esperaba al servidor de ventanas: ver `steadyDragRegion`.
+            ForEach(songs.indices, id: \.self) { index in
+                let isShown = index == stage.shown
+                LyricsScroller(player: player, root: root, song: songs[index], isShown: isShown, style: style.scaled(by: textScale), showsTranslation: showsTranslation, showsPronunciation: showsPronunciation)
+                    .animation(Motion.replace) { $0.opacity(isShown ? 1 : 0) }
+                    .allowsHitTesting(isShown)
+                    .accessibilityHidden(!isShown)
+            }
             switch state {
             case .loading: LyricsLoading()
             case .unavailable: LyricsMessage(text: L10n.lyricsUnavailable.text)
@@ -54,17 +69,67 @@ struct LyricsContent: View {
                 LyricsMessage(text: L10n.lyricsFailed.text) {
                     Button { player.actions.showLyrics?() } label: { Text(verbatim: L10n.retry.text).prestoFont(.body) }
                 }
-            case .ready(let lyrics):
-                LyricsScroller(player: player, root: root, lyrics: lyrics, style: style.scaled(by: textScale), showsTranslation: showsTranslation, showsPronunciation: showsPronunciation)
-                    // Otra canción empieza con su propio scroll.
-                    .id(model.entryID)
-                    .transition(Motion.fade)
+            case .ready: EmptyView()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .steadyDragRegion()
         .onChange(of: model.entryID, initial: true) { root.lyricsAppeared(state) }
         .onChange(of: state.isReady) { root.lyricsAppeared(state) }
+        .task(id: stage.shown.map { songs[$0] }) {
+            // Lo que tarda el fundido, con algo de margen.
+            try? await Task.sleep(for: .milliseconds(600))
+            if !Task.isCancelled, stage.emptyHidden() { emptied += 1 }
+        }
+    }
+}
+
+/// La letra de una canción, con su seguidor: viven lo que esté a la vista.
+@MainActor
+final class LyricsSong: Equatable {
+    let entryID: String?
+    let follower: LyricsFollower
+
+    init(entryID: String?, lyrics: Lyrics, clock: PlaybackClock?) {
+        self.entryID = entryID
+        follower = LyricsFollower(lyrics: lyrics, clock: clock)
+    }
+
+    nonisolated static func == (a: LyricsSong, b: LyricsSong) -> Bool { a === b }
+}
+
+/// Qué canción hay en cada una de las dos listas de la letra, y cuál se ve.
+///
+/// Se pone al día mientras se evalúa la vista, para que la letra salga ya en el primer fotograma. Por eso no se observa: nadie
+/// la cambia desde fuera.
+@MainActor
+final class LyricsStage {
+    private(set) var songs: [LyricsSong?] = [nil, nil]
+    /// La lista que se ve. `nil`, ninguna: cargando, o sin letra.
+    private(set) var shown: Int?
+    private var last = 1
+
+    func songs(showing state: LyricsState, of entryID: String?, clock: PlaybackClock?) -> [LyricsSong?] {
+        guard case .ready(let lyrics) = state else {
+            shown = nil
+            return songs
+        }
+        if let shown, songs[shown]?.entryID == entryID { return songs }
+        // En la otra: la de ahora se está fundiendo.
+        last = 1 - last
+        shown = last
+        songs[last] = LyricsSong(entryID: entryID, lyrics: lyrics, clock: clock)
+        return songs
+    }
+
+    /// Suelta la letra que ya no se ve. `false` si no había ninguna.
+    func emptyHidden() -> Bool {
+        var hadAny = false
+        for index in songs.indices where index != shown && songs[index] != nil {
+            songs[index] = nil
+            hadAny = true
+        }
+        return hadAny
     }
 }
 
@@ -114,84 +179,87 @@ private struct LyricsMessage<Actions: View>: View {
     }
 }
 
-/// Las líneas y su scroll. El seguidor vive lo que la letra de una canción esté a la vista.
+/// Una lista de la letra: las líneas de una canción y su scroll. Sin canción sigue estando, vacía.
 private struct LyricsScroller: View {
     let player: PlayerBarModel
     let root: RootModel
+    let song: LyricsSong?
+    /// Si no, está vacía o se está fundiendo: la canción ya no la mueve.
+    let isShown: Bool
     let style: LyricsStyle
     let showsTranslation: Bool
     let showsPronunciation: Bool
-    @State private var follower: LyricsFollower
     @PlayerClearance private var playerClearance
 
     nonisolated fileprivate static let top: CGFloat = 24
 
-    init(player: PlayerBarModel, root: RootModel, lyrics: Lyrics, style: LyricsStyle, showsTranslation: Bool, showsPronunciation: Bool) {
-        self.player = player
-        self.root = root
-        self.style = style
-        self.showsTranslation = showsTranslation
-        self.showsPronunciation = showsPronunciation
-        _follower = State(initialValue: LyricsFollower(lyrics: lyrics, clock: player.nowPlaying?.clock))
-    }
+    private var follower: LyricsFollower? { song?.follower }
 
     var body: some View {
-        let _ = BodyCount.add("LyricsScroller")
-        let isSynced = follower.lyrics.timing != .unsynced
+        let _ = song == nil ? () : BodyCount.add("LyricsScroller")
+        let canSeek = follower?.lyrics.timing != .unsynced && player.actions.seek != nil
         GeometryReader { proxy in
             ScrollViewReader { scroller in
                 ScrollView {
                     // No es perezosa: al crear una fila en mitad de un desplazamiento corregía su altura
                     // y la letra saltaba (medido), y para moverla hay que saber dónde está cada línea.
                     // Son unas decenas de textos.
-                    LyricsStack(spacing: style.spacing, follower: follower) {
-                        ForEach(follower.lyrics.lines) { line in
-                            LyricRow(line: line, follower: follower, style: style, showsTranslation: showsTranslation, showsPronunciation: showsPronunciation, canSeek: isSynced && player.actions.seek != nil) {
-                                seek(to: line.index)
+                    if let song, let follower {
+                        LyricsStack(spacing: style.spacing, follower: follower) {
+                            ForEach(follower.lyrics.lines) { line in
+                                LyricRow(line: line, follower: follower, style: style, showsTranslation: showsTranslation, showsPronunciation: showsPronunciation, canSeek: canSeek) {
+                                    seek(to: line.index)
+                                }
+                            }
+                            if !follower.lyrics.songwriters.isEmpty {
+                                Text(verbatim: L10n.writtenBy.text(follower.lyrics.songwriters.formatted(.list(type: .and).locale(L10n.locale))))
+                                    .prestoFont(.callout)
+                                    .foregroundStyle(.secondary)
+                                    .modifier(Glides(glide: follower.glides[follower.lyrics.lines.count]))
                             }
                         }
-                        if !follower.lyrics.songwriters.isEmpty {
-                            Text(verbatim: L10n.writtenBy.text(follower.lyrics.songwriters.formatted(.list(type: .and).locale(L10n.locale))))
-                                .prestoFont(.callout)
-                                .foregroundStyle(.secondary)
-                                .modifier(Glides(glide: follower.glides[follower.lyrics.lines.count]))
-                        }
+                        .padding(.horizontal, style.margin)
+                        // Abajo sobra sitio para que la última línea pueda subir hasta donde se lee.
+                        // Va como relleno y no como margen de contenido: en un margen, AppKit no
+                        // entrega los clics, y ocuparía casi todo el panel.
+                        .padding(.top, Self.top)
+                        .padding(.bottom, follower.lyrics.timing != .unsynced ? proxy.size.height * (1 - style.anchor) : max(playerClearance, Self.top))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        // Otra canción, otras filas, y de golpe: lo que se funde es la lista entera.
+                        .id(ObjectIdentifier(song))
+                        .transition(.identity)
                     }
-                    .padding(.horizontal, style.margin)
-                    // Abajo sobra sitio para que la última línea pueda subir hasta donde se lee.
-                    // Va como relleno y no como margen de contenido: en un margen, AppKit no
-                    // entrega los clics, y ocuparía casi todo el panel.
-                    .padding(.top, Self.top)
-                    .padding(.bottom, isSynced ? proxy.size.height * (1 - style.anchor) : max(playerClearance, Self.top))
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .scrollIndicators(.never)
                 .onScrollPhaseChange { _, phase in
                     // Vale igual para el trackpad que para la rueda. Lo que mueve la canción es
                     // `.animating`, y la inercia, `.decelerating`.
                     switch phase {
-                    case .interacting: follower.userScrollBegan()
-                    case .idle: follower.scrollEnded()
+                    case .interacting: follower?.userScrollBegan()
+                    case .idle: follower?.scrollEnded()
                     default: break
                     }
                 }
-                .modifier(FollowsLyrics(follower: follower, scroller: scroller, anchor: style.anchor, scrollsWithKeys: !(isSynced && player.actions.seek != nil)))
-                .onAppear { follower.appeared() }
-                .onChange(of: proxy.size.height, initial: true) { _, height in follower.viewport = (height, style.anchor) }
+                .modifier(FollowsLyrics(song: song, scroller: scroller, anchor: style.anchor, scrollsWithKeys: isShown && !canSeek, height: proxy.size.height))
             }
         }
-        .onChange(of: player.nowPlaying?.clock, initial: true) { update() }
+        .onChange(of: isShown ? player.nowPlaying?.clock : nil, initial: true) { update() }
         .onChange(of: root.isWindowVisible) { update() }
-        .onDisappear { follower.stop() }
+        .onChange(of: isShown ? song : nil) { old, _ in
+            // La que se va se queda como está mientras se funde.
+            old?.follower.stop()
+            update()
+        }
+        .onDisappear { follower?.stop() }
     }
 
     private func update() {
-        guard let clock = player.nowPlaying?.clock else { return }
-        follower.update(clock: clock, isVisible: root.isWindowVisible)
+        guard isShown, let clock = player.nowPlaying?.clock else { return }
+        follower?.update(clock: clock, isVisible: root.isWindowVisible)
     }
 
     private func seek(to line: Int) {
-        guard let start = follower.start(ofLine: line), let duration = player.nowPlaying?.clock.duration else { return }
+        guard let follower, let start = follower.start(ofLine: line), let duration = player.nowPlaying?.clock.duration else { return }
         follower.jump(to: line)
         // Un milisegundo dentro de la línea: el redondeo no puede dejarla en la anterior.
         player.seek(to: (start + 0.001) / duration)
@@ -238,11 +306,21 @@ private struct LyricsStack: Layout {
 /// Lleva la lista adonde pide el seguidor. Va aparte para que cada cambio de línea no vuelva a
 /// montar la lista entera.
 private struct FollowsLyrics: ViewModifier {
-    let follower: LyricsFollower
+    let song: LyricsSong?
     let scroller: ScrollViewProxy
     let anchor: CGFloat
     /// Sin líneas que pulsar, el tabulador se para en la lista entera y se recorre con las flechas.
     let scrollsWithKeys: Bool
+    /// El alto a la vista.
+    let height: CGFloat
+
+    private var follower: LyricsFollower? { song?.follower }
+
+    /// Dos canciones pueden pedir lo mismo: cuenta también cuál lo pide.
+    private struct Request: Equatable {
+        let song: LyricsSong?
+        let scroll: LyricsFollower.ScrollRequest?
+    }
 
     @LyricsEffectsReader private var effects
     @State private var position = ScrollPosition()
@@ -252,7 +330,7 @@ private struct FollowsLyrics: ViewModifier {
             .scrollPosition($position)
             .focusable(scrollsWithKeys, interactions: .activate)
             .onKeyPress(keys: LyricsKeys.all, phases: [.down, .repeat]) { press in
-                guard scrollsWithKeys, let target = LyricsKeys.target(press.key, from: follower.contentOffset, height: follower.viewport.height) else { return .ignored }
+                guard scrollsWithKeys, let follower, let target = LyricsKeys.target(press.key, from: follower.contentOffset, height: follower.viewport.height) else { return .ignored }
                 follower.userScrollBegan()
                 follower.scrollEnded()
                 withAnimation(effects.scroll) {
@@ -260,15 +338,24 @@ private struct FollowsLyrics: ViewModifier {
                 }
                 return .handled
             }
-            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { follower.contentOffset = $1 }
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { follower?.contentOffset = $1 }
             // Para ir con VoiceOver a la línea que suena. No se anuncia en cada cambio: taparía la música.
             .accessibilityRotor(L10n.currentLine.text) {
-                ForEach(follower.highlighted, id: \.self) { index in
-                    AccessibilityRotorEntry(Text(verbatim: follower.lyrics.lines[index].main.text), id: index)
+                ForEach(follower?.highlighted ?? [], id: \.self) { index in
+                    AccessibilityRotorEntry(Text(verbatim: follower?.lyrics.lines[index].main.text ?? ""), id: index)
                 }
             }
-            .onChange(of: follower.scrollRequest) { _, request in
-                guard let request else { return }
+            .onChange(of: height) { follower?.viewport = (height, anchor) }
+            .onChange(of: song, initial: true) { old, new in
+                // Una canción nueva empieza en su sitio, y no en el de la que hubiera antes en esta lista.
+                guard let new = new?.follower else { return }
+                new.contentOffset = old?.follower.contentOffset ?? 0
+                new.viewport = (height, anchor)
+                if new.scrollRequest == nil { position.scrollTo(edge: .top) }
+                new.appeared()
+            }
+            .onChange(of: Request(song: song, scroll: follower?.scrollRequest)) { _, new in
+                guard let follower, let request = new.scroll else { return }
                 guard request.isAnimated, effects.scroll != nil, let target = follower.offset(of: request.line) else {
                     return scroller.scrollTo(request.line, anchor: UnitPoint(x: 0, y: anchor))
                 }

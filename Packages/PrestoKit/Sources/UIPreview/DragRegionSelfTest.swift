@@ -24,10 +24,16 @@ enum DragRegionSelfTest {
         await advance("con la cola abierta")
         UIAutomation.toggleQueue()
         await advance("con la cola recién cerrada")
-        // La letra pasa por debajo de la barra de título, y la de cada canción es una vista nueva: esa vez no se evita.
-        player.lyrics.forced = .word
+        // La letra pasa por debajo de la barra de título. Por sílabas, por líneas y sin tiempos; y de la que tiene a la que no.
         UIAutomation.toggleLyrics()
-        await advance("con la letra abierta", atMost: 1)
+        for (name, kind) in [("la letra", PreviewLyrics.Kind.word), ("la letra sin tiempos", .static), ("la letra de unas sí y otras no", nil)] {
+            player.lyrics.forced = kind
+            await advance("con \(name) abierta")
+        }
+        player.lyrics.forced = .word
+        UIAutomation.toggleLyricsFullScreen()
+        await advance("con la letra a pantalla completa")
+        UIAutomation.toggleLyricsFullScreen()
         UIAutomation.toggleLyrics()
         // Las barritas de «sonando» pasan de una fila a otra.
         for (name, route, track) in [("un álbum", Route.album(id: "3", library: false), 42), ("las canciones de la biblioteca", .librarySongs, 1)] {
@@ -45,21 +51,23 @@ enum DragRegionSelfTest {
         await MiniPlayerSelfTest.toggle()
     }
 
-    /// - Parameter limit: cuántas veces se puede recalcular la zona de arrastre en cada cambio.
-    private static func advance(_ name: String, atMost limit: Int = 0) async {
+    private static func advance(_ name: String) async {
+        await count("\(name), pasar de canción") { player.model.actions.next?() }
+    }
+
+    private static func count(_ name: String, _ change: () -> Void) async {
         await SelfTest.pause(1500)
         var each: [(resets: Int, ties: Int)] = []
         for _ in 0..<4 {
             (resets, ties) = (0, 0)
-            player.model.actions.next?()
+            change()
             await SelfTest.pause(1500)
             each.append((resets, ties))
         }
         let counts = each.map { "\($0.resets) y \($0.ties)" }.joined(separator: ", ")
         SelfTest.check(
-            "\(name), pasar de canción \(limit == 0 ? "no recalcula la zona de arrastre ni ata nada al servidor" : "recalcula la zona de arrastre \(limit) vez como mucho, y no ata nada más al servidor") (\(counts))",
-            // Cada recálculo manda cinco cosas.
-            each.allSatisfy { $0.resets <= limit && $0.ties <= limit * 5 }
+            "\(name) no recalcula la zona de arrastre ni ata nada al servidor (\(counts))",
+            each.allSatisfy { $0.resets == 0 && $0.ties == 0 }
         )
     }
 

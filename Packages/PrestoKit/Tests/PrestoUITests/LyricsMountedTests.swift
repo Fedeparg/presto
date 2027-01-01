@@ -54,6 +54,30 @@ extension MountedTests {
             #expect(await mounted.until { abs((offset(mounted) ?? 0) - expected[1]) < 1 }, "\(offset(mounted) ?? -1), y tenía que ser \(expected[1])")
         }
 
+        @Test("Cada canción empieza en su sitio, con las mismas listas de antes, y la letra anterior se suelta")
+        func changingSongs() async throws {
+            let player = player(try sample())
+            let mounted = Mounted(LyricsContent(player: player, root: root(player), style: .panel), size: CGSize(width: 400, height: 600))
+            defer { mounted.close() }
+            func lists() -> [NSScrollView] { mounted.views(NSScrollView.self) }
+            func heights() -> [CGFloat] { lists().map { $0.documentView?.frame.height ?? 0 }.sorted() }
+            #expect(await mounted.until { (lists().map(\.contentView.bounds.minY).max() ?? 0) > 100 })
+            let before = lists()
+            #expect(before.count == 2)
+            // Una vista nueva bajo la barra de título es lo que deja la ventana a la espera del servidor de ventanas.
+            for (id, position, synced) in [("2", 41.0, true), ("3", 0, true), ("4", 0, false), ("5", 41, true)] {
+                player.nowPlaying = NowPlaying(id: id, title: id, artist: "Alguien", isPlaying: false, position: position, duration: 200)
+                player.lyrics.show(.loading, for: id)
+                await mounted.settle(3)
+                player.lyrics.show(.ready(try sample(synced: synced)), for: id)
+                // Sin la de antes: una de las dos listas se queda vacía.
+                #expect(await mounted.until { heights()[0] < 1 && heights()[1] > 600 }, "\(id): \(heights())")
+                let shown = try #require(lists().max { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) })
+                #expect(await mounted.until { position > 0 ? shown.contentView.bounds.minY > 100 : shown.contentView.bounds.minY == 0 }, "\(id): \(shown.contentView.bounds.minY)")
+                #expect(lists() == before, "\(id)")
+            }
+        }
+
         @Test("Sin tiempos, cada línea es un texto y no un botón: el tabulador no se para en todas")
         func unsyncedRows() async throws {
             for synced in [true, false] {
