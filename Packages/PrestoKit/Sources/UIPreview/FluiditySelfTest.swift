@@ -9,7 +9,7 @@ import Synchronization
 /// playlist de mil canciones, y abrir un álbum y volver. `PRESTO_SELFTEST_ONLY=fluidez`; mejor con `Scripts/fluidez.sh`,
 /// que lo pasa también sin carátulas, con ellas quietas y sin cristal.
 ///
-/// `PRESTO_FLUID_CASES=inicio,albumes,playlist,canciones,abrir,ir` elige qué, `PRESTO_FLUID_ROUNDS` (3) cuántas veces,
+/// `PRESTO_FLUID_CASES=inicio,albumes,playlist,canciones,abrir,ir,uso` elige qué, `PRESTO_FLUID_ROUNDS` (3) cuántas veces,
 /// `PRESTO_FLUID_SONGS` cuántas hay en Canciones, y `PRESTO_FLUID_MOTION=0` y `PRESTO_FLUID_COVERS=0` quitan los vídeos y las
 /// carátulas. `PRESTO_FLUID_JSON=/ruta` guarda las cifras. `PRESTO_FLUID_SPEED` (5000) son los puntos por segundo de cada
 /// impulso: una biblioteca larga se recorre a 20.000 o más. No falla por lento: solo si algo no se ha podido medir.
@@ -48,6 +48,7 @@ enum FluiditySelfTest {
         if wants("canciones") { await songs() }
         if wants("abrir") { await open(source: source) }
         if wants("ir") { await visit() }
+        if wants("uso") { await use(source: source) }
         // Con `PRESTO_PROFILE`.
         MainThreadProfiler.writeReport()
         if let path = environment["PRESTO_FLUID_JSON"], let data = try? JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]) { try? data.write(to: URL(filePath: path)) }
@@ -285,6 +286,39 @@ enum FluiditySelfTest {
         show("De Inicio a un álbum", album)
         show("De Inicio a una playlist", playlist)
         show("Volver a Inicio", home)
+    }
+
+    /// Como «ir», pero acercándose a la app de verdad de una en una, para ver qué es lo que pesa: sonando, con los vídeos,
+    /// páginas que no se habían abierto, y eligiendo Inicio en la barra lateral en vez de volver. `PRESTO_FLUID_USE` elige cuáles.
+    private static func use(source: PreviewSource) async {
+        let parts = Set((environment["PRESTO_FLUID_USE"] ?? "sonando,nuevas,barra").split(separator: ",").map(String.init))
+        PreviewPlayer.shared.prepare(environment: ["PRESTO_PLAYER": parts.contains("sonando") ? "playing" : "paused"])
+        var times: [String: [Double]] = [:]
+        func go(_ name: String, _ action: () -> Void) async {
+            let mark = SelfTest.metricsMark
+            action()
+            await SelfTest.pause(1500)
+            if let paint = Metrics.recent.last(where: { $0.id > mark && $0.name == "page.paint" && !$0.detail.hasSuffix("abandoned") }) { times[name, default: []].append(paint.milliseconds) }
+        }
+        let isNew = parts.contains("nuevas")
+        if !isNew { for route in [Route.album(id: "40", library: false), .playlist(id: "41", library: false), .artist(id: "42", library: false)] { await fresh(route) } }
+        UIAutomation.select(section: .home)
+        await SelfTest.pause(2500)
+        for round in 0..<(rounds * 2) {
+            let base = isNew ? 100 + round * 10 : 40
+            let pages: [(String, Route)] = [("álbum", .album(id: "\(base)", library: false)), ("playlist", .playlist(id: "\(base + 1)", library: false)), ("artista", .artist(id: "\(base + 2)", library: false))]
+            for (name, route) in pages {
+                source.prefetch(route)
+                await SelfTest.pause(300)
+                await go(name) { UIAutomation.open(route) }
+                await go("a Inicio") { if parts.contains("barra") { UIAutomation.select(section: .home) } else { UIAutomation.goBack() } }
+            }
+        }
+        for name in ["álbum", "playlist", "artista", "a Inicio"] {
+            let values = (times[name] ?? []).sorted()
+            guard !values.isEmpty else { SelfTest.check("\(name): se ha medido", false); continue }
+            print("  uso [\(parts.sorted().joined(separator: ","))] \(name): mediana \(Int(values[values.count / 2])), peor \(Int(values.last!)) ms, \(values.map { "\(Int($0))" }.joined(separator: " "))")
+        }
     }
 
     private static func clickCard() { SelfTest.click(x: place.x, y: 330) }

@@ -528,12 +528,12 @@ final class RootModel {
 
     private func activateCurrentPage() {
         let entry = navigation.current
-        let paint = Metrics.begin("page.paint", entry.route.name)
+        let paint = Metrics.begin("page.paint", entry.route.name), isReturn = active != nil && pages[entry.id] != nil
         active?.deactivate()
         PaintMonitor.shared.painted(.nothing)
         let page = page(for: entry)
         active = page
-        page.activate(paint: paint, subscribes: entry.route != .search || !search.isLibraryOnly)
+        page.activate(paint: paint, isReturn: isReturn, subscribes: entry.route != .search || !search.isLibraryOnly)
         discardOldPages()
     }
 

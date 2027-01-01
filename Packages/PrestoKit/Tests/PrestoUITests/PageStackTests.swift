@@ -30,6 +30,17 @@ struct PageStackTests {
         #expect(held.trim(in: history) && held.items.map(\.id) == [first.id])
     }
 
+    /// Lo que lee el registro del sistema, sin nada que diga qué se ha abierto.
+    @Test func laMedidaDiceQuéClaseDePáginaEs() {
+        let routes: [Route] = [.album(id: "secreto", library: true), .playlist(id: "secreto", library: false), .artist(id: "secreto", library: false), .shelf(id: "secreto", title: "Secreta"), .station(id: "secreto"), .concert(id: "secreto"), .home]
+        #expect(routes.map(\.kindName) == ["library-album", "playlist", "artist", "shelf", "station", "concert", "home"])
+        let page = model(album)
+        page.activate(paint: nil)
+        #expect(page.paintLabel("por montar") == "album nueva, por montar, waited")
+        page.activate(paint: nil, isReturn: true)
+        #expect(page.paintLabel("montada") == "album vuelta, montada, waited")
+    }
+
     @Test func cambiandoSinPararNoSeJuntan() {
         let held = HeldPages(), history = NavigationModel(section: .home)
         _ = held.show(model(.home), in: history, width: 900)

@@ -80,7 +80,7 @@ private struct HeldPage: ViewModifier {
             .environment(\.isPageShown, isShown)
             // Al volver no aparece nada, que ya estaba puesto.
             .onChange(of: isShown) { _, isShown in
-                if !isShown { hasKeyboard = false } else if page.shown != nil { page.contentAppeared() }
+                if !isShown { hasKeyboard = false } else if page.shown != nil { page.contentAppeared(isHeld: true) }
             }
     }
 }
