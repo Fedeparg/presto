@@ -38,6 +38,7 @@ enum MiniPlayerSelfTest {
         await keyboard()
         await controls()
         await sizes()
+        await lastRow()
         await onTop()
         await sharedLyrics()
         await lyricsCost()
@@ -357,6 +358,78 @@ enum MiniPlayerSelfTest {
             }
         }
         return found.sorted()
+    }
+
+    /// Solo lo de `lastRow`. `PRESTO_SELFTEST_ONLY=mini-room`.
+    static func room() async {
+        let hidArtwork = UIAutomation.miniPlayerHidesArtwork
+        defer { UIAutomation.miniPlayerHidesArtwork = hidArtwork }
+        UIAutomation.miniPlayerHidesArtwork = false
+        PreviewSource.shared.play(PreviewData.track(42), in: .album(id: "3", library: false))
+        await SelfTest.pause(900)
+        await reopen(hover: true)
+        await lastRow()
+        await choose(item(.option))
+    }
+
+    /// Abajo del todo, la última canción de la cola se ve entera: con los dos tamaños, a cualquier alto de la ventana, con
+    /// la letra ampliada, y con la cola corta y la larga. Y la letra de la canción tampoco se sale por abajo.
+    private static func lastRow() async {
+        let queue = model.queue
+        defer { model.queue = queue }
+        for percent in [100, 200] {
+            UIAutomation.textSize = percent
+            for isCompact in [false, true] {
+                UIAutomation.miniPlayerHidesArtwork = isCompact
+                UIAutomation.toggleMiniPlayerPanel("queue")
+                await SelfTest.pause(700)
+                let what = "al \(percent) %\(isCompact ? ", pequeño" : "")"
+                for count in [3, 60] {
+                    player.fillQueue(count)
+                    for extra in [-400, 0, 90, 2000] as [CGFloat] {
+                        await setHeight(extra)
+                        guard let mini, let content = mini.contentView, let list = scrollViews(in: content).first(where: { $0.documentView is NSTableView }), let table = list.documentView as? NSTableView else {
+                            check("\(what): hay cola", false)
+                            continue
+                        }
+                        // Como con la rueda: hasta donde deje.
+                        let clip = list.contentView
+                        clip.scroll(to: clip.constrainBoundsRect(CGRect(origin: CGPoint(x: 0, y: 1e6), size: clip.bounds.size)).origin)
+                        list.reflectScrolledClipView(clip)
+                        await SelfTest.pause(150)
+                        let row = table.convert(table.rect(ofRow: table.numberOfRows - 1), to: nil), edge = list.convert(list.bounds, to: nil)
+                        check("\(what), con \(count) canciones y \(Int(mini.frame.height)) de alto, la última se ve entera (le sobran \(Int(row.minY)) por abajo)", row.minY >= 0 && row.maxY <= edge.maxY && abs(edge.minY) < 1)
+                        if count == 60, extra == 0 { SelfTest.shot("mini-cola-final-\(percent)\(isCompact ? "-pequeno" : "")", of: mini) }
+                    }
+                }
+                await setHeight(0)
+                UIAutomation.toggleMiniPlayerPanel("lyrics")
+                await SelfTest.pause(700)
+                let bottom = (mini?.contentView).flatMap { scrollViews(in: $0).first }.map { $0.convert($0.bounds, to: nil).minY }
+                check("\(what), la letra acaba donde la ventana (\(bottom.map { "\($0)" } ?? "no está"))", bottom.map { abs($0) < 1 } == true)
+                UIAutomation.toggleMiniPlayerPanel("lyrics")
+                await SelfTest.pause(500)
+            }
+        }
+        UIAutomation.miniPlayerHidesArtwork = false
+        UIAutomation.textSize = 100
+        await SelfTest.pause(600)
+        check("y sin panel la ventana mide lo de siempre (\(size))", size == CGSize(width: 320, height: 320))
+    }
+
+    private static func scrollViews(in view: NSView) -> [NSScrollView] {
+        (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrollViews)
+    }
+
+    /// Lo de siempre más `extra`, hasta donde deje la ventana, como arrastrando su borde de abajo.
+    private static func setHeight(_ extra: CGFloat) async {
+        guard let mini else { return }
+        let height = min(max(mini.frame.height + extra, mini.contentMinSize.height, mini.minSize.height), mini.contentMaxSize.height, mini.maxSize.height)
+        var frame = mini.frame
+        frame.origin.y += frame.height - height
+        frame.size.height = height
+        mini.setFrame(frame, display: true)
+        await SelfTest.pause(250)
     }
 
     private static func onTop() async {

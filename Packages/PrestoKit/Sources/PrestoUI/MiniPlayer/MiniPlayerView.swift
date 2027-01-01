@@ -52,10 +52,28 @@ private struct UnderTitleBar: ViewModifier {
     @State private var titleBar: CGFloat = 0
 
     func body(content: Content) -> some View {
-        content
-            .padding(.bottom, -titleBar)
+        TitleBarOverlap(titleBar: titleBar) { content }
             .ignoresSafeArea(edges: .top)
             .background { TitleBarReader { [$titleBar] in $titleBar.wrappedValue = $0 } }
+    }
+}
+
+/// Descuenta la barra de título al medir, y no al colocar.
+///
+/// La ventana mide contando con el hueco de debajo de la barra, y coloca en el alto entero. Un margen negativo sumaba la
+/// barra las dos veces: con un panel abierto, que crece hasta donde le dejen, la cola y la letra acababan esa altura por
+/// debajo de la ventana, midiera lo que midiera.
+struct TitleBarOverlap: Layout {
+    let titleBar: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let whole = ProposedViewSize(width: proposal.width, height: proposal.height.map { $0 + titleBar })
+        guard let size = subviews.first?.sizeThatFits(whole) else { return .zero }
+        return CGSize(width: size.width, height: max(0, size.height - titleBar))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: proposal)
     }
 }
 
