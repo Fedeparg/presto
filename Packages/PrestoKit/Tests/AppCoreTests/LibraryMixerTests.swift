@@ -174,6 +174,67 @@ struct LibraryMixerTests {
         #expect(other.bar.nowPlaying?.title == expected[1] && errors == 0)
     }
 
+    /// Canciones que pegan todas igual, cada una de su artista.
+    private func saveAlike(_ count: Int, artists: Int? = nil) async throws {
+        try await store.library.write { transaction in
+            try transaction.save((0..<count).map { index in
+                var record = Self.record(index, artists: artists ?? count)
+                (record.genre, record.releaseDate) = ("Pop", "2000")
+                return record
+            })
+        }
+    }
+
+    @Test("Lo que se ha oído antes desde el catálogo sale menos, al ponerla y al seguir")
+    func avoidsWhatWasHeard() async throws {
+        try await saveAlike(140)
+        // Oídas de verdad, una a una: la mitad de la biblioteca.
+        for index in 0..<70 {
+            player.play(TrackRow(id: "\(9_000 + index)", title: "Tema \(index)", artist: "Artista \(index)", durationMs: 200_000), in: nil, routeName: "test")
+            await settle()
+        }
+        #expect((0..<70).allSatisfy { player.heardIDs.contains("\(9_000 + $0)") })
+        let heard = Set((0..<70).map { "Tema \($0)" })
+        await mix()
+        let first = queue
+        #expect(first.count { heard.contains($0) } <= 6, "al ponerla: \(first.count { heard.contains($0) })")
+        await settle()
+        bar.actions.playEntry?(try #require(bar.queue.upcoming.last).id)
+        await player.restTask?.value
+        // Quedan unas 30 sin oír y unas 65 oídas: sin mirarlo, serían dos de cada tres.
+        let more = queue.filter { !first.contains($0) }
+        #expect(more.count == LibraryMix.refill && more.count { heard.contains($0) } <= 9, "al seguir: \(more.count { heard.contains($0) }) de \(more.count)")
+    }
+
+    @Test("Las que entran después no empiezan por un artista de las últimas de la cola", arguments: 0..<12 as Range<UInt64>)
+    func goesOnWithOtherArtists(seed: UInt64) async throws {
+        try await saveAlike(400, artists: 25)
+        let player = PlayerCoordinatorTests.makeCoordinator(backend: FakeBackend(clock: clock), store: store, box: .init(), clock: clock)
+        let mixer = LibraryMixer(library: store.library, state: store.state, player: player) { SeededRNG(state: seed) }
+        mixer.start()
+        await player.cardTask?.value
+        player.bar.actions.playEntry?(player.bar.queue.upcoming[LibraryMix.length - 2 - PlayerCoordinator.refillThreshold].id)
+        await player.restTask?.value
+        // Las cinco que quedaban y las que entran.
+        let names = player.bar.queue.upcoming.map(\.artist)
+        #expect(names.count == PlayerCoordinator.refillThreshold + LibraryMix.refill)
+        for index in 1..<PlayerCoordinator.refillThreshold { #expect(!names[(index + 1)...].prefix(LibraryMix.artistGap).contains(names[index]), "\(names.prefix(10))") }
+    }
+
+    @Test("Con otra cuenta no queda nada de las mezclas de la anterior", arguments: [LibraryService.AccountChange.closed, .another, .unknown(isNewToken: true)])
+    func forgetsTheAccount(change: LibraryService.AccountChange) async throws {
+        try await save(400)
+        let server = FakeAppleMusic().server, access = makeAccess(server, store: store), library = makeLibrary(store, access: access)
+        let source = LivePageSource(access: access, cache: store.responses, library: library)
+        source.player = player
+        source.mixer = mixer
+        await mix()
+        #expect(!store.state.value(for: .libraryMix).songs.isEmpty)
+        await library.didForgetAccount?(change)
+        // Sin saber si es otra, lo normal es que sea la de siempre.
+        #expect(store.state.value(for: .libraryMix).songs.isEmpty == (change != .unknown(isNewToken: true)))
+    }
+
     /// Pone la mezcla con un reproductor en el que no suena nada, y deja pasar un minuto.
     private func failing(_ spoil: (FakeBackend) -> Void) async throws -> (played: Int, errors: [PlayerError]) {
         try await save(400)

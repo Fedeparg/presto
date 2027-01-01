@@ -102,6 +102,14 @@ struct LibraryMixTests {
         for index in openers.indices { #expect(!openers[(index + 1)...].prefix(5).contains(openers[index])) }
     }
 
+    @Test("No la abre ninguno de los artistas de las cinco últimas", arguments: 0..<40 as Range<UInt64>)
+    func recentOpeners(seed: UInt64) throws {
+        // Diez artistas, y ninguna canción reciente: solo lo impide la regla de los artistas.
+        let songs = Self.library(songs: 500, artists: 10), past = LibraryMix.Past(seeds: (0..<5).map { "i.\($0)" })
+        let mix = try #require(start(songs, past: past, seed: seed))
+        #expect(!(0..<5).map { "Artista \($0)" }.contains(artists([mix.seed], in: songs)[0]))
+    }
+
     @Test("No la abre ninguno de los artistas de las cinco últimas, aunque en una biblioteca pequeña ya haya salido todo", arguments: [150, 200])
     func openersInASmallLibrary(count: Int) throws {
         let songs = Self.library(songs: count, artists: 12)
@@ -159,6 +167,31 @@ struct LibraryMixTests {
             }
         }
         #expect(together(size: 60) > together(size: 1_000) * 2)
+    }
+
+    @Test("Entre canciones del mismo género salen más las de años parecidos")
+    func years() throws {
+        // Mitad y mitad: sin contar el año, sería la mitad de cada mezcla.
+        let songs = (0..<400).map { LibraryMixSong(id: "i.\($0)", title: "Tema \($0)", artist: "Artista \($0)", genre: "Pop", year: $0 % 2 == 0 ? 1970 : 2020) }
+        let near = try (0..<30 as Range<UInt64>).reduce(0) { total, seed in
+            let numbers = try #require(start(songs, seed: seed)).songs.map { Int($0.dropFirst(2))! }
+            return total + numbers.dropFirst().count { $0 % 2 == numbers[0] % 2 }
+        }
+        #expect(Double(near) / (30 * 39) > 0.7, "\(near)")
+    }
+
+    @Test("Y las que se añadieron por la misma época")
+    func addedTogether() throws {
+        // Añadidas de dos tirones, muy separados. Lo de añadida hace poco cuenta para el gusto, así que se mira desde los dos.
+        let songs = (0..<400).map { LibraryMixSong(id: "i.\($0)", title: "Tema \($0)", artist: "Artista \($0)", genre: "Pop", year: 2000, addedOrder: $0 < 200 ? 9_000 + $0 / 20 : 10_000 + $0 / 20) }
+        let mix = LibraryMix(LibraryMixSource(songs: songs))
+        var random = SeededRNG(state: 4), near = [0, 0], all = [0, 0]
+        for _ in 0..<200 {
+            let numbers = try #require(mix.start(using: &random)).songs.map { Int($0.dropFirst(2))! / 200 }
+            near[numbers[0]] += numbers.dropFirst().count { $0 == numbers[0] }
+            all[numbers[0]] += numbers.count - 1
+        }
+        for half in 0...1 { #expect(Double(near[half]) / Double(all[half]) > 0.58, "\(near) de \(all)") }
     }
 
     @Test("Dos géneros que comparten artistas se parecen más que dos que no")
