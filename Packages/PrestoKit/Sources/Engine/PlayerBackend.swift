@@ -79,12 +79,13 @@ extension PositionedPlayer {
     func waitForService() async throws { try await position.waitForService() }
 
     func setQueue(_ tracks: [PlayableTrack], startingAt index: Int) throws {
-        position.willOrder(from: 0)
+        position.willChangeQueue()
         try sendQueue(tracks, startingAt: index)
     }
     func prepare() async throws {
+        let queue = position.queueCount
         try await sendPrepare()
-        position.serviceAnswered()
+        position.didLoad(queue)
     }
     func play() async throws {
         position.willOrder()

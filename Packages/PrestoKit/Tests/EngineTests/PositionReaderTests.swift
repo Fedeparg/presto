@@ -64,6 +64,28 @@ struct PositionReaderTests {
         #expect(reader.time == 0, "una emisora en directo")
     }
 
+    /// Ponerle otra cola al sistema no borra la posición guardada, y pausar mientras carga sí, sin que llegue otra.
+    @Test("Con otra cola puesta, la última que se sabe es el principio de la nueva, y no por donde iba la de antes")
+    func aNewQueueStartsAtZero() {
+        #expect(reader.time == 10)
+        reader.willChangeQueue()
+        let old = reader.queueCount
+        reader.willChangeQueue()
+        #expect(reader.time == 10, "es lo que dice el sistema")
+        // La que acaba de cargar es la primera de las dos.
+        reader.didLoad(old)
+        reader.willOrder()
+        service.isSaved = false
+        #expect(reader.time == 0)
+        // Cargada la última, lo que diga el sistema ya es de ella.
+        reader.willChangeQueue()
+        (service.isSaved, service.position) = (true, 3)
+        reader.didLoad(reader.queueCount)
+        reader.willOrder()
+        service.isSaved = false
+        #expect(reader.time == 3 && service.questions == 0)
+    }
+
     @Test("Después de una orden se espera a que llegue la de verdad")
     func sampleWaitsForTheRealOne() async {
         _ = reader.time
