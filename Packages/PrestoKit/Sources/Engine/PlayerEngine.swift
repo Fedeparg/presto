@@ -643,6 +643,12 @@ public final class PlayerEngine {
     /// Por dónde va el sistema en la ventana. `nil` mientras asimila un cambio de cola.
     private var systemIndex: Int? { backend.entryCount == window.slots.count ? backend.currentIndex : nil }
 
+    /// El sistema sigue en la canción de antes porque aún no ha acabado el salto. No es que la hayan cambiado desde fuera.
+    private var isLanding: Bool {
+        guard let landing, let systemIndex, systemIndex != window.index else { return false }
+        return landing.returnedAt.map { clock.now - $0 < Self.landingTime } ?? true
+    }
+
     private func jump(to index: Int, _ name: String, playing: Bool = true) {
         // «Siguiente» y «anterior» parten de donde esté el sistema. Con otra orden a medias
         // no se sabe dónde está, y hay que nombrar la entrada.
@@ -658,6 +664,9 @@ public final class PlayerEngine {
                 if playing { try await self?.join(backend) }
                 return
             }
+            let id = self?.order?.id ?? 0
+            self?.landing = (id, nil)
+            defer { self?.finishLanding(id) }
             if !canStep() {
                 backend.select(index)
             } else if step == 1 {
@@ -667,11 +676,19 @@ public final class PlayerEngine {
             }
             // Sin esto, el salto puede dejar el reproductor en pausa. Vale lo que se quiera ahora, no al pedirlo: han podido
             // pausar mientras saltaba, o pausar y reanudar, y ese «sonar» ha salido antes de que el salto acabara.
+            self?.finishLanding(id)
             guard let self, shouldSound else { return }
             try await backend.play()
             // De un salto pedido en pausa `begin` no espera que suene nada: si lo han vuelto a pausar, se calla aquí.
             if !playing, status == .paused { silence() }
         }
+    }
+
+    private func finishLanding(_ id: Int) {
+        guard let landing, landing.order == id, landing.returnedAt == nil else { return }
+        self.landing?.returnedAt = clock.now
+        // Lo que se haya dejado de recoger entretanto.
+        scheduleSync()
     }
 
     /// Tiene que estar sonando lo que hay en el sistema. Con una cola nueva de camino hacia la mitad de una canción, no:
@@ -895,7 +912,8 @@ public final class PlayerEngine {
         // Se pregunta a la vez que se vigila: puede tardar, y mientras tanto puede empezar a sonar, o pararla alguien.
         var inquiry = doubt.map { _ in AccountInquiry(backend, clock: clock) }
         // Al reanudar no se ha pedido ningún sitio: suena por donde vaya el sistema, sea el que se creía o no.
-        var detector = StartDetector(base: order.base, isAnywhere: !order.isFresh && !order.isJump && !order.isSeek)
+        let isResume = !order.isFresh && !order.isJump && !order.isSeek
+        var detector = StartDetector(base: order.base, isAnywhere: isResume)
         // Ha llegado a sonar en esta orden, y desde cuándo ha dejado de hacerlo.
         var soundsSince: Double?, hasSounded = false, leftSince: Double?
         // Desde cuándo se espera a que suene: lo que haya tardado el sistema en aceptar la orden, cargando con una red
@@ -922,6 +940,9 @@ public final class PlayerEngine {
                 // Una emisora no tiene posición fiable: basta con que el sistema diga que suena.
                 let isOld = doubt.map { !$0.wasSilent && elapsed - $0.since < Self.retryDelay.seconds } ?? false
                 if !isOld, backend.isPlaying, backend.currentIndex != nil || backend.currentTitle != nil { return finish(order, metric, elapsed, after: doubt) }
+            } else if isLanding {
+                // Reanudada antes de que acabe el salto: lo que suena es todavía la de antes.
+                waitingSince = elapsed
             } else if hasSounded, hasLeft(order) {
                 // Pausa o «siguiente» desde fuera (tecla multimedia, auriculares): manda quien lo ha
                 // pedido. Se espera un poco por si es el sistema, que aún está cargando.
@@ -944,6 +965,11 @@ public final class PlayerEngine {
                     }
                     // Si no reconoce la pedida, el sistema puede haber arrancado con la de al lado. Recién puesta la cola
                     // puede no enseñarla entera todavía: entonces se sigue mirando.
+                    if isResume, isNeighbor(at: index) {
+                        // No es que no se pueda reproducir: el sistema no estaba en la que se ve.
+                        PlayerLog.recovery("otra · al reanudar sonaba otra de la cola, se rehace", cause: nil)
+                        return startFresh(order.name + " (rehecha)", retries: Retries(service: false, preparation: order.retries.preparation), from: order.base)
+                    }
                     if isNeighbor(at: index) || lastEdit.map({ clock.now - $0 > Self.rejectionTime }) ?? true {
                         return fail(.notPlayable(title: title), step: "suena otra")
                     }
@@ -1246,6 +1272,12 @@ public final class PlayerEngine {
             return
         }
         guard backend.entryCount == window.slots.count, let index = backend.currentIndex else { return }
+        if isLanding {
+            // Al volver el salto se mira otra vez.
+            if let returnedAt = landing?.returnedAt { scheduleRecheck(after: Self.landingTime - (clock.now - returnedAt)) }
+            return
+        }
+        if index == window.index, landing?.returnedAt != nil { landing = nil }
         // Al acabarse la lista, el sistema vuelve a la primera entrada, al segundo 0 y en pausa.
         let wasLast = window.index == window.slots.count - 1 && queue.next(1).isEmpty
         if wasLast, !isPlaying, status == .playing || isEnding, index != window.index || backend.time < 0.1 { return finishQueue() }

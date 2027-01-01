@@ -759,6 +759,37 @@ struct AudioServiceTests {
         expect("B", 82...84, playing: true)
     }
 
+    /// El sistema tarda en cambiar de canción, y entretanto sigue en la de antes: no es que la hayan puesto desde fuera.
+    @Test(
+        "«Siguiente», pausar y reanudar antes de que el sistema cambie: se queda en la pedida, sin avisos",
+        arguments: [100, 200, 400, 600, 1000], [(1, 50), (10, 10), (50, 100), (100, 100), (200, 200), (200, 400)])
+    func quickNextPauseAndResume(next: Int, gaps: (Int, Int)) async {
+        for pausesOnNext in [false, true] {
+            let clock = ManualClock(), service = FakeService(clock: clock), engine = PlayerEngine(backend: service, clock: clock.engineClock)
+            engine.play(tracks("ABCDE"))
+            await clock.advance(by: .seconds(6))
+            engine.seek(to: 70)
+            await clock.advance(by: .seconds(2))
+            (service.nextTime, service.pausesOnNext) = (.milliseconds(next), pausesOnNext)
+            engine.skipToNext()
+            await clock.advance(milliseconds: gaps.0)
+            engine.pause()
+            var other = 0
+            func run(_ ms: Int) async {
+                for _ in 0..<(ms / 10) {
+                    await clock.advance(milliseconds: 10)
+                    if engine.currentTrack?.id != "B" || engine.position > 60 { other += 1 }
+                }
+            }
+            await run(gaps.1)
+            engine.resume()
+            await run(6000)
+            let what: Comment = "motor \(engine.status) \(engine.currentTrack?.id ?? "-"), servicio \(service.currentTitle?.title ?? "-"), \(service.log)"
+            #expect(other == 0 && engine.failureCount == 0 && engine.status == .playing, what)
+            #expect(service.isSounding && service.currentTitle?.title == "B" && abs(engine.position - service.elapsed) < 0.1, what)
+        }
+    }
+
     @Test("En pausa, lo que diga el sistema del sitio recién pedido puede ser viejo: la barra no se mueve de ahí", arguments: [150, 400])
     func seekInPauseWithAnOldReading(stale: Int) async {
         await start()

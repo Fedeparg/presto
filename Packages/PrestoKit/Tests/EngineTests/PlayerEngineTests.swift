@@ -1111,6 +1111,21 @@ struct PlayerEngineTests {
         #expect(engine.status == .paused)
     }
 
+    /// El salto a otra canción se pierde, y entretanto se ha pausado y reanudado: suena la de antes, pero no es que la pedida
+    /// no se pueda reproducir.
+    @Test func siSePierdeElSiguienteYSeReanudaSeRehace() async {
+        engine.play(tracks("ABC"))
+        await settle(3000)
+        backend.ignoresJumps = true
+        engine.skipToNext()
+        await clock.advance(milliseconds: 20)
+        engine.pause()
+        await clock.advance(milliseconds: 20)
+        engine.resume()
+        await clock.advance(milliseconds: 4000)
+        #expect(engine.status == .playing && engine.failureCount == 0 && engine.currentTrack?.id == "B" && backend.currentTitle?.title == "B")
+    }
+
     /// Quedan menos segundos de los que hacen falta para confirmar que suena: antes, 12 s con la
     /// barra parada al final y un error, con la siguiente sonando por debajo.
     @Test func arrastrarHastaElFinalPasaALaSiguiente() async {
