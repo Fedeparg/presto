@@ -49,7 +49,8 @@ enum PageInk: ShapeStyle {
 /// Las marcas de una fila que llevan su propio color. Sobre el de una carátula puede no verse, y entonces van como el
 /// texto: el amarillo y el azul del sistema se perdían en un coral.
 enum PageMark: ShapeStyle {
-    /// La estrella de una favorita.
+    /// La estrella de una favorita. Sobre el color de una carátula, gris como el número, igual que en Música, que en las
+    /// demás listas y en la cápsula la deja amarilla.
     case favorite
     /// Las barritas de la que suena.
     case playing
@@ -57,8 +58,9 @@ enum PageMark: ShapeStyle {
     func resolve(in environment: EnvironmentValues) -> AnyShapeStyle { AnyShapeStyle(color(in: environment)) }
 
     func color(in environment: EnvironmentValues) -> Color {
-        let own: Color = self == .favorite ? FavoriteStarColor().resolve(in: environment) : .accentColor
-        guard let palette = environment.coverPalette else { return own }
+        guard let palette = environment.coverPalette else { return self == .favorite ? FavoriteStarColor().resolve(in: environment) : .accentColor }
+        if self == .favorite { return palette.secondary.color }
+        let own = Color.accentColor
         let wanted = HexColor(own, in: environment), shown = palette.mark(wanted)
         return shown == wanted ? own : shown.color
     }

@@ -80,9 +80,9 @@ struct CoverPaletteTests {
         environment.colorScheme = .dark
         #expect(PageMark.favorite.color(in: environment) == .yellow && PageMark.playing.color(in: environment) == .accentColor)
         environment.coverPalette = CoverPalette(HexColor("2f0d16"), in: .dark)
-        #expect(PageMark.favorite.color(in: environment) == .yellow)
+        #expect(PageMark.favorite.color(in: environment) == environment.coverPalette?.secondary.color, "gris, como en Música")
         environment.coverPalette = CoverPalette(HexColor("f16e70"), in: .light)
-        #expect(PageMark.favorite.color(in: environment) == HexColor.black.color && PageMark.playing.color(in: environment) == HexColor.black.color)
+        #expect(PageMark.playing.color(in: environment) == HexColor.black.color)
     }
 
     @Test func sinColorNoHayPágina() { #expect(CoverPalette(HexColor(nil), in: .dark) == nil && CoverPalette(HexColor("nada"), in: .dark) == nil) }
