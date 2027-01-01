@@ -4,7 +4,7 @@ import Testing
 
 /// El botón del panel de rendimiento es para quien desarrolla: en la app que se publica no sale.
 @MainActor
-@Suite("Botón del panel de rendimiento")
+@Suite("Botón del panel de rendimiento", .alone)
 struct DebugPanelButtonTests {
     private func toolbar(showsDebugPanel: Bool) async throws -> (labels: [String], height: CGFloat) {
         _ = NSApplication.shared

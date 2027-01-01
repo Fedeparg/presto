@@ -4,7 +4,7 @@ import Testing
 @testable import PrestoUI
 
 @MainActor
-@Suite("Ancho de la barra lateral")
+@Suite("Ancho de la barra lateral", .alone)
 struct SidebarWidthTests {
     private static let sections: [L10n] = [
         .search, .home, .browse, .radio, .pins, .recentlyAdded, .artists, .albums, .songs, .musicVideos, .madeForYou, .allPlaylists,

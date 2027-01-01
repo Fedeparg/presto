@@ -6,7 +6,7 @@ import Testing
 /// Con la ventana activa y el foco en la barra lateral, el sistema pinta la fila elegida con el color de
 /// énfasis. Un icono siempre de ese color no se vería.
 @MainActor
-@Suite("Icono de la fila elegida en la barra lateral", .serialized)
+@Suite("Icono de la fila elegida en la barra lateral", .alone)
 struct SidebarIconTests {
     /// Qué parte del hueco del icono de la fila elegida no es del color del fondo de la fila.
     private func ink(isEmphasized: Bool) async throws -> (visible: Double, white: Double) {

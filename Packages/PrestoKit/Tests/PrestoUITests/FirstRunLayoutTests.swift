@@ -6,7 +6,7 @@ import Testing
 
 /// Las pantallas puestas en una ventana que no se llega a enseñar: se mide dónde queda cada cosa.
 @MainActor
-@Suite("Primera ejecución: la ventana")
+@Suite("Primera ejecución: la ventana", .alone)
 struct FirstRunLayoutTests {
     /// La ventana más pequeña, sin la barra de título.
     private static let smallest = CGSize(width: 760, height: 428)

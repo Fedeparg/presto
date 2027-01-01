@@ -8,7 +8,7 @@ private let songs = ["1", "2", "500"].map { TrackRow(id: $0, title: "Canción \(
 /// Las órdenes de la barra tal como las recibe AppKit: con qué atajo salen, cuándo se encienden y qué hacen.
 /// El autotest no lo puede ver: en segundo plano el sistema apaga todo lo que actúa sobre la ventana activa.
 @MainActor
-@Suite("Las órdenes de los menús, montadas")
+@Suite("Las órdenes de los menús, montadas", .alone)
 struct MountedMenuTests {
     private struct Order {
         let title: L10n, key: String, modifiers: NSEvent.ModifierFlags

@@ -276,7 +276,7 @@ struct SelectionMenuTests {
 
 /// En la lista de verdad, montada en una ventana que no se enseña. De una en una: miden y cuentan repintados.
 @MainActor
-@Suite("Selección en una lista montada", .serialized)
+@Suite("Selección en una lista montada", .alone)
 struct SelectionMountedTests {
     /// Las filas de las listas. Las de Canciones, que son otras, en `SongsPageTests`.
     private static let list = Route.shelf(id: "library-search", title: "a")

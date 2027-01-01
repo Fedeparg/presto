@@ -5,7 +5,7 @@ import Testing
 
 /// El clic derecho de verdad en lo que antes no tenía menú, y lo que VoiceOver ofrece en su lugar.
 @MainActor
-@Suite("Menús contextuales", .serialized)
+@Suite("Menús contextuales", .alone)
 struct ContextMenuTests {
     private let source = RecordingSource()
     private let artist = MediaCard(id: "9", title: "Ana", shape: .circle, route: .artist(id: "9", library: false))

@@ -4,7 +4,7 @@ import SwiftUI
 import Testing
 @testable import PrestoUI
 
-struct TextSizeTests {
+@Suite(.alone) struct TextSizeTests {
     @Test func goesUpToTwiceTheSizeAndNeverBelowTheSystem() {
         #expect(TextSize.steps.first == 100 && TextSize.steps.last == 200)
         #expect(TextSize.steps == TextSize.steps.sorted())
@@ -90,7 +90,7 @@ struct TextSizeTests {
 }
 
 @MainActor
-@Suite(.serialized) struct TextScaleViewTests {
+@Suite(.alone) struct TextScaleViewTests {
     private struct Bar: View {
         @TextScaled var height = 46
         var body: some View { Color.clear.frame(width: 10, height: height) }

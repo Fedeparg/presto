@@ -11,7 +11,7 @@ private let epoch = Date(timeIntervalSinceReferenceDate: 0)
 
 /// El texto pintado de verdad, fuera de pantalla. Blanco sobre negro: lo cantado es lo que brilla.
 @MainActor
-@Suite("El relleno, pintado")
+@Suite("El relleno, pintado", .alone)
 struct SungTextRenderingTests {
     private static let size: CGFloat = 40
 

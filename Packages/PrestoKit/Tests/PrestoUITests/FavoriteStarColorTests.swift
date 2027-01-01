@@ -22,7 +22,7 @@ extension MountedTests {
     }
 }
 
-@Suite("Color de la estrella")
+@Suite("Color de la estrella", .alone)
 struct FavoriteStarColorTests {
     @MainActor private func contrast(_ scheme: ColorScheme) throws -> Double {
         var environment = EnvironmentValues()

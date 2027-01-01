@@ -254,7 +254,7 @@ struct InfoFieldsTests {
 }
 
 @MainActor
-@Suite("Obtener información: el panel de la ventana")
+@Suite("Obtener información: el panel de la ventana", .alone)
 struct InfoPanelTests {
     private let source = InfoSource()
     private let route = Route.album(id: "70", library: false)

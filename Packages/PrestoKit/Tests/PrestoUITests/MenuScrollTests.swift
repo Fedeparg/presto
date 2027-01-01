@@ -22,7 +22,7 @@ private final class Source: PageSource, SearchSource {
 
 /// ⌘L lleva la canción a la vista en cada clase de lista, mirado en la vista del sistema.
 @MainActor
-@Suite("«Ir a la canción actual» desplaza la página", .serialized)
+@Suite("«Ir a la canción actual» desplaza la página", .alone)
 struct MenuScrollTests {
     private let source = Source()
 
