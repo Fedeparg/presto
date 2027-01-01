@@ -171,3 +171,17 @@ app and rejects an `Info.plist` that allows unencrypted connections.
 **Not covered:** the download from GitHub itself with a real release, `/Applications`, and an app that was downloaded with a browser and approved in System Settings. macOS protects installed apps
 from other apps (*App Management*). Presto replaces itself, and Sparkle's source says that swapping is fine when the bundle has no Team ID, but it has not been tried here. If macOS refuses, the old version stays and the window
 explains it.
+
+## What is left
+
+As of January 2, 2027, the updater is finished and switched off: without a key it asks nothing and installs nothing. In order:
+
+1. **The owner creates the key** and puts the public half in `project.yml`. See [Creating it](#creating-it-once-the-owner). Until then `Scripts/release.sh` stops.
+2. The owner confirms that automatic checks come switched on, as they do now. The other option is to ask the first time Presto opens.
+3. Write the section of the version in `CHANGELOG.md`, raise `MARKETING_VERSION` and publish 0.2 with its three files.
+4. Before announcing it, rehearse with real releases and the real key: install 0.2 from the browser in `/Applications`, publish a 0.2.1 and update to it, once with “Install When I Quit” and once with
+   “Install and Reopen”. This is what no test covers: GitHub, `/Applications`, *App Management* and the Apple Music permission.
+5. Go through the window, the notice in the sidebar and the switch in Settings with VoiceOver, by ear. The tests only check labels and buttons. Look at them in Spanish and with large text too.
+
+Noticed in passing, and not caused by the updater: `swift test -Xswiftc -DPRESTO_PUBLICA` does not compile for the whole package (`MetricsTests`, `UIPreview` and `EngineProbe` use things that the
+published build leaves out). `UpdatesTests` was run in that variant from a copy without them.
