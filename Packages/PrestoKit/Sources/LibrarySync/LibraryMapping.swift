@@ -37,10 +37,9 @@ extension LibrarySongRecord {
 extension LibraryAlbumRecord {
     init(_ album: Album) {
         let catalog = album.catalog?.data.first
-        let artwork = album.artwork ?? catalog?.artwork
         self.init(
             id: album.id, title: album.name, artist: album.artistName,
-            artwork: artwork.map { LibraryArtwork(urlTemplate: $0.urlTemplate, width: $0.width, height: $0.height, backgroundHex: $0.bgColor ?? catalog?.artwork?.bgColor) },
+            artwork: LibraryArtwork(album.artwork, catalog: catalog?.artwork),
             isExplicit: (album.contentRating ?? catalog?.contentRating) == .explicit, trackCount: album.trackCount, genre: mainGenre(album.genreNames),
             releaseDate: album.releaseDate ?? catalog?.releaseDate, dateAdded: album.dateAdded.flatMap(APIDate.timestamp), catalogID: album.playParams?.catalogId ?? catalog?.id,
             playParameters: album.playParams.map(LibraryPlayParameters.init), notes: (album.editorialNotes ?? catalog?.editorialNotes)?.brief
@@ -62,7 +61,7 @@ extension LibraryPlaylistRecord {
             id: playlist.id, name: playlist.name,
             description: (playlist.description ?? playlist.editorialNotes ?? catalog?.description ?? catalog?.editorialNotes)?.brief,
             curator: playlist.curatorName ?? catalog?.curatorName,
-            artwork: (playlist.artwork ?? catalog?.artwork).map(LibraryArtwork.init), canEdit: playlist.canEdit, dateAdded: playlist.dateAdded.flatMap(APIDate.timestamp),
+            artwork: LibraryArtwork(playlist.artwork, catalog: catalog?.artwork), canEdit: playlist.canEdit, dateAdded: playlist.dateAdded.flatMap(APIDate.timestamp),
             lastModified: playlist.lastModifiedDate, catalogID: playlist.playParams?.globalId, playParameters: playlist.playParams.map(LibraryPlayParameters.init)
         )
     }
@@ -76,6 +75,12 @@ extension EditorialNotes {
 extension LibraryArtwork {
     convenience init(_ artwork: Artwork) {
         self.init(urlTemplate: artwork.urlTemplate, width: artwork.width, height: artwork.height, backgroundHex: artwork.bgColor)
+    }
+
+    /// La de la biblioteca llega sin el color: lo pone la del catálogo.
+    convenience init?(_ own: Artwork?, catalog: Artwork?) {
+        guard let artwork = own ?? catalog else { return nil }
+        self.init(urlTemplate: artwork.urlTemplate, width: artwork.width, height: artwork.height, backgroundHex: artwork.bgColor ?? catalog?.bgColor)
     }
 }
 

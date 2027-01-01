@@ -29,7 +29,7 @@ struct PlaylistReader: Sendable {
         // caduca, pero no cuenta como cambio.
         let old = try library.playlist(id: id)
         let isHeadChanged = old?.name != record.name || old?.description != record.description
-            || (record.artwork == nil) != (old?.artwork == nil) || old?.curator != record.curator
+            || (record.artwork == nil) != (old?.artwork == nil) || old?.artwork?.backgroundHex != record.artwork?.backgroundHex || old?.curator != record.curator
 
         if !always, let before, !before.needsTracks, before.serverTrackCount == first.total ?? first.receivedCount {
             let saved = try library.tracks(ofPlaylist: id, limit: first.data.count).map(\.song.id)

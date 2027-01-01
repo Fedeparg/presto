@@ -29,7 +29,7 @@ El color que Apple manda con la carátula, pasado a [OKLab](https://bottosson.gi
 | `3a3b55` | `2a2b44` | `2a2b44` |
 | `0f1116` | `101216` | `0f1116` |
 
-Es el mismo dato en el catálogo y en la biblioteca, así que no depende de desde dónde se abra.
+Lo de la biblioteca llega de Apple sin ese color. Se usa el de la carátula del catálogo, que viene en la misma respuesta, y se guarda con lo demás: la página sale ya con él. Una playlist guardada antes sin color lo coge la primera vez que se abre.
 
 - **En modo claro** el color de la página es el de Apple. En los dos álbumes comparados sale el de Música, y el de las columnas también: `898d9e` en el oscuro y `eeeeee` en el blanco.
 - **Una carátula ya más oscura** se queda con su color, como en el tercer álbum.
@@ -63,6 +63,10 @@ De una página clara que no sea blanca no hay captura: se aplica la misma resta.
 Los iconos sobre un álbum oscuro no llegan a 3:1 en ninguna de las dos apps. Llevan el nombre al lado, en negro a más de 6:1, y no son la única señal. Con «Aumentar contraste» las páginas no llevan color y nada de esto se aplica.
 
 Sobre un álbum de color medio, el botón encendido de la cápsula se queda entre 3:1 y 4,5:1: más blanco no se distinguiría de los apagados.
+
+En una página sin color y en modo oscuro también se aclara, que en Música es `6eb0ec`. En modo claro se queda el de énfasis.
+
+El «…» de las canciones va del gris de la duración; en Música, `808080` en el blanco y `777e8e` en el oscuro. La tabla de Canciones lo lleva en el de énfasis, también como Música.
 
 La estrella, gris en las filas de un álbum con color, es amarilla en la misma Música en la biblioteca por artistas y en la cápsula. En la cápsula solo sale si la canción es favorita, y no se pulsa.
 

@@ -13,6 +13,13 @@ enum DisplayMapper {
         return ArtworkSpec(urlTemplate: artwork.urlTemplate, width: artwork.width, height: artwork.height, backgroundHex: artwork.bgColor)
     }
 
+    /// La de algo de la biblioteca, que llega sin el color: lo pone la del catálogo, que viene en la misma respuesta.
+    private static func artwork(_ own: Artwork?, catalog: Artwork?) -> ArtworkSpec? {
+        var spec = artwork(own ?? catalog)
+        if spec?.backgroundHex == nil { spec?.backgroundHex = catalog?.bgColor }
+        return spec
+    }
+
     /// Dónde buscar su carátula en movimiento. Lo de la biblioteca, si está en el catálogo. La de un álbum solo se
     /// mueve al abrirlo, como en Música: su tarjeta no la lleva.
     private static func motion(_ album: Album) -> MotionSource? {
@@ -207,7 +214,7 @@ enum DisplayMapper {
             subtitle: album.artistName.nilIfEmpty,
             artists: artists(of: album),
             caption: caption.nilIfEmpty,
-            artwork: artwork(album.artwork ?? catalog?.artwork),
+            artwork: artwork(album.artwork, catalog: catalog?.artwork),
             description: plainText((album.editorialNotes ?? catalog?.editorialNotes).flatMap { $0.short ?? $0.standard }),
             footnote: albumFootnote(album, rows: rows),
             motion: motion(album),
@@ -232,7 +239,7 @@ enum DisplayMapper {
         let header = DetailHeader(
             title: playlist.name,
             subtitle: (playlist.curatorName ?? catalog?.curatorName)?.nilIfEmpty,
-            artwork: artwork(playlist.artwork ?? catalog?.artwork),
+            artwork: artwork(playlist.artwork, catalog: catalog?.artwork),
             description: plainText(notes.flatMap { $0.short ?? $0.standard }),
             footnote: footnote(rows),
             motion: motion(playlist),

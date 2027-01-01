@@ -153,11 +153,14 @@ extension PageModel {
         contrast == .standard ? coverPalette(in: window)?.scheme ?? window : window
     }
 
-    /// El cristal oscuro de la cápsula, que se ve algo más claro que la página. `nil`: sin color, o clara.
+    /// El cristal de la cápsula cuando es oscura, que se ve algo más claro que la página. `nil`: es clara.
     func darkCapsule(in window: ColorScheme, contrast: ColorSchemeContrast) -> HexColor? {
-        guard contrast == .standard, let palette = coverPalette(in: window), palette.scheme == .dark else { return nil }
-        return palette.background.shifted(by: 0.13)
+        guard contrast == .standard, capsuleScheme(in: window, contrast: contrast) == .dark else { return nil }
+        return (coverPalette(in: window)?.background ?? Self.darkWindow).shifted(by: 0.13)
     }
+
+    /// El fondo de la ventana en modo oscuro: el de una página sin color.
+    private static let darkWindow = HexColor(red: 0.12, green: 0.12, blue: 0.12)
 }
 
 extension View {
@@ -234,7 +237,7 @@ extension EnvironmentValues {
     @Entry var isOnTintedGlass = false
     /// Y ese color.
     @Entry var pageUnderGlass: CoverPalette?
-    /// El color del cristal de la cápsula sobre una página oscura con color.
+    /// El color del cristal de la cápsula, cuando es oscura.
     @Entry var darkCapsule: HexColor?
     /// El modo de la ventana, para lo que se abre desde una página teñida y no va sobre su color.
     @Entry var windowColorScheme = ColorScheme.light
