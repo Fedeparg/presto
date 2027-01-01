@@ -108,10 +108,16 @@ final class LibraryEditingModel {
     ///
     /// - Parameter isSpoken: `false` si ya lo dice otra ventana.
     func show(_ incoming: LibraryNotice, isSpoken: Bool = true) {
+        if incoming.work == .ended {
+            if notice?.id == incoming.id { dismissNotice() }
+            return
+        }
         if isSpoken { say(incoming.message) }
         guard !incoming.isSpokenOnly else { return }
         notice = incoming
         dismissal?.cancel()
+        // No se va hasta que acabe.
+        guard incoming.work == nil else { return }
         dismissal = Task { [weak self] in
             try? await Task.sleep(for: Self.noticeDuration)
             if !Task.isCancelled { self?.notice = nil }
@@ -256,8 +262,10 @@ struct LibraryNoticeView: View {
             if let notice = editing.notice {
                 // Un botón: el aviso también se cierra con el teclado y con VoiceOver.
                 Button { editing.dismissNotice() } label: {
-                    Text(verbatim: notice.message)
-                        .prestoFont(.callout)
+                    HStack(spacing: 8) {
+                        if notice.work != nil { ProgressView().controlSize(.small).accessibilityHidden(true) }
+                        Text(verbatim: notice.message).prestoFont(.callout)
+                    }
                         .padding(.horizontal, 14)
                         .padding(.vertical, 9)
                         .floatingGlass(RoundedRectangle(cornerRadius: 18, style: .continuous))

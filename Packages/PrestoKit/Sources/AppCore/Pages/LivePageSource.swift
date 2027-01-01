@@ -723,8 +723,12 @@ public final class LivePageSource: PageSource {
     /// Mete en una playlist todas las canciones de una página. Se esperan todas: a medias, faltarían sin que se notara.
     private func addWhole(_ route: Route, _ command: LibraryCommand) {
         let generation = pageGeneration
+        // Una playlist larga puede tardar segundos en llegar: se dice que se está en ello.
+        let work = cachedState(for: route)?.isSettled == true ? nil : LibraryNotice.working(Strings.text("edit.addingTracks"))
+        if let work { notices.send(work) }
         Task { [weak self] in
             let last = await self?.settled(route), rows = PlayableMapper.rows(in: last?.content).rows
+            if let work { self?.notices.send(work.ended) }
             // Con otra cuenta, la playlist ya no es la que se eligió.
             guard let self, pageGeneration == generation else { return }
             guard last?.isPartial == false, !rows.isEmpty else { return notices.send(last?.errorMessage ?? Strings.text("edit.addTracks")) }

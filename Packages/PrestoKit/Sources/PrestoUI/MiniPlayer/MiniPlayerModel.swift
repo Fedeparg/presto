@@ -66,6 +66,8 @@ final class MiniPlayerModel {
 
     /// Con la principal tapada o minimizada, aquí se ve y lo sigue diciendo ella: VoiceOver lo dice una vez.
     private func show(_ notice: LibraryNotice) {
+        // Lo que se enseñó aquí se quita aunque entretanto se vea la principal.
+        if notice.work == .ended { return notices.show(notice) }
         let main = songs(), isSpokenThere = main?.editing.isFollowing == true
         guard !isSpokenThere || main?.isWindowVisible == false else { return }
         notices.show(notice, isSpoken: !isSpokenThere)

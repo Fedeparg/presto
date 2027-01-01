@@ -98,10 +98,29 @@ final class LibraryEditor {
         var undone: (@MainActor () -> Void)?
         /// De qué orden para varias canciones es parte: de todas ellas se avisa una vez.
         var batch: UUID?
+        /// Las canciones que lleva, si son parte de las que van seguidas a una misma playlist.
+        var part: (series: Series, count: Int)?
         /// Cuántas veces ha esperado ya a que Apple se entere de otro cambio.
         var waits = 0
         /// Envía la orden. Devuelve el cambio con los identificadores de Apple, si los ha dado.
         var send: @MainActor () async throws -> LibraryLocalChange?
+    }
+
+    /// Muchas canciones para una playlist, en varias órdenes. Si una no sale, las que van detrás tampoco: la playlist se
+    /// quedaría con un hueco en medio, y así está hasta donde se dice.
+    @MainActor
+    final class Series {
+        let total: Int
+        fileprivate(set) var added = 0
+        fileprivate(set) var isStopped = false
+
+        init(total: Int) { self.total = total }
+
+        /// Hasta dónde ha llegado. `nil` si no ha entrado ninguna o eran todas de una vez: entonces vale lo que se dice siempre.
+        fileprivate func progress(_ key: String) -> String? {
+            let count = { (number: Int) in number.formatted(.number.locale(Locale(identifier: Strings.language))) }
+            return added > 0 ? String(format: Strings.text(key), count(added), count(total)) : nil
+        }
     }
 
     struct Favorite {
@@ -401,7 +420,7 @@ final class LibraryEditor {
 
     /// Devuelve el identificador provisional, con el que ya se le pueden meter más canciones.
     @discardableResult
-    func createPlaylist(name: String, tracks: [Track] = [], date: Date = Date()) -> String? {
+    func createPlaylist(name: String, tracks: [Track] = [], of series: Series? = nil, date: Date = Date()) -> String? {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard isEnabled, !name.isEmpty else { return nil }
         let id = MusicID.local + UUID().uuidString
@@ -411,7 +430,7 @@ final class LibraryEditor {
         )
         var changes: [LibraryLocalChange] = [.addPlaylist(record, isNew: true)]
         if !tracks.isEmpty { changes.append(.addTracks(playlist: id, Self.additions(tracks) { _ in 0 })) }
-        enqueue(changes, subject: "playlist:\(id)", creates: true, changes: [.playlists, .playlist(id: id)], failure: "edit.createPlaylist", spoken: .playlistCreated(name)) { editor in
+        enqueue(changes, subject: "playlist:\(id)", creates: true, changes: [.playlists, .playlist(id: id)], failure: "edit.createPlaylist", spoken: .playlistCreated(name), part: series.map { ($0, tracks.count) }) { editor in
             let request = APIWriteRequest.createPlaylist(name: name, tracks: tracks.map(\.reference))
             let data = try await editor.write(request)
             guard let real = (try? request.decode(data))?.data.first?.id else {
@@ -438,11 +457,14 @@ final class LibraryEditor {
         }
     }
 
-    func addTracks(_ tracks: [Track], toPlaylist id: String) {
+    /// - Parameters:
+    ///   - series: las demás que van con estas, si no caben en una petición.
+    ///   - isLast: no vienen más: es cuando se dice que están añadidas.
+    func addTracks(_ tracks: [Track], toPlaylist id: String, of series: Series? = nil, isLast: Bool = true) {
         let id = store.canonicalPlaylistID(id)
         guard isEnabled, !tracks.isEmpty, let playlist = try? store.playlist(id: id), playlist.canEdit else { return }
         let additions = Self.additions(tracks) { (try? store.copies(of: .init(id: $0.id, catalogID: $0.catalogID), inPlaylist: id)) ?? 0 }
-        enqueue([.addTracks(playlist: id, additions)], subject: "playlist:\(id)", changes: [.playlists, .playlist(id: id)], failure: "edit.addTracks", spoken: .playlistChanged(playlist.name, added: true)) { editor in
+        enqueue([.addTracks(playlist: id, additions)], subject: "playlist:\(id)", changes: [.playlists, .playlist(id: id)], failure: "edit.addTracks", spoken: isLast ? .playlistChanged(playlist.name, added: true) : nil, part: series.map { ($0, tracks.count) }) { editor in
             let real = try editor.existingPlaylist(id)
             try await editor.write(.addTracks(toPlaylist: real, tracks.map(\.reference)))
             // Trae las pistas tal como las ha guardado Apple, con sus identificadores.
@@ -506,10 +528,11 @@ final class LibraryEditor {
     ///   - spoken: lo que se dice al aceptarla Apple.
     ///   - undone: qué deshacer, además de `local`, si no la acepta.
     ///   - batch: de qué orden es parte. Sin decirlo, de la que se está atendiendo.
+    ///   - part: las canciones que lleva de las que van seguidas a una playlist.
     func enqueue(
         _ local: [LibraryLocalChange], subject: String, needs: Set<String> = [], creates: Bool = false, changes: Set<LibraryChange>, failure: String,
         unconfirmed: String = "edit.unconfirmed", favorite: Favorite? = nil, after first: FirstHalf? = nil, spoken: LibraryNotice? = nil, undone: (@MainActor () -> Void)? = nil, batch: UUID? = nil,
-        send: @escaping @MainActor (LibraryEditor) async throws -> LibraryLocalChange?
+        part: (series: Series, count: Int)? = nil, send: @escaping @MainActor (LibraryEditor) async throws -> LibraryLocalChange?
     ) {
         let interval = Metrics.begin("library.edit", subject.prefix { $0 != ":" }.description)
         var tokens: [LibraryEditToken] = []
@@ -518,7 +541,7 @@ final class LibraryEditor {
             for change in local { tokens.append(try store.applyEdit(change)) }
             queue.append(Order(
                 tokens: tokens, subject: subject, needs: needs, creates: creates, epoch: epoch, changes: changes, failure: failure, unconfirmed: unconfirmed, favorite: favorite, first: first,
-                spoken: spoken, undone: undone, batch: batch ?? current?.batch
+                spoken: spoken, undone: undone, batch: batch ?? current?.batch, part: part
             ) { [unowned self] in
                 try await send(self)
             })
@@ -655,6 +678,7 @@ final class LibraryEditor {
             try await library.verifyAccount()
             guard isCurrent(order) else { return .refused }
             let replacement = try await order.send()
+            if let part = order.part { part.series.added += part.count }
             // Un favorito aceptado sale del diario. Si queda por deshacer uno de antes, deshacerlo después
             // se lo llevaría por delante.
             if order.favorite != nil { await deliver() }
@@ -683,7 +707,10 @@ final class LibraryEditor {
             undo(order)
             return .refused
         } catch is CreatedWithoutID {
-            if undo(order) { notify(Strings.text("edit.notYet"), batch: order.batch) }
+            // Está creada con las primeras, pero sin saber cuál es no se le pueden meter las demás.
+            if let part = order.part { part.series.added += part.count }
+            let isShort = order.part.map { $0.series.added < $0.series.total } ?? false
+            if undo(order) || isShort { notify(progress(of: order) ?? Strings.text("edit.notYet"), batch: order.batch) }
             return .accepted
         } catch let later as TryLater {
             if postpone(order, isBehindAnother: later.isBehindAnother) { return .postponed }
@@ -703,16 +730,18 @@ final class LibraryEditor {
             // Se deshace, y si Apple lo hizo lo traerá la sincronización. Decir solo que ha fallado
             // invita a repetirlo, y entonces quedan dos playlists o las canciones dos veces.
             undo(order)
-            if !putBackFirst(of: order, isInDoubt: true, saying: Strings.text(order.failure)) { notify(Strings.text(order.unconfirmed), batch: order.batch) }
+            if !putBackFirst(of: order, isInDoubt: true, saying: Strings.text(order.failure)) { notify(progress(of: order, "edit.addedUnconfirmed") ?? Strings.text(order.unconfirmed), batch: order.batch) }
             return .inDoubt
         } catch {
             undo(order)
             let reason = error is NotYetInLibrary ? Strings.text("edit.notYet") : ErrorText.describe(error)
-            let message = "\(Strings.text(order.failure)) \(reason)"
+            let message = "\(progress(of: order) ?? Strings.text(order.failure)) \(reason)"
             if !putBackFirst(of: order, isInDoubt: false, saying: message) { notify(message, batch: order.batch) }
             return .refused
         }
     }
+
+    private func progress(of order: Order, _ key: String = "edit.addedPartly") -> String? { order.part?.series.progress(key) }
 
     /// De dos órdenes seguidas ha salido la primera y no la segunda: pide que se deshaga. Devuelve si lo ha pedido;
     /// entonces lo que haya que decir va con ello.
@@ -723,7 +752,7 @@ final class LibraryEditor {
         return true
     }
 
-    /// Apunta que hay que deshacer una orden y, si era la que creaba algo, las que venían detrás sobre ello.
+    /// Apunta que hay que deshacer una orden y, si era la que creaba algo o parte de una serie, las que venían detrás.
     /// Devuelve si ha caído alguna de estas.
     @discardableResult
     private func undo(_ order: Order) -> Bool {
@@ -735,6 +764,12 @@ final class LibraryEditor {
             let tokens = Set(next.flatMap(\.tokens))
             queue.removeAll { !tokens.isDisjoint(with: $0.tokens) }
             missing.formUnion(next.filter(\.creates).map(\.subject))
+        }
+        // Las que aún no se han pedido, tampoco: lo mira quien las reparte.
+        if let series = order.part?.series {
+            series.isStopped = true
+            fallen += queue.filter { $0.part?.series === series }
+            queue.removeAll { $0.part?.series === series }
         }
         answer {
             for order in fallen {

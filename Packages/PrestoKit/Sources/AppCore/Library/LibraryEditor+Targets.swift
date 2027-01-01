@@ -98,8 +98,8 @@ extension LibraryEditor {
                 return LibraryMenuState(
                     membership: isMember ? .canRemove : key.catalogID != nil ? .canAdd : nil,
                     isFavorite: key.catalogID != nil || key.id.hasPrefix(MusicID.playlist) ? (try? store.isFavorite(.playlist, key)) ?? false : nil,
-                    // A sí misma, no.
-                    playlists: choices.filter { $0.id != saved?.id }, canRename: isOwn, isOwnPlaylist: isOwn, pin: pinState(member?.id ?? key.id, prefix: MusicID.playlist, canPin: isMember)
+                    // A sí misma, no: tampoco si la tarjeta la nombra por su identificador del catálogo.
+                    playlists: choices.filter { $0.id != member?.id ?? key.id }, canRename: isOwn, isOwnPlaylist: isOwn, pin: pinState(member?.id ?? key.id, prefix: MusicID.playlist, canPin: isMember)
                 )
             // Un artista no se añade a la biblioteca: está si lo está algo suyo.
             case .artist(let key):
@@ -297,15 +297,24 @@ extension LibraryEditor {
                 return song.reference.map { Track(song: song.record, reference: $0) }
             }
         }
+        // Van en orden y se paran en la primera que falle.
+        let series = Series(total: rows.count)
         switch command {
         case .addToPlaylist(let id):
-            inBatches(of: Self.playlistBatchSize, rows) { $0.addTracks(tracks($1, $0), toPlaylist: id) }
+            inBatches(of: Self.playlistBatchSize, rows) { editor, part in
+                if !series.isStopped { editor.addTracks(tracks(part, editor), toPlaylist: id, of: series, isLast: part.endIndex == rows.count) }
+            }
         case .createPlaylist(let name):
             // Las que no caben en la primera petición se le meten a la que se acaba de crear. Si no se llega
             // a crear, caen con ella.
             var created: String?
-            inBatches(of: Self.playlistBatchSize, rows) { editor, rows in
-                if let created { editor.addTracks(tracks(rows, editor), toPlaylist: created) } else { created = editor.createPlaylist(name: name, tracks: tracks(rows, editor)) }
+            inBatches(of: Self.playlistBatchSize, rows) { editor, part in
+                guard !series.isStopped else { return }
+                if let created {
+                    editor.addTracks(tracks(part, editor), toPlaylist: created, of: series, isLast: part.endIndex == rows.count)
+                } else {
+                    created = editor.createPlaylist(name: name, tracks: tracks(part, editor), of: series)
+                }
             }
         default:
             inBatches(rows) { editor, rows in for row in rows { editor.perform(command, onTrack: row, route: route, content: content) } }
