@@ -119,7 +119,7 @@ public final class MotionSettings {
     // MARK: Ritmo
 
     /// La página o una de sus filas se ha movido.
-    func scrolled() { lastScroll = .now }
+    func scrolled(at time: ContinuousClock.Instant = .now) { lastScroll = time }
 
     func hasScrolled(within pause: Duration) -> Bool { lastScroll.map { $0 + pause > .now } ?? false }
 
