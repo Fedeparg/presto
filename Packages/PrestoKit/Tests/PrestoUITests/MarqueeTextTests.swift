@@ -118,4 +118,31 @@ struct MarqueeTextTests {
         #expect(await mounted.until { isMoving(mounted) })
     }
 
+    @Test("La señal de carga no le quita ancho: ni al salir ni al irse vuelve a empezar")
+    func theLoadingSignDoesNotRestartIt() async {
+        let gate = Gate(), player = PlayerBarModel(nowPlaying: nil)
+        func song(isLoading: Bool) -> NowPlaying { NowPlaying(id: "1", trackIDs: ["1"], title: Self.long, artist: "A", isPlaying: true, isLoading: isLoading, duration: 1_000_000) }
+        player.nowPlaying = song(isLoading: false)
+        let mounted = Mounted(
+            Title(player: player).environment(\.marqueePace, gate.pace).environment(\.loadingPatience, LoadingPatience {}), size: CGSize(width: 180, height: 48)
+        )
+        defer {
+            gate.open()
+            mounted.close()
+        }
+        #expect(await mounted.until { gate.asked.count == 1 })
+        gate.open()
+        #expect(await mounted.until { gate.asked.count == 2 })
+        for isLoading in [true, false] {
+            player.nowPlaying = song(isLoading: isLoading)
+            #expect(await mounted.until { mounted.views(NSProgressIndicator.self).isEmpty != isLoading })
+            await mounted.settle(20)
+            #expect(gate.asked.count == 2 && isMoving(mounted))
+        }
+    }
+
+    private struct Title: View {
+        let player: PlayerBarModel
+        var body: some View { MiniPlayerText(now: player.nowPlaying, isLarge: true) }
+    }
 }

@@ -20,13 +20,21 @@ struct MiniPlayerText: View {
     var body: some View {
         let _ = BodyCount.add("MiniPlayerText")
         VStack(alignment: .leading, spacing: isLarge ? 1 : 0) {
-            HStack(spacing: 6) {
-                title
-                    .prestoFont(isLarge ? .title2.weight(.semibold) : .headline)
-                    .foregroundStyle(now == nil ? .secondary : .primary)
-                // Al final de la línea: el título no se aparta para hacerle sitio.
-                if isWaiting { LoadingSign() }
-            }
+            title
+                .prestoFont(isLarge ? .title2.weight(.semibold) : .headline)
+                .foregroundStyle(now == nil ? .secondary : .primary)
+                // Encima del final de la línea, que se funde debajo: si le quitara ancho, el título volvería a empezar a
+                // moverse al salir la señal y otra vez al irse.
+                .mask {
+                    HStack(spacing: 0) {
+                        Color.black
+                        if isWaiting {
+                            LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 14)
+                            Color.clear.frame(width: 18)
+                        }
+                    }
+                }
+                .overlay(alignment: .trailing) { if isWaiting { LoadingSign() } }
             MarqueeText(text: now.map(Self.byline) ?? " ")
                 .prestoFont(isLarge ? .title3 : .subheadline)
                 .foregroundStyle(.secondary)
