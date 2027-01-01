@@ -539,6 +539,24 @@ enum PlayerSelfTest {
         model.actions.next?()
         await SelfTest.pause(300)
         SelfTest.check("barajada, también empieza por lo siguiente y la sigue (\(top()))", top() == 0)
+        await resizing(top)
+    }
+
+    /// Al cambiar el tamaño del texto crecen las filas, también las del historial que quedan por encima.
+    /// Con más de doscientas filas, llenar una lista entera da siempre el aviso de reentrada (`fase-9-portada.md`): aquí, menos.
+    private static func resizing(_ top: () -> Int) async {
+        player.fillQueue(60)
+        await SelfTest.pause(500)
+        for percent in [200, 125, 100] {
+            UIAutomation.textSize = percent
+            await SelfTest.pause(500)
+            let resized = top()
+            model.actions.next?()
+            await SelfTest.pause(500)
+            SelfTest.check("con el texto al \(percent) % a media escucha, la cola sigue por lo siguiente (\(resized), \(top()))", resized == 0 && top() == 0)
+        }
+        player.fillQueue(1990)
+        await SelfTest.pause(500)
     }
 
     private static func volume() async {

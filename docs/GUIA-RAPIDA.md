@@ -34,7 +34,7 @@ El autotest y las capturas de UIPreview se ejecutan **en segundo plano**: la ven
 
 Si tienes una app a pantalla completa, la ventana aparece igualmente en el espacio que estás viendo. Si no lo consigue, el autotest acaba enseguida con código 2 y un solo mensaje: sal de la pantalla completa y repítelo.
 
-Para lanzar dos copias a la vez, dale a cada ejecutable un nombre distinto. Las preferencias van con el nombre, y si coinciden se estorban.
+Para lanzar dos copias a la vez, dale a cada ejecutable un nombre distinto. Las preferencias van con el nombre, y si coinciden se estorban. El autotest no empieza si ya hay otro con el mismo.
 
 ## Medir
 
