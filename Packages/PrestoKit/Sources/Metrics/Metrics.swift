@@ -26,9 +26,15 @@ public enum Metrics {
         /// La medida puede cruzar un `await` y acabar en otro hilo: `end()` lo comprueba.
         var cpuStart: ThreadCPUTime?
 
+        /// `label` se puede leer en el registro del sistema: de qué clase era, nunca un nombre ni un identificador.
         @discardableResult
-        public func end(_ extra: String = "") -> Double {
-            signposter.endInterval(name, state)
+        public func end(_ extra: String = "", label: String? = nil) -> Double {
+            if let label {
+                let cpu = cpuStart.flatMap { start in ThreadCPUTime.now()?.milliseconds(since: start) }.map { Int($0.rounded()) } ?? -1
+                signposter.endInterval(name, state, "\(label, privacy: .public), \(cpu) ms de procesador")
+            } else {
+                signposter.endInterval(name, state)
+            }
             if let profiled { MainThreadProfiler.intervalEnded("\(name)", detail: extra.isEmpty ? detail : (detail.isEmpty ? extra : detail + " · " + extra), start: profiled) }
             let elapsed = start.duration(to: .now)
             let ms = elapsed.milliseconds

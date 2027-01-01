@@ -70,6 +70,8 @@ final class PageModel {
     @ObservationIgnored var hasPageBehind = false
     /// De dónde ha salido el contenido, para distinguirlo en las medidas.
     @ObservationIgnored private var origin: PaintOrigin
+    /// Ya estaba en el historial: se llega con «Atrás» o «Adelante».
+    @ObservationIgnored private var isReturn = false
 
     enum PaintOrigin: String {
         /// La página seguía en memoria (volver atrás).
@@ -106,9 +108,9 @@ final class PageModel {
 
     /// La página pasa a ser la visible: se suscribe a la fuente. `paint` mide hasta que haya contenido pintado.
     /// Sin `subscribes` no pide nada: la de Buscar, mientras se busca en la biblioteca.
-    func activate(paint interval: Metrics.Interval?, subscribes: Bool = true) {
-        paint?.end("abandoned")
-        paint = interval
+    func activate(paint interval: Metrics.Interval?, isReturn: Bool = false, subscribes: Bool = true) {
+        paint?.end("abandoned", label: paintLabel("abandonada"))
+        (paint, self.isReturn) = (interval, isReturn)
         if state.content == nil, let cached = source.cachedState(for: route), cached.content != nil {
             state = cached
             relist()
@@ -122,7 +124,7 @@ final class PageModel {
         subscription?.cancel()
         subscription = nil
         isReloading = false
-        paint?.end("abandoned")
+        paint?.end("abandoned", label: paintLabel("abandonada"))
         paint = nil
         if state.content != nil { origin = .retained }
     }
@@ -359,10 +361,11 @@ final class PageModel {
 
     /// Lo que se veía ya no está, y con ello lo que tenía el cursor de VoiceOver: se dice dónde se está. Buscar no
     /// lo necesita, que lleva el teclado a su campo.
-    func contentAppeared() {
+    /// - Parameter isHeld: su vista seguía montada y solo se ha enseñado.
+    func contentAppeared(isHeld: Bool = false) {
         if route != .search, let title = shown?.title, !title.isEmpty { say(title) }
         AfterCommit.run { [self] in
-            paint?.end(origin.rawValue)
+            paint?.end(origin.rawValue, label: paintLabel(isHeld ? "montada" : "por montar"))
             paint = nil
             PaintMonitor.shared.painted(.content)
             finishPainting()
@@ -372,13 +375,16 @@ final class PageModel {
     /// Un error también es una página terminada, aunque no cuenta como contenido pintado.
     func errorAppeared() {
         say([L10n.loadFailed.text, state.errorMessage].compactMap(\.self).joined(separator: ". "))
-        paint?.end("failed")
+        paint?.end("failed", label: paintLabel("fallida"))
         paint = nil
         AfterCommit.run { [self] in
             PaintMonitor.shared.painted(.content)
             finishPainting()
         }
     }
+
+    /// Lo que dice de ella el registro del sistema: «album nueva, por montar, cache».
+    func paintLabel(_ view: String) -> String { "\(route.kindName) \(isReturn ? "vuelta" : "nueva"), \(view), \(origin.rawValue)" }
 
     private func finishPainting() {
         whenPainted?()
