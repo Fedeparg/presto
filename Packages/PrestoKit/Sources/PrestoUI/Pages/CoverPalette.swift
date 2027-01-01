@@ -118,11 +118,18 @@ extension PageModel {
 
     /// La página lleva color, que se ve también bajo la barra lateral y el panel, que son de cristal, como en Música.
     func isColored(in window: ColorScheme, contrast: ColorSchemeContrast) -> Bool { contrast == .standard && coverPalette(in: window) != nil }
+
+    /// El modo de la cápsula. Sobre una página sin color, el de la ventana.
+    func capsuleScheme(in window: ColorScheme, contrast: ColorSchemeContrast) -> ColorScheme {
+        contrast == .standard ? coverPalette(in: window)?.scheme ?? window : window
+    }
 }
 
 extension View {
     /// Lo que va en un cristal sobre la página que se ve: las columnas y la cápsula.
     func overCurrentPage(of root: RootModel) -> some View { modifier(OverCurrentPage(root: root)) }
+    /// La cápsula.
+    func matchesCurrentPage(of root: RootModel) -> some View { modifier(MatchesCurrentPage(root: root)) }
     /// Lo que flota sobre la página y lleva texto en el color de énfasis.
     func floats(over page: PageModel) -> some View { modifier(FloatsOverPage(page: page)) }
 }
@@ -132,6 +139,20 @@ private struct OverCurrentPage: ViewModifier {
     let root: RootModel
 
     func body(content: Content) -> some View { content.floats(over: root.page(for: root.navigation.current)) }
+}
+
+/// La cápsula es clara u oscura como la página que tiene debajo, y no como la ventana. Así va en Música: en claro, sobre
+/// un álbum oscuro, es oscura y su texto blanco.
+private struct MatchesCurrentPage: ViewModifier {
+    let root: RootModel
+
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        let page = root.page(for: root.navigation.current)
+        content.floats(over: page).environment(\.colorScheme, page.capsuleScheme(in: scheme, contrast: contrast))
+    }
 }
 
 /// Un color vivo, oscurecido si va en un cristal claro con un color debajo. El cristal se queda en un tono medio, y sobre
