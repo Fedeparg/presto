@@ -64,6 +64,9 @@ open class StubHTTPServer: @unchecked Sendable {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [StubProtocol.self]
         configuration.httpAdditionalHeaders = [StubProtocol.header: id]
+        // Contesta cuando quiere la prueba. Con el minuto que pone el sistema, lo que estaba retenido con el Mac ocupado
+        // se daba por perdido antes de soltarlo.
+        configuration.timeoutIntervalForRequest = 86_400
         session = URLSession(configuration: configuration)
         StubProtocol.servers.withLock { $0[id] = self }
     }
