@@ -482,6 +482,64 @@ struct AudioServiceTests {
         expect("B", 61...64, playing: true)
     }
 
+    @Test("«Siguiente», pausar y reanudar con la cola aún cargando: solo se oye la pedida", arguments: [(1, 1), (10, 50), (100, 100), (100, 700), (400, 400), (700, 20)], [true, false])
+    func nextPauseAndResumeWhileLoading(gaps: (Int, Int), isFirst: Bool) async {
+        if !isFirst { await start("VWXYZ") }
+        engine.play(tracks("ABCDE"))
+        await clock.advance(milliseconds: 200)
+        engine.skipToNext()
+        await clock.advance(milliseconds: gaps.0)
+        engine.pause()
+        await clock.advance(milliseconds: gaps.1)
+        #expect(engine.currentTrack?.id == "B" && engine.position == 0 && engine.status == .paused)
+        engine.resume()
+        let asked = clock.now
+        var soundsAt: Double?
+        for _ in 0..<400 {
+            await clock.advance(milliseconds: 10)
+            if service.isSounding, soundsAt == nil { soundsAt = (clock.now - asked).seconds }
+            #expect(engine.currentTrack?.id == "B")
+        }
+        #expect(service.heard == ["B"] && engine.failureCount == 0 && soundsAt.map { $0 < 1.4 } == true, "\(service.log)")
+        expect("B", 2...5, playing: true)
+    }
+
+    @Test("Pulsando varias canciones seguidas, la última tarda lo mismo que pulsada sola", arguments: [1, 20, 150, 500, 1250, 1310], [true, false])
+    func severalSongsInARow(gap: Int, isFirst: Bool) async {
+        if !isFirst { await start("VWXYZ") }
+        for list in ["ABC", "DEF", "GHI", "JKL", "MNO"] {
+            engine.play(tracks(list))
+            if list != "MNO" { await clock.advance(milliseconds: gap) }
+        }
+        service.clearLog()
+        let asked = clock.now
+        var soundsAt: Double?
+        for _ in 0..<4000 where soundsAt == nil {
+            await clock.advance(milliseconds: 1)
+            if service.isSounding, service.currentTitle?.title == "M" { soundsAt = (clock.now - asked).seconds }
+        }
+        #expect(soundsAt.map { $0 < service.loadTime.seconds + 0.02 } == true, "\(soundsAt ?? -1) s, \(service.log)")
+        #expect(service.log == ["cola MNO", "preparar", "sonar"])
+        await clock.advance(by: .seconds(3))
+        expect("M", 2...4, playing: true)
+    }
+
+    /// El salto vuelve con otra cola ya puesta, y el «sonar» que lleva detrás no es para ella.
+    @Test("«Siguiente» que tarda en volver, otra lista y mover la barra: no se oye el principio", arguments: [100, 400, 900])
+    func lateNextWithAnotherQueueLoading(next: Int) async {
+        await start()
+        service.nextTime = .milliseconds(next)
+        engine.skipToNext()
+        await clock.advance(milliseconds: 50)
+        engine.play(tracks("XYZ"))
+        await clock.advance(milliseconds: next + 100)
+        #expect(service.log.last == "preparar")
+        engine.seek(to: 60)
+        let heard = await listen(for: .seconds(4))
+        #expect(heard.first.map { $0 >= 60 && $0 < 60.1 } == true && service.log.count { $0 == "sonar" } == 1, "\(service.log)")
+        expect("X", 61...64, playing: true)
+    }
+
     @Test("Mover la barra casi al final mientras carga: se da por buena sin esperar a una confirmación que no cabe")
     func seekToTheEndWhileLoading() async {
         engine.play(tracks("ABCDE"))

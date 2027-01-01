@@ -700,11 +700,11 @@ public final class PlayerEngine {
         scheduleSync()
     }
 
-    /// Tiene que estar sonando lo que hay en el sistema. Con una cola nueva de camino hacia la mitad de una canción, no:
-    /// se oiría el principio, y ya lo pide ella.
+    /// Tiene que estar sonando lo que hay en el sistema. Con una cola nueva de camino, no: ya lo pide ella cuando carga, y
+    /// hasta entonces se puede mover la barra sin que se oiga el principio.
     private var shouldSound: Bool {
         guard status == .playing || status == .loading else { return false }
-        return order.map { !$0.isFresh || $0.base == 0 } ?? true
+        return order.map { !$0.isFresh } ?? true
     }
 
     /// El sistema ha llegado antes a la canción pedida. No se vigila que arranque, porque no empieza ahora: con fundido
