@@ -94,7 +94,7 @@ Pasar el ratón por una fila prepara la canción antes del clic (`PageSource.pre
 
 ## Reproducción
 
-**Las canciones y las emisoras** suenan con el `ApplicationMusicPlayer` nativo de MusicKit (`Engine/PlayerBackend.swift`). Al ser el del sistema, Presto no tiene código de DRM ni de licencias. [MOTOR.md](MOTOR.md) recoge las medidas detrás de esta elección.
+**Las canciones y las emisoras** suenan con el `ApplicationMusicPlayer` nativo de MusicKit (`Engine/PlayerBackend.swift`). Al ser el del sistema, Presto no tiene código de DRM ni de licencias. [MOTOR.md](MOTOR.md) recoge las medidas detrás de esta elección. En una emisora de canciones la cola es del sistema, y Presto solo le pide saltos (`Engine/StationPlayback.swift`).
 
 Sin cuenta de desarrollador de pago, MusicKit no crea tokens de app: Presto le da el de abajo.
 
