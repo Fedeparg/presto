@@ -18,7 +18,7 @@ struct SongsPage: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var usesVoiceOver
     @Environment(\.accessibilitySwitchControlEnabled) private var usesSwitchControl
     @PlayerClearance private var playerClearance
-    @State private var place = SongPlace()
+    @State private var place: SongPlace
     @State private var position: ScrollPosition
     /// Los anchos que se han cambiado. Vacío: llenan la página.
     @State private var chosen: [ListSort.Field: CGFloat]
@@ -26,6 +26,7 @@ struct SongsPage: View {
     init(title: String, tracks: [TrackRow], page: PageModel) {
         (self.title, self.tracks, self.page) = (title, tracks, page)
         _position = State(initialValue: page.scrollOffset > 0 ? ScrollPosition(y: page.scrollOffset) : ScrollPosition())
+        _place = State(initialValue: SongPlace(count: tracks.count, offset: page.scrollOffset))
         _chosen = State(initialValue: SongWidths(defaults: page.memory.defaults).load())
     }
 
@@ -76,12 +77,7 @@ struct SongsPage: View {
                 ForEach(0..<SongBlock.count(tracks.count), id: \.self) { SongBlock(slot: SongSlot(block: $0), tracks: tracks, columns: columns, page: page, root: root, place: place) }
             }
         } else {
-            ZStack(alignment: .topLeading) {
-                ForEach(place.slots) { slot in
-                    SongBlock(slot: slot, tracks: tracks, columns: columns, page: page, root: root, place: place)
-                        .modifier(SongSlotPlace(slot: slot, height: CGFloat(SongBlock.size) * columns.rowHeight))
-                }
-            }
+            SongPool(tracks: tracks, columns: columns, page: page, root: root, place: place)
         }
     }
 
@@ -135,6 +131,15 @@ final class SongPlace {
     /// Solo dice en qué ventana está la tabla.
     @ObservationIgnored fileprivate weak var anchor: NSView?
     @ObservationIgnored let voices = SongVoices()
+    /// Lo que se veía en la última: al abrir se dibuja justo eso, antes de haber medido nada.
+    private static var lastHeight: CGFloat = 800
+
+    /// - Parameter offset: por dónde se dejó la página.
+    init(count: Int = 0, offset: CGFloat = 0) {
+        self.count = count
+        sight.offset = max(0, offset)
+        fill()
+    }
 
     func appear(root: RootModel, page: PageModel) {
         (self.root, self.page) = (root, page)
@@ -167,9 +172,10 @@ final class SongPlace {
     /// varios en varios cada salto cuesta un parón. Las cifras, en el documento.
     private func fill() {
         let height = CGFloat(SongBlock.size) * rowHeight, total = SongBlock.count(count)
-        // Antes de medir la página, los de una ventana corriente. Los de los lados, cuando ya se ve.
-        let visible = Int(((sight.height > 0 ? sight.height + sight.covered : 800) / height).rounded(.up)) + 1, spare = isTracking ? Self.spare : 0
-        let needed = min(total, visible + 2 * spare), first = max(0, min(Int(max(0, sight.offset) / height) - spare, total - needed)), window = first..<(first + needed)
+        let shown = sight.height > 0 ? sight.height + sight.covered : Self.lastHeight, offset = max(0, sight.offset)
+        // Con la página a la vista son siempre los mismos, estén como estén las filas; antes, ni uno de más.
+        let top = Int(offset / height), visible = isTracking ? Int((shown / height).rounded(.up)) + 1 : Int(((offset + shown) / height).rounded(.up)) - top
+        let spare = isTracking ? Self.spare : 0, needed = min(total, visible + 2 * spare), first = max(0, min(top - spare, total - needed)), window = first..<(first + needed)
         // Los que ya están en su sitio no se tocan; los que se han quedado fuera se llevan los que faltan.
         let present = Set(slots.map(\.block))
         var missing = window.filter { !present.contains($0) }[...]
@@ -182,6 +188,7 @@ final class SongPlace {
 
     func look(_ new: Sight, hasMoved: Bool) {
         sight = new
+        if new.height > 0 { Self.lastHeight = new.height + new.covered }
         fill()
         guard hasMoved else { return }
         MotionSettings.shared.scrolled()
@@ -268,6 +275,24 @@ final class SongPlace {
 final class SongSlot: Identifiable {
     fileprivate(set) var block: Int
     init(block: Int) { self.block = block }
+}
+
+/// Los dibujos puestos. Aparte de la página, que no tiene que rehacerse cuando hay uno más.
+private struct SongPool: View {
+    let tracks: [TrackRow]
+    let columns: SongColumns
+    let page: PageModel
+    let root: RootModel
+    let place: SongPlace
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(place.slots) { slot in
+                SongBlock(slot: slot, tracks: tracks, columns: columns, page: page, root: root, place: place)
+                    .modifier(SongSlotPlace(slot: slot, height: CGFloat(SongBlock.size) * columns.rowHeight))
+            }
+        }
+    }
 }
 
 private struct SongSlotPlace: ViewModifier {
@@ -632,6 +657,8 @@ struct SongHeader: View {
 
     /// Cómo estaban al empezar a arrastrar: cada paso se cuenta desde ahí.
     @State private var before: SongColumns?
+    /// Lo de arrastrar se pone cuando la página ya se ve.
+    @State private var canResize = false
 
     var body: some View {
         let height = SongColumns.headerHeight(columns.scale)
@@ -643,13 +670,14 @@ struct SongHeader: View {
             }
             ForEach(columns.columns, id: \.field) { column in divider.frame(height: height).offset(x: column.x) }
             if let last = columns.columns.last { divider.frame(height: height).offset(x: last.x + last.width) }
-            if page != nil { ForEach(columns.columns, id: \.field) { column in handle(column).frame(width: Self.grip, height: height).offset(x: column.x + column.width - Self.grip / 2) } }
+            if canResize { ForEach(columns.columns, id: \.field) { column in handle(column).frame(width: Self.grip, height: height).offset(x: column.x + column.width - Self.grip / 2) } }
         }
         .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .topLeading)
         .overlay(alignment: .bottom) { Rectangle().fill(.separator).frame(height: 1) }
         // Tapa lo que pasa por debajo, también detrás de la barra de herramientas.
         .background(.background, ignoresSafeAreaEdges: [.top, .horizontal])
         .accessibilityHidden(page == nil)
+        .onAppear { if page != nil { AfterCommit.run { canResize = true } } }
     }
 
     private var divider: some View { Rectangle().fill(.separator).frame(width: 1).padding(.vertical, 5).allowsHitTesting(false) }
