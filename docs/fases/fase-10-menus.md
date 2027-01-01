@@ -55,7 +55,7 @@ El contenido de cada menú está en `Support/MenuBar.swift`, y el de «Canción�
 | File | New ▸ (Playlist… ⌘N, Playlist from Selection… ⇧⌘N, Playlist Folder…) \| Close ⌘W \| *Sidebar Item ▸* |
 | View | Sort By ▸ \| (i) Find ⌥⌘F \| Show Playing Next ⌥⌘U, Show Lyrics ⌃⌘U \| *barra lateral ⌃⌘S* \| *traducción y pronunciación de la letra* \| *tamaño del texto* \| *panel de rendimiento ⇧⌘D* \| Enter Full Screen |
 | Song | Add to Playlist ▸ \| (i) Share ▸ \| Play Next, Add to Queue, Create Station \| Get Info… ⌘I \| (i) Show Artist in Library, (i) Show Album in Library, (i) Show in Apple Music, (i) Show in Playlist ▸ \| Remove from Playlist, Delete from Library \| *Current Song ▸* |
-| Controls | Play ␣, Stop ⌘., Next Track ⌘→, Previous Track ⌘←, Go to Current Song ⌘L \| volumen: ⌘↑, ⌘↓, ⇧⌘↑, ⇧⌘↓ \| (i) Shuffle ▸, (i) Repeat ▸ \| Back ⌘[ \| *avanzar y retroceder 10 segundos* |
+| Controls | Play ␣, Stop ⌘., Next Track ⌘→, Previous Track ⌘←, Go to Current Song ⌘L \| volumen: *⌘↑*, *⌘↓*, ⇧⌘↑, ⇧⌘↓ \| (i) Shuffle ▸, (i) Repeat ▸ \| Back ⌘[ \| *avanzar y retroceder 10 segundos* |
 | Account | Account Settings…, Sign Out… |
 | *Go* | *Forward ⌘], Reload ⌘R, Search ⌘F* \| *las secciones* |
 | Window | lo del sistema \| (i) Presto ⌘0, (i) MiniPlayer ⌥⌘M \| Switch to MiniPlayer ⇧⌘M, Now Playing ⇧⌘F \| *Keep MiniPlayer on Top* \| Bring All to Front |
@@ -63,15 +63,17 @@ El contenido de cada menú está en `Support/MenuBar.swift`, y el de «Canción�
 
 - **Canción.** Las de Música están siempre, y apagadas si no se pueden dar: sin nada elegido, todas. Las que solo tiene Presto o solo valen a veces (reproducir, añadir a la biblioteca, favorita, sugerir menos, fijar, mover, ir al álbum, ir al artista) salen cuando sirven para lo elegido.
 - **Mostrar en playlist** usa las listas que ya están en el Mac: una playlist que no se ha abierto ni descargado no sale.
-- **Detener** para y vacía la cola, también lo que ya había sonado de esa lista.
+- **Detener** para y vuelve al principio de la canción. La cola se queda entera, también lo añadido a mano, y al reproducir sigue por ahí. Una tarjeta que se estuviera cargando ya no suena. Una emisora solo se calla.
+- **⌘.** es también cancelar en todo macOS: con una hoja, una alerta o una pregunta delante la cierra, y escribiendo en un campo hace lo que Escape. Solo detiene si no hay nada que cancelar (`PlayerKeyGuard`).
+- **⌘N y ⇧⌘N** se apagan con una hoja o una pregunta delante: la suya no podría salir.
 - **Cerrar sesión** abre los Ajustes de Presto y pregunta allí, que es donde se explica qué se borra. En el menú no salen ni el nombre ni el correo.
 - **«Atrás» y «Buscar» en la página** han salido de «Ir», que es solo de Presto: ahora están donde Música.
 - **«Genius Shuffle»** va detrás de «Previous Track». El sitio está señalado en `PlayerCommands.swift`.
-- **Ayuda** abre en el navegador el README y [ATAJOS.md](../ATAJOS.md) ([SHORTCUTS.md](../SHORTCUTS.md) en inglés). Mientras el repositorio sea privado, solo los ve quien tenga acceso.
+- **Ayuda** abre en el navegador el README y [ATAJOS.md](../ATAJOS.md) ([SHORTCUTS.md](../SHORTCUTS.md) en inglés). El repositorio es público: los ve cualquiera.
 
-**Atajos.** Ninguno de los que había cambia de tecla. Son nuevos ⌘N, ⌘. y ⌘?.
+**Atajos.** Ninguno de los que había cambia de tecla. Son nuevos ⌘N, ⌘. y ⌘?. ⌘↑ y ⌘↓ para el volumen son de Presto.
 
-**Lo que no se puede imitar.** SwiftUI pone los menús propios detrás de «View», así que «Song» no puede ir antes, como en Música.
+**Lo que no se puede imitar.** SwiftUI pone los menús propios detrás de «View», así que «Song» no puede ir antes, como en Música. Y entre «New» y «Close» deja un separador que Música no tiene: con «New» en el grupo de «Close», el separador sube al principio del menú. Quitarlo obligaría a rehacer a mano el «Close» del sistema.
 
 ## 4. Lo nuevo
 
@@ -80,7 +82,7 @@ El contenido de cada menú está en `Support/MenuBar.swift`, y el de «Canción�
 | Aleatorio en un álbum o una playlist | `PageSource.shuffle(_:)`. Si faltan canciones, espera a tenerlas todas y mientras enseña la tarjeta cargando |
 | Mostrar álbum en la biblioteca | Abre el álbum de la biblioteca. En una canción, el suyo |
 | Mostrar en Apple Music | Abre en Presto la página del catálogo. No abre la app Música |
-| Añadir a una playlist, para una playlist entera y para un álbum sin abrir | Se piden antes todas las canciones; si no llegan, no se añade ninguna y se avisa |
+| Añadir a una playlist, para una playlist entera y para un álbum sin abrir | Se piden antes todas las canciones, y mientras llegan se ve un aviso de que se está en ello. Si no llegan, no se añade ninguna y se dice. Se mandan de cien en cien y en orden: si una tanda falla no se manda ninguna más, y se dice cuántas han entrado de cuántas |
 | Menú de las emisoras | Reproducir y compartir |
 | «Compartir álbum…» y los demás | Antes decía «Compartir» a secas |
 
@@ -98,6 +100,7 @@ El contenido de cada menú está en `Support/MenuBar.swift`, y el de «Canción�
 | Song: película, programa de TV, descargar | No están en Presto |
 | View: View Options, Status Bar | No hay columnas que elegir ni barra de estado |
 | Account: familia, notificaciones, privacidad, autorizaciones, canjear, lista de deseos, compras, descargas | Son de la tienda y de la cuenta de Apple |
+| Help: Apple Service and Support | Es la asistencia de Apple, que no atiende a Presto |
 | Window: Equalizer, Activity, Visualizer | No existen en Presto |
 | Suggest Less en álbumes y playlists | **Propuesta.** La API documenta valorarlos, pero solo se ha comprobado con una canción ([../API-SIN-DOCUMENTAR.md](../API-SIN-DOCUMENTAR.md)). Haría falta probarlo con una cuenta y guardar la marca también para ellos |
 
@@ -105,14 +108,15 @@ El contenido de cada menú está en `Support/MenuBar.swift`, y el de «Canción�
 
 - Las acciones de VoiceOver salen de la misma lista y en el mismo orden, sin separadores. Las que se ofrecen con VoiceOver apagado están escritas a mano, por no ordenar una lista en cada fila que aparece; una prueba vigila que sigan el orden.
 - **SwiftUI da las acciones al sistema al revés de como se escriben** (visto en macOS 27.3, leyendo lo que recibe la accesibilidad del sistema). Por eso en el código van de la última a la primera. Antes salían del revés: «Eliminar de la playlist» era la primera.
+- Los diálogos que piden un nombre empiezan con el cursor en él, también con «Navegación con teclado» encendida, que le daba el foco a un botón. El campo se busca con AppKit: `@FocusState` no llega a los de una alerta.
 - ⌘I sigue en «Canción»; con varias elegidas sale apagada, en su grupo.
 
 ## 7. Pruebas
 
 `MenuOrderTests` fija la lista exacta, con sus separadores, de cada tipo de elemento, y monta el menú del sistema para mirar separadores, iconos y submenús. `MenuBarTests` hace lo mismo con cada menú de la barra, con y sin selección. `MusicLinksTests`, `LivePagePlaybackTests` y `LibraryEditingPageTests` cubren las páginas de la biblioteca y del catálogo, el aleatorio y añadir una playlist o un álbum enteros.
 
-- `swift test` entero: pasa todo menos dos pruebas que esta rama no toca y que `c8e303e` ya corrige en `fase-8-interfaz` (aquí no está ese cambio, así que no se ha visto pasar las dos): el informe de los saltos (`JumpCheckTests`) y la línea de tiempo del vídeo (`VideoTests`).
-- Autotest, en segundo plano y sin fallos: `menubar`, `menu`, `selection`, `mini`, `settings`, `info`, `pages`, `drag`, `sidebar`, `artists`, `search`, `player` y `lyrics`. `menubar` mira además que en la barra real no haya atajos repetidos ni separadores sueltos.
+- `swift test` entero: 2330 pruebas sin fallos, de las que 13 se saltan: piden red o datos de una cuenta.
+- Autotest, en segundo plano y sin fallos: `menubar`, `menu`, `selection`, `mini`, `info`, `pages`, `drag`, `sidebar`, `search` y `player`. `menubar` mira además que en la barra real no haya atajos repetidos ni separadores sueltos, que al pedir un nombre se empiece escribiéndolo y que ⌘. cierre la pregunta y «Obtener información» sin tocar la música. Con la app detrás, los menús que dependen de la ventana activa están apagados: que ⌘. detiene y que ⌘N se apaga con una hoja delante lo cubren las pruebas, no el autotest. `settings`, `artists` y `lyrics` se pasaron antes de los últimos arreglos.
 
 ## 8. Sin comprobar
 
@@ -122,6 +126,6 @@ El contenido de cada menú está en `Support/MenuBar.swift`, y el de «Canción�
 - Nada se ha probado con una cuenta. Que la dirección `music.apple.com/{país}/station/{id}` abre la emisora se ha visto con una pública (Apple Music 1), no con una personal.
 - El menú de la app real, con los ojos y con VoiceOver.
 - «Enter Full Screen»: la pone macOS al final de «View» y en segundo plano no sale.
-- Pulsar los atajos nuevos con la ventana delante. ⌘. también cierra diálogos en macOS: con uno abierto debería cerrarlo y no parar la música.
+- Pulsar los atajos nuevos con la ventana delante: el autotest los manda con la app detrás, también ⌘. con un diálogo abierto.
 - Detener con música de verdad: solo se ha probado con el motor de las pruebas.
 - Las páginas de ayuda en el navegador.
