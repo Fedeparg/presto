@@ -102,6 +102,17 @@ struct LibraryMixTests {
         for index in openers.indices { #expect(!openers[(index + 1)...].prefix(5).contains(openers[index])) }
     }
 
+    @Test("Lo que se acaba de oír sale menos, también si se puso desde el catálogo", arguments: [false, true])
+    func justHeard(fromCatalog: Bool) throws {
+        // Todas pegan igual: sin restar nada, la mitad de cada mezcla sería de lo ya oído.
+        let songs = (0..<200).map { LibraryMixSong(id: "i.\($0)", title: "Tema \($0)", artist: "Artista \($0)", genre: "Pop", year: 2000, catalogID: "\(9_000 + $0)") }
+        let heard = songs.prefix(100), past = LibraryMix.Past(stale: Set(heard.map { fromCatalog ? $0.catalogID! : $0.id })), ids = Set(heard.map(\.id))
+        for seed in 0..<10 as Range<UInt64> {
+            let mix = try #require(start(songs, past: past, seed: seed))
+            #expect(!ids.contains(mix.seed) && ids.intersection(mix.songs).count <= 6, "\(ids.intersection(mix.songs).count)")
+        }
+    }
+
     @Test("La primera es del gusto del usuario: las favoritas y los artistas de los que guarda mucho salen más")
     func taste() throws {
         // La mitad son sueltas; de Ana hay cien, y cinco favoritas.

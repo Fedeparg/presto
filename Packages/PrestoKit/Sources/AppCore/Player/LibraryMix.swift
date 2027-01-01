@@ -30,7 +30,8 @@ struct LibraryMix {
     struct Past {
         /// Las que ya están en esta mezcla: no vuelven a salir.
         var used: Set<String> = []
-        /// Las de las últimas mezclas y las que se acaban de oír: salen menos.
+        /// Las de las últimas mezclas y las que se acaban de oír: salen menos. Valen el identificador de la biblioteca y el
+        /// del catálogo, que es el que lleva lo que se ha puesto desde un álbum de Apple Music o una playlist.
         var stale: Set<String> = []
         /// Las que han abierto las últimas mezclas, la más reciente al final.
         var seeds: [String] = []
@@ -164,7 +165,7 @@ struct LibraryMix {
         let tailArtists = Set(past.tail.compactMap { places[$0] }.flatMap { artists[$0] })
         // Lo que se pide se va soltando si la biblioteca no da para tanto. Lo último, no repetir la de la vez anterior.
         let rules: [(Int) -> Bool] = [
-            { song in !recentSeeds.contains(song) && !artists[song].contains { recentArtists.contains($0) || tailArtists.contains($0) } && !past.stale.contains(songs[song].id) },
+            { song in !recentSeeds.contains(song) && !artists[song].contains { recentArtists.contains($0) || tailArtists.contains($0) } && !isStale(song, past.stale) },
             { song in !recentSeeds.contains(song) && !artists[song].contains(where: tailArtists.contains) },
             { song in !recentSeeds.contains(song) },
             { song in song != last.last },
@@ -182,11 +183,15 @@ struct LibraryMix {
         return best.song
     }
 
+    private func isStale(_ song: Int, _ stale: Set<String>) -> Bool {
+        stale.contains(songs[song].id) || songs[song].catalogID.map(stale.contains) ?? false
+    }
+
     /// Al azar, pero cuanto más pega una canción más fácil es que salga.
     private func choose(_ length: Int, from candidates: [Int], scores: [Double], stale: Set<String>, with first: Int? = nil, using random: inout some RandomNumberGenerator) -> [Int] {
         guard length > 0 else { return [] }
         let keys = candidates.indices.map { index in
-            (scores[index] - (stale.contains(songs[candidates[index]].id) ? Self.staleness : 0)) / Self.temperature + Self.noise(&random)
+            (scores[index] - (isStale(candidates[index], stale) ? Self.staleness : 0)) / Self.temperature + Self.noise(&random)
         }
         var chosen: [Int] = [], spare: [Int] = [], taken: Set<String> = [], counts: [Int: Int] = [:]
         for artist in first.map({ artists[$0] }) ?? [] { counts[artist] = 1 }
