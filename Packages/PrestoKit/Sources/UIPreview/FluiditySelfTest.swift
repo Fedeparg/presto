@@ -218,6 +218,8 @@ enum FluiditySelfTest {
         }
         show(name + ", a 25.000 pt/s, bajar", down)
         show(name + ", a 25.000 pt/s, volver", up)
+        await SelfTest.pause(3000)
+        print("      tres segundos después, \(text(MemoryProbe.footprintMB())) MB")
     }
 
     /// Como `fillCovers`, con las de toda la lista.

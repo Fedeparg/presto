@@ -104,7 +104,7 @@ enum ListSelfTest {
             total.sort()
             print("  \(name) entre 3.000: hilo principal, mediana \(format(main[8])), máximo \(format(main[15])); en verse, mediana \(format(total[8])), máximo \(format(total[15]))")
             check("\(name) entre 3.000 cabe normalmente en un fotograma de 60 Hz (mediana de \(format(main[8])))", main[8] < 16.7)
-            SelfTest.checkFewBodies("TrackRowContent", atMost: 90, "\(name) solo hace las filas que se ven")
+            SelfTest.checkFewBodies("SongDrawing", atMost: 30, "\(name) solo hace las filas que se ven")
         }
         UIAutomation.findInPage("")
         await SelfTest.pause(300)
