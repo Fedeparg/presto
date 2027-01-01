@@ -80,7 +80,7 @@ El sistema construye las órdenes de un menú de la barra aunque nadie lo abra, 
 
 - Con la ventana aparcada, en tirones (despacio / bajar / volver): 19 / 64 / 42 → 8 / 20 / 22. La peor vuelta, de 33 ms a 16.
 - Las flechas del teclado piden la fila de la tarjeta, no la tarjeta, que puede no haberse montado.
-- Al cambiar el número de columnas (al abrir la cola, al estrechar la ventana) las filas son otras y se crean tarjetas nuevas. El sistema no sabe seguir por donde se iba, así que lo hace la página: `GridPlace` recuerda la primera tarjeta a la vista y se vuelve a ella, y el teclado vuelve a la tarjeta en la que estaba. Mientras cambian las columnas, el teclado se queda sin dueño una o dos décimas de segundo.
+- Al cambiar el número de columnas (al abrir la cola, al estrechar la ventana) las filas son otras y se crean tarjetas nuevas. El sistema no sabe seguir por donde se iba, así que lo hace la página: `GridPlace` recuerda la primera tarjeta que se ve entera y se vuelve a ella, y el teclado vuelve a la tarjeta en la que estaba. Mientras cambian las columnas, el teclado se queda sin dueño una o dos décimas de segundo.
 - Para que las tarjetas nuevas no parpadeen, `LastArtwork` deja ver la misma carátula a otro tamaño mientras llega la suya. No retiene ninguna imagen: vale lo que tenga ya otra vista o la caché.
 
 ## 4. El banco
@@ -120,6 +120,8 @@ Se solapan en parte, y son de una sola muestra de 14 s (`sample` frena la app: s
 
 Al abrir un álbum, los 50–75 ms hasta el primer cambio son SwiftUI montando la página entera. No hay ninguna pieza que destaque.
 
+**Al abrir o cerrar la cola la página se corre hasta una fila.** Las columnas cambian a media animación y las tarjetas siguen cambiando de tamaño después, así que lo de arriba ocupa otra cosa. No se acumula: abriendo y cerrando tres veces se sigue en el mismo sitio. La rejilla de antes también se corría, hasta una fila en cada ida y vuelta, según la pasada que se midió. Se probó a devolver la página a su sitio hasta que acabara la animación y quedaba clavada en un punto de la lista, pero en otro elegía otra tarjeta y algún desplazamiento posterior no surtía efecto: no se ha dejado.
+
 ## 6. Sin comprobar
 
 - **La app real**, con su biblioteca y la red. Aquí las carátulas se generan en el Mac y no hay descargas ni sincronización a la vez.
@@ -131,7 +133,7 @@ Al abrir un álbum, los 50–75 ms hasta el primer cambio son SwiftUI montando l
 
 ## 7. Pruebas y cómo deshacerlo
 
-- `CardGridTests`: filas, montar solo lo que se ve, llegar con las flechas a una fila que no está, no perder ni el sitio ni el teclado al cambiar las columnas, y que una carátula nueva ni parpadee ni se retenga.
+- `CardGridTests`: filas, montar solo lo que se ve, llegar con las flechas a una fila que no está, no perder ni el sitio ni el teclado al cambiar las columnas, corte por donde corte el borde a la fila de arriba, y que una carátula nueva ni parpadee ni se retenga.
 - `RestingHoverTests`: el ratón con la página quieta y en marcha, también en las filas de canciones y en las tarjetas de verdad.
 - `PageToolbarTests`: el menú «…» no se llena con el botón, y no se espera con el ratón encima, con el teclado en la barra ni con VoiceOver.
 - Cada una falla si se quita lo que comprueba: se ha probado quitándolo.
