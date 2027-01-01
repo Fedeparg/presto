@@ -15,7 +15,7 @@ extension MountedTests {
                 pins: [], account: SidebarAccount(name: name)
             )
             let root = RootModel(source: source, initialRoute: .home, isDebugPanelVisible: false, defaults: .temporary())
-            let size = CGSize(width: SidebarRowSize.medium.columnWidth, height: 480)
+            let size = CGSize(width: SidebarWidth.standard, height: 480)
             let mounted = Mounted(SidebarView(root: root).environment(root).environment(\.textScale, textScale), size: size, isAccessible: true)
             defer { mounted.close() }
             await mounted.settle(10)

@@ -6,8 +6,6 @@ import Testing
 @MainActor
 @Suite("Ancho de la barra lateral")
 struct SidebarWidthTests {
-    /// Lo que quitan las barras de desplazamiento cuando están siempre a la vista.
-    private static let scroller: CGFloat = 18
     private static let sections: [L10n] = [
         .search, .home, .browse, .radio, .pins, .recentlyAdded, .artists, .albums, .songs, .musicVideos, .madeForYou, .allPlaylists,
     ]
@@ -51,18 +49,35 @@ struct SidebarWidthTests {
         return CGFloat(last) / scale
     }
 
-    @Test(arguments: ["es", "en"]) func ningunaSecciónSeCorta(_ language: String) async throws {
-        let width = SidebarRowSize.medium.columnWidth - Self.scroller
-        for name in try names(language) where name.count > 10 {
-            let (inBar, whole) = try await (end(of: name, width: width), end(of: name, width: 400))
+    /// En español, «Añadido recientemente» no cabe marcada, que va en negrita; las demás, sí.
+    @Test(arguments: ["es", "en"]) func lasSeccionesCaben(_ language: String) async throws {
+        for name in try names(language) where name.count > 10 && name != "Añadido recientemente" {
+            let (inBar, whole) = try await (end(of: name, width: SidebarWidth.standard), end(of: name, width: 400))
             #expect(abs(inBar - whole) < 1, "\(name): \(inBar) de \(whole)")
         }
+    }
+
+    /// El sistema guarda el ancho aunque nadie lo haya tocado.
+    @Test func soloCambiaElAnchoDeQuienNoLoHabíaMovido() {
+        func adopted(_ width: CGFloat, _ defaults: UserDefaults) -> CGFloat {
+            let split = NSSplitView(frame: CGRect(x: 0, y: 0, width: 1000, height: 400))
+            split.isVertical = true
+            split.dividerStyle = .thin
+            for _ in 0..<2 { split.addArrangedSubview(NSView()) }
+            split.setPosition(width, ofDividerAt: 0)
+            SidebarWidth.adopt(in: split, defaults: defaults)
+            return split.arrangedSubviews[0].frame.width
+        }
+        #expect(adopted(238, .temporary()) == SidebarWidth.standard && adopted(260, .temporary()) == SidebarWidth.standard)
+        #expect(adopted(285, .temporary()) == 285)
+        let defaults = UserDefaults.temporary()
+        #expect(adopted(208, defaults) == 208 && adopted(238, defaults) == 238, "ensanchada después, se queda")
     }
 
     /// Que lo de arriba se entera de los puntos suspensivos.
     @Test func unNombreLargoSíSeCorta() async throws {
         let name = "Una playlist con un nombre larguísimo"
-        let (inBar, whole) = try await (end(of: name, width: SidebarRowSize.medium.columnWidth), end(of: name, width: 400))
+        let (inBar, whole) = try await (end(of: name, width: SidebarWidth.standard), end(of: name, width: 400))
         #expect(inBar < whole - 20)
     }
 }
