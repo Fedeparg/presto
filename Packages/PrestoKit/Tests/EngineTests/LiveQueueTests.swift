@@ -51,6 +51,27 @@ struct LiveQueueTests {
         #expect(service.earlyJumps.isEmpty && service.hangs.isEmpty)
     }
 
+    /// Con solo cuatro detrás, a la quinta salía una cola nueva, y otra por cada pulsación mientras cargaba.
+    @Test("Doce «siguiente» seguidas: ni una cola nueva", arguments: [60, 150, 300, 700, 1200], [45, 300])
+    func longSkipping(pause: Int, editTime: Int) async {
+        engine.play(tracks("ABCDEFGHIJKLMNOP"))
+        await clock.advance(by: .seconds(6))
+        service.editTime = .milliseconds(editTime)
+        service.clearLog()
+        for title in "BCDEFGHIJKLM".map(String.init) {
+            let sent = service.log.count
+            engine.skipToNext()
+            // Las ocho primeras ya las tiene el servicio: salen en el acto.
+            if title <= "I" { #expect(service.log.count == sent + 2, "\(title): \(service.log)") }
+            await clock.advance(milliseconds: pause)
+            #expect(engine.currentTrack?.title == title)
+        }
+        await clock.advance(by: .seconds(2))
+        #expect(!service.log.contains { $0.hasPrefix("cola") || $0 == "pausa" }, "\(service.log)")
+        #expect(service.currentTitle?.title == "M" && engine.status == .playing && service.heard.last == "M")
+        #expect(service.earlyJumps.isEmpty && service.hangs.isEmpty && service.aborts.isEmpty)
+    }
+
     @Test("«Siguiente» con la anterior aún sin sonar sale en el acto")
     func secondSkipLeavesAtOnce() async {
         engine.play(tracks("ABCDEFGH"))
@@ -80,7 +101,7 @@ struct LiveQueueTests {
         #expect(service.log == ["elegir B", "sonar"])
         await clock.advance(by: .seconds(4))
         #expect(service.heard == ["B"] && engine.currentTrack?.title == "B" && engine.status == .playing)
-        #expect(service.entries.map(\.id).joined().hasSuffix("ABCDEF"), "\(service.entries.map(\.id))")
+        #expect(service.entries.map(\.id).joined().hasSuffix("ABCDEFGH"), "\(service.entries.map(\.id))")
         #expect(service.earlyJumps.isEmpty && service.hangs.isEmpty)
     }
 
@@ -94,6 +115,22 @@ struct LiveQueueTests {
         engine.skipToNext()
         await clock.advance(by: .seconds(1))
         #expect(service.log == ["siguiente", "sonar"] && service.heard == ["Z"] && service.earlyJumps.isEmpty)
+    }
+
+    /// El segundo salto contesta en el acto, y el primero aún no: la cola no se puede tocar.
+    @Test("Otra orden de saltar con la primera sin contestar: la cola no se cambia hasta que conteste")
+    func editWaitsForEveryJump() async {
+        engine.play(tracks("ABCDEFGH"))
+        await clock.advance(by: .seconds(6))
+        service.nextTime = .milliseconds(400)
+        engine.skipToNext()
+        await clock.advance(milliseconds: 10)
+        engine.pause()
+        engine.skipToNext()
+        await clock.advance(milliseconds: 20)
+        engine.playNext([track("Z")])
+        await clock.advance(by: .seconds(2))
+        #expect(service.aborts.isEmpty && service.entries.map(\.id).contains("Z"), "\(service.aborts) \(service.log)")
     }
 
     /// El dueño lo cerró así: muchas «siguiente» seguidas y pausar.
@@ -220,5 +257,31 @@ struct LiveQueueTests {
         engine.play(tracks("XYZ"))
         await clock.advance(by: .seconds(7))
         #expect(service.log.contains("cola XYZ") && engine.currentTrack?.id == "X" && service.currentTitle?.title == "X" && engine.status == .playing)
+    }
+
+    // MARK: Apretar el botón del ratón
+
+    @Test("Al apretar el botón se prepara ya lo que tiene debajo, y el clic solo espera lo que le falte")
+    func mouseDownPreparesAtOnce() async {
+        await start("ABC")
+        engine.prepare(track("X"))
+        await clock.advance(milliseconds: 20)
+        #expect(service.editCount == 0)
+        engine.prepareNow()
+        await clock.advance(milliseconds: 5)
+        #expect(service.entries.map(\.id).contains("X"))
+        await clock.advance(milliseconds: 75)
+        engine.play(tracks("XYZ"))
+        #expect(service.log == ["siguiente", "sonar"], "sin esperar: ya está")
+        await clock.advance(by: .seconds(4))
+        expect("X", 3...5, playing: true)
+        #expect(service.aborts.isEmpty && service.earlyJumps.isEmpty)
+        // Sin nada debajo, o con la fila ya dejada, no hace nada.
+        let edits = service.editCount
+        engine.prepare(track("W"))
+        engine.cancelPreparation()
+        engine.prepareNow()
+        await clock.advance(milliseconds: 50)
+        #expect(!service.entries.map(\.id).contains("W") && service.editCount == edits)
     }
 }

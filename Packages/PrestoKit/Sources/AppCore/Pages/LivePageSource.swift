@@ -247,6 +247,24 @@ public final class LivePageSource: PageSource {
 
     public func cancelPreparation(of track: TrackRow) { player?.cancelPreparation(of: track) }
 
+    public func preparePlayAll(in route: Route, isInside: Bool) {
+        // Solo si ya está en memoria: pasar el ratón no lee del disco.
+        prepareFirst(of: loaders[route]?.cachedState()?.content, for: "page:\(route.name)", isInside: isInside)
+    }
+
+    public func preparePlay(_ card: MediaCard, isInside: Bool) {
+        let content: PageContent? = switch card.playable {
+        case .track(let row): .tracks(title: card.title, [row])
+        case .tracks(let rows): .tracks(title: card.title, rows)
+        default: card.route.flatMap { loaders[$0]?.cachedState()?.content }
+        }
+        prepareFirst(of: content, for: "card:\(card.id)", isInside: isInside)
+    }
+
+    private func prepareFirst(of content: PageContent?, for id: String, isInside: Bool) {
+        if isInside { player?.prepareFirst(of: content, for: id) } else { player?.cancelPreparation(for: id) }
+    }
+
     public func playAll(in route: Route, shuffled: Bool) {
         let state = cachedState(for: route)
         // Para barajar hacen falta todas: con las primeras, sonarían siempre antes que las demás.

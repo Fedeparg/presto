@@ -153,6 +153,11 @@ public final class AppEnvironment {
 
     /// Con la primera página ya pintada.
     func warmUpPlayer() {
+        // Apretar el botón del ratón es la primera noticia de un clic. No se queda con él: solo mira.
+        NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [player] event in
+            MainActor.assumeIsolated { player.mouseDown() }
+            return event
+        }
 #if !PRESTO_PUBLICA
         // Para medir el primer clic sin esto.
         if ProcessInfo.processInfo.environment["PRESTO_COLD_PLAYER"] == "1" { return }
