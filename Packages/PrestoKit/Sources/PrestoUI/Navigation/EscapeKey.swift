@@ -79,6 +79,11 @@ extension MiniPlayerModel: EscapeHandling {
     }
 }
 
+extension InfoModel: EscapeHandling {
+    var takesEscape: Bool { true }
+    func escape() { close() }
+}
+
 /// Escape en toda la ventana, esté donde esté el foco: la acción de cancelar del sistema.
 ///
 /// Desactivada, la tecla sigue su camino hasta quien le toque. Los menús, avisos y ventanas

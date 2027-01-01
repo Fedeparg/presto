@@ -355,8 +355,8 @@ struct PlayerBarModelTests {
             try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: 0, context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: 47))
         }
         final class Window: NSWindow {
-            var sheet: NSWindow?
-            override var attachedSheet: NSWindow? { sheet }
+            var above: NSWindow?
+            override var attachedSheet: NSWindow? { above }
         }
         final class Sheet: NSWindow {
             override var isSheet: Bool { true }
@@ -375,7 +375,7 @@ struct PlayerBarModelTests {
 
         let sheet = Sheet(contentRect: CGRect(x: 0, y: 0, width: 100, height: 50), styleMask: [.titled], backing: .buffered, defer: false)
         sheet.isReleasedWhenClosed = false
-        window.sheet = sheet
+        window.above = sheet
         let cancel = PlayerKeyGuard.cancelling(period, in: window)
         #expect(cancel?.characters == "\u{1b}" && cancel?.windowNumber == sheet.windowNumber && cancel?.modifierFlags.contains(.command) == false)
         #expect(PlayerKeyGuard.cancelling(period, in: sheet) != nil)

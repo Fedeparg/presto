@@ -34,7 +34,7 @@ struct InfoPanel: View {
                     Button { model.close() } label: { Text(verbatim: L10n.infoDone.text).prestoFont(.body) }
                 }
             }
-            .onExitCommand { model.close() }
+            .background { EscapeKey(model: model) }
         }
     }
 

@@ -60,8 +60,14 @@ final class PlayerKeyGuard {
     func start() {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            let cancel = MainActor.assumeIsolated { Self.cancelling(event, in: NSApp.modalWindow ?? NSApp.keyWindow ?? UIAutomation.keyWindow) }
-            if let cancel { return cancel }
+            let isCancelled = MainActor.assumeIsolated {
+                let window = NSApp.modalWindow ?? NSApp.keyWindow ?? UIAutomation.keyWindow
+                guard let cancel = Self.cancelling(event, in: window), let target = cancel.window else { return false }
+                // Como hace el sistema: primero los botones de cancelar y, si no hay, quien tenga el foco.
+                if !target.performKeyEquivalent(with: cancel) { target.sendEvent(cancel) }
+                return true
+            }
+            if isCancelled { return nil }
             let isHandled = MainActor.assumeIsolated {
                 guard let text = NSApp.keyWindow?.firstResponder as? NSText, text.isEditable,
                       Self.isPlayerShortcut(keyCode: event.keyCode, modifiers: event.modifierFlags) else { return false }
