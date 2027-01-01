@@ -14,6 +14,7 @@ Rama `trabajo/fase-10-tinte`. Equipo: macOS 27.3, pantalla con HDR. Todo con `UI
 | La cápsula en modo claro | Siempre clara | Oscura, con el texto blanco, sobre un álbum oscuro |
 | Texto de la página | El del sistema, blanco o negro | El color de la página, más claro u oscuro en una cantidad fija |
 | Fila elegida en un álbum | El azul del sistema para listas, `0063e1` | El de énfasis, `0070f4` |
+| Títulos de la barra lateral | Los que pone la lista, 2,2:1 sobre una página blanca | El secundario del sistema, 3,1:1, que es el de Música en claro y en oscuro |
 | Estrella de una favorita | Amarilla en todas partes, y en la cápsula no salía | Gris en los álbumes con color; amarilla en las demás listas y en la cápsula |
 | Duración de una canción | Cortada al segundo | Redondeada |
 | Ancho de la barra lateral | 238 puntos, 260 con los iconos grandes | 208, como la de Música |
@@ -28,7 +29,7 @@ El color que Apple manda con la carátula, pasado a [OKLab](https://bottosson.gi
 | `3a3b55` | `2a2b44` | `2a2b44` |
 | `0f1116` | `101216` | `0f1116` |
 
-Es el mismo dato en el catálogo y en la biblioteca, así que no depende de desde dónde se abra.
+Lo de la biblioteca llega de Apple sin ese color. Se usa el de la carátula del catálogo, que viene en la misma respuesta, y se guarda con lo demás: la página sale ya con él. Una playlist guardada antes sin color lo coge la primera vez que se abre.
 
 - **En modo claro** el color de la página es el de Apple. En los dos álbumes comparados sale el de Música, y el de las columnas también: `898d9e` en el oscuro y `eeeeee` en el blanco.
 - **Una carátula ya más oscura** se queda con su color, como en el tercer álbum.
@@ -63,7 +64,22 @@ Los iconos sobre un álbum oscuro no llegan a 3:1 en ninguna de las dos apps. Ll
 
 Sobre un álbum de color medio, el botón encendido de la cápsula se queda entre 3:1 y 4,5:1: más blanco no se distinguiría de los apagados.
 
+En una página sin color y en modo oscuro también se aclara, que en Música es `6eb0ec`. En modo claro se queda el de énfasis.
+
+El «…» de las canciones va del gris de la duración; en Música, `808080` en el blanco y `777e8e` en el oscuro. La tabla de Canciones lo lleva en el de énfasis, también como Música.
+
 La estrella, gris en las filas de un álbum con color, es amarilla en la misma Música en la biblioteca por artistas y en la cápsula. En la cápsula solo sale si la canción es favorita, y no se pulsa.
+
+## Lo que cuesta cambiar de álbum
+
+Hilo principal por cambio, mediana de 24, en Release y alternando esta rama con `77806d45`, que es de antes del tinte y de lo demás de esta tanda:
+
+| | Sin panel | Con la letra | Capas | Pintados |
+| --- | --- | --- | --- | --- |
+| `77806d45` | 68, 109 y 107 ms | 100, 113 y 112 ms | 219 | 3 |
+| Ahora | 67, 111 y 114 ms | 71, 113 y 122 ms | 228 | 3 |
+
+Entre pasadas hay más diferencia que entre versiones: el Mac estaba en uso. No se ve que cueste más, y tampoco se puede descartar que sean unos milisegundos.
 
 ## El ancho de la barra lateral
 

@@ -1,8 +1,8 @@
 import MapKit
 import PrestoUI
 
-/// Las ciudades de Mapas de Apple. Lo que se escribe en el campo se le manda a Apple para que proponga; la ubicación
-/// del Mac, no.
+/// Las ciudades de Mapas de Apple. Lo que se escribe en el campo se le manda a Apple para que proponga. Aquí la ubicación del
+/// Mac no interviene: de ella solo se pregunta el nombre, en `MapPlaces`.
 @MainActor
 final class MapCities: NSObject, CitySearching {
     private let makeCompleter: @MainActor () -> MKLocalSearchCompleter

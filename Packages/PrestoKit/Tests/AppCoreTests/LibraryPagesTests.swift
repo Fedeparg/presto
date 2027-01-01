@@ -299,6 +299,7 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
         guard case .detail(let header, let rows, _) = fixture.pages.cachedState(for: route)?.content else { Issue.record("Falta la playlist"); return }
         #expect(header.subtitle == "Quien la firma" && header.footnote == nil && rows.count == 100, "con parte de las pistas no se dice cuánto dura")
         #expect(!header.hasAllTracks)
+        #expect(header.artwork?.backgroundHex == "405060" && fixture.music.requestCount == 0, "el color del catálogo, ya guardado: la página no sale antes sin él")
 
         fixture.music.change { $0.edit(playlist: "p.2") { $0.tracks.removeFirst(30) } }
         let states = await collect(fixture.pages.states(for: route)) { $0.content?.trackTitles.count == 200 }

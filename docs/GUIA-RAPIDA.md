@@ -34,7 +34,7 @@ El autotest y las capturas de UIPreview se ejecutan **en segundo plano**: la ven
 
 Si tienes una app a pantalla completa, la ventana aparece igualmente en el espacio que estás viendo. Si no lo consigue, el autotest acaba enseguida con código 2 y un solo mensaje: sal de la pantalla completa y repítelo.
 
-Para lanzar dos copias a la vez, dale a cada ejecutable un nombre distinto. Las preferencias van con el nombre, y si coinciden se estorban.
+Para lanzar dos copias a la vez, dale a cada ejecutable un nombre distinto. Las preferencias van con el nombre, y si coinciden se estorban. El autotest no empieza si ya hay otro con el mismo.
 
 ## Medir
 
@@ -64,7 +64,7 @@ Para lanzar dos copias a la vez, dale a cada ejecutable un nombre distinto. Las 
 | Que al abrir y cerrar un panel no se vea antes cómo va a quedar, mirando lo que pinta el sistema | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=panel-jump swift run -c release UIPreview`, con la pantalla encendida |
 | Que pasar de canción no deje la ventana esperando al servidor de ventanas | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=drag-region swift run -c release UIPreview` ([detalle](fases/fase-10-paron.md)) |
 | La letra a pantalla completa, con traducción | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=lyrics-full swift run -c release UIPreview`; con el panel y el relleno, `lyrics`. Capturas: `PRESTO_PLAYER_PANEL=lyrics-full PRESTO_LYRICS=foreign` con `PRESTO_SNAPSHOT`, y `-lyrics.translation YES` para encender la traducción |
-| Los Ajustes | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=settings swift run -c release UIPreview`. Capturas: `PRESTO_SETTINGS=1` con `PRESTO_SNAPSHOT`; los conciertos, con `PRESTO_SETTINGS_BOTTOM=1` y `PRESTO_CONCERTS=ubicacion` (o `negada`, `sin-preguntar`, `buscando`, `vacia`); con `esperando`, Inicio enseña el hueco de la fila mientras llega |
+| Los Ajustes | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=settings swift run -c release UIPreview`. Capturas: `PRESTO_SETTINGS=1` con `PRESTO_SNAPSHOT`; los conciertos, con `PRESTO_SETTINGS_BOTTOM=1` y `PRESTO_CONCERTS=ubicacion` (o `negada`, `sin-preguntar`, `buscando`, `vacia`; y sin ciudad escrita, `sitio`, `sitio-largo`, `sin-nombre`, `buscando-nombre`); con `esperando`, Inicio enseña el hueco de la fila mientras llega |
 | Las capturas del README, sin red ni cuenta y con carátulas dibujadas | `Scripts/screenshots.sh` (`en` o `es` para un solo idioma, y detrás el nombre de una pantalla para repetir solo esa) |
 | UIPreview con el catálogo inventado de las capturas, para mirarlo a mano | `PRESTO_PREVIEW_ARTWORK=generated swift run UIPreview` |
 | El zip de una versión, sin publicarlo | `Scripts/release.sh 0.1.0` |

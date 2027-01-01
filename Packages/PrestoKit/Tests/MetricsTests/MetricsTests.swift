@@ -27,6 +27,20 @@ import Testing
         #expect(Metrics.failures.contains { $0.name == "prueba.fallo" && $0.detail == "detalle" })
     }
 
+    /// Conectar el reproductor o la ubicación puede tardar lo que sea: desde el hilo principal se apunta, con su motivo si lo hay.
+    /// Desde otro hilo no deja rastro.
+    @Test func waitingForAServiceIsNotedOnlyOnTheMainThread() async {
+        func waits(_ what: String) -> [MainThreadWait.Wait] { MainThreadWait.recent.filter { $0.what == what } }
+        await Task.detached { MainThreadWait.watch(.service, "prueba.fuera") {} }.value
+        #expect(waits("prueba.fuera").isEmpty)
+        await MainActor.run {
+            MainThreadWait.watch(.service, "prueba.dentro") {}
+            MainThreadWait.allow("porque sí") { MainThreadWait.watch(.service, "prueba.admitida") {} }
+        }
+        #expect(waits("prueba.dentro").map(\.kind) == [.service] && waits("prueba.dentro").first?.reason == nil)
+        #expect(waits("prueba.admitida").map(\.reason) == ["porque sí"])
+    }
+
     @Test func cpuTimeOfTheSameThread() throws {
         Metrics.begin("prueba.cpu").end()
         #expect(try #require(try last("prueba.cpu").cpuMilliseconds) >= 0)

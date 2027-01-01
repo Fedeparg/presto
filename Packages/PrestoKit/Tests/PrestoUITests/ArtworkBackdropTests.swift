@@ -40,7 +40,7 @@ struct ArtworkBackdropTests {
         #expect(abs(red.luminance - 0.06) < 0.0001 && red.red > red.green && red.green > red.blue && red.blue > 0)
     }
 
-    @Test("En el panel claro lo atenuado llega a 3:1 con cualquier carátula; en el oscuro el fondo sigue siendo oscuro")
+    @Test("En el panel claro lo atenuado se lee como en Música con cualquier carátula, y con «Aumentar contraste» llega a 4,5:1; en el oscuro el fondo sigue siendo oscuro")
     func panel() {
         func panel(_ base: Double, _ cover: BackdropColor, _ scheme: ColorScheme) -> BackdropColor {
             let tint = ArtworkTint.color(cover, in: scheme), part = ArtworkTint.strength(scheme)
@@ -50,8 +50,10 @@ struct ArtworkBackdropTests {
         for cover in covers {
             // Los fondos del sistema en cada aspecto, aproximados.
             let light = panel(0.92, cover, .light), dark = panel(0.12, cover, .dark)
-            let dimmed = text(0, opacity: LyricsStyle.dimmed(.standard, colorScheme: .light), over: light)
-            #expect(BackdropColor.contrast(dimmed.luminance, light.luminance) >= 3, "\(cover)")
+            let dimmed = text(0, opacity: LyricsStyle.dimmed(.standard, colorScheme: .light, isPanel: true) * LyricsTuning.brightest(.light), over: light)
+            #expect(BackdropColor.contrast(dimmed.luminance, light.luminance) >= 2.7, "\(cover)")
+            let plain = text(0, opacity: LyricsStyle.dimmed(.increased, colorScheme: .light, isPanel: true), over: light)
+            #expect(BackdropColor.contrast(plain.luminance, light.luminance) >= 4.5, "\(cover)")
             #expect(dark.luminance < 0.03)
         }
     }

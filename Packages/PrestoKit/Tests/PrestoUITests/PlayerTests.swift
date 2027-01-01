@@ -907,6 +907,27 @@ struct RootPlayerTests {
         #expect(!root.isQueueVisible && root.queueMount.phase == .loaded)
     }
 
+    @Test func restingOnTheQueueButtonLoadsTheQueue() async throws {
+        let player = PlayerBarModel(nowPlaying: playing(), actions: PlayerBarActions())
+        let root = RootModel(source: Source(), initialRoute: .home, player: player, isDebugPanelVisible: false, queueRetention: .milliseconds(200))
+        // De paso, no.
+        root.queueButtonHovered(true)
+        root.queueButtonHovered(false)
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(!root.queueMount.isLoaded)
+        root.queueButtonHovered(true)
+        try await Task.sleep(for: .milliseconds(130))
+        #expect(root.queueMount.phase == .loaded && !root.isQueueVisible)
+        // Abierta ya no se quita, aunque se cumpla el plazo de antes.
+        root.toggleQueue()
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(root.queueMount.phase == .loaded)
+        // Sin pulsar, se quita sola.
+        root.toggleQueue()
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(root.queueMount.phase != .loaded)
+    }
+
     // MARK: Escape
 
     private func window(_ route: Route = .home, canChangeVolume: Bool = true) -> RootModel {

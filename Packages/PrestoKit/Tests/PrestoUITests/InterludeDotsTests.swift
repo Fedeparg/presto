@@ -109,6 +109,23 @@ struct InterludeDotsTests {
         #expect(view.group.timeOffset == InterludeDotsView.origin + 12)
     }
 
+    @Test("En el panel laten mientras esperan, y llegan al final con su tamaño")
+    func breath() throws {
+        var breathing = look
+        breathing.breath = 1.3
+        for gap in [0..<9000, 15_000..<45_000, 60_000..<61_000] {
+            let timeline = InterludeTimeline(gap), view = view(gap, at: timeline.gap.lowerBound, look: breathing)
+            let beat = try #require(view.group.animation(forKey: "latido") as? CAKeyframeAnimation), values = try #require(beat.values as? [Double])
+            #expect(values.first == 1 && values.last == 1 && values.max() == 1.3)
+            #expect(beat.duration / Double(timeline.breaths) < InterludeTimeline.breathLength * 1.5)
+            let end = try #require(view.group.animation(forKey: "transform.scale"))
+            #expect(abs(end.beginTime - beat.beginTime - beat.duration) < 1e-9)
+            #expect(end.fillMode == .forwards, "antes de empezar no tapa el latido")
+        }
+        breathing.isScaled = false
+        #expect(view(0..<9000, at: 1, look: breathing).group.animationKeys() == ["opacity"])
+    }
+
     @Test("Con «Reducir movimiento» solo se funden")
     func reducedMotion() {
         var still = look

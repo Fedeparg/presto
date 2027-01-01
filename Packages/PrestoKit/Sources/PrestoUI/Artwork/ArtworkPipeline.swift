@@ -115,7 +115,9 @@ public enum ArtworkPipeline {
         memory.entryCostLimit = 0.25
         configuration.imageCache = memory
 
-        let recent = options.directory.flatMap { try? DataCache(path: $0) }
+        let recent = MainThreadWait.allow("al abrir la app: crea la carpeta de las carátulas") {
+            MainThreadWait.watch(.file, "carpeta de las carátulas") { options.directory.flatMap { try? DataCache(path: $0) } }
+        }
         recent?.sizeLimit = options.diskLimitMB * 1_048_576
         var disk: (any DataCaching)? = recent, whole: ArtworkDisk?
         if let recent, let library = options.libraryDirectory {

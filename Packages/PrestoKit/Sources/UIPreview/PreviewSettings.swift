@@ -12,7 +12,8 @@ final class PreviewSettings {
     let crossfade = CrossfadeSetting(isAvailable: ProcessInfo.processInfo.environment["PRESTO_CROSSFADE_MISSING"] != "1")
     let model: SettingsModel
     /// Con una ciudad puesta. Nada de aquí mira dónde está el Mac ni escribe en las preferencias.
-    /// `PRESTO_CONCERTS=ubicacion|negada|sin-preguntar|buscando|vacia`: en qué está la ubicación.
+    /// `PRESTO_CONCERTS=ubicacion|negada|sin-preguntar|buscando|vacia`: en qué está la ubicación. Sin ciudad escrita,
+    /// `sitio|sitio-largo|sin-nombre|buscando-nombre`.
     let concerts = PreviewConcerts.location(ProcessInfo.processInfo.environment["PRESTO_CONCERTS"])
 
     private init() {

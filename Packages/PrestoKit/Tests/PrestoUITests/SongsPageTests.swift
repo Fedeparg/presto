@@ -18,6 +18,17 @@ struct SongsPageTests {
     /// Centro de una fila con la tabla al principio, desde arriba.
     private func middle(_ row: Int) -> CGFloat { SongColumns.headerHeight(1) + (CGFloat(row) + 0.5) * SongColumns.rowHeight(1) }
 
+    /// Mientras alguien teclea en otra app el sistema esconde el puntero, y SwiftUI no atiende a ningún ratón: se insiste.
+    private func point(_ mounted: Mounted, at row: Int, until condition: () -> Bool) async -> Bool {
+        for turn in 0..<150 {
+            mounted.point(at: CGPoint(x: 300 + CGFloat(turn % 2), y: 600 - middle(row)))
+            await mounted.settle(5)
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        return false
+    }
+
     private func quiet() async { #expect(await eventually { !MotionSettings.shared.hasScrolled(within: HoverGate.pause) }) }
 
     @Test func conElRatónEncimaSePreparaLaSuyaYTieneSuMenú() async {
@@ -25,11 +36,9 @@ struct SongsPageTests {
         defer { mounted.close() }
         #expect(await mounted.until { !source.askedTracks.isEmpty })
         await quiet()
-        mounted.point(at: CGPoint(x: 300, y: 600 - middle(5)))
-        #expect(await mounted.until { source.prepared == ["5"] })
+        #expect(await point(mounted, at: 5) { source.prepared == ["5"] })
         #expect(await mounted.until { !mounted.menu(x: 300, y: middle(5)).isEmpty })
-        mounted.point(at: CGPoint(x: 300, y: 600 - middle(9)))
-        #expect(await mounted.until { source.prepared == ["5", "9"] })
+        #expect(await point(mounted, at: 9) { source.prepared == ["5", "9"] })
         #expect(BodyCount.counts["SongHands", default: 0] > 0)
     }
 
@@ -42,7 +51,7 @@ struct SongsPageTests {
         mounted.window.contentView?.layoutSubtreeIfNeeded()
         #expect(source.prepared.isEmpty)
         MotionSettings.shared.scrolled()
-        #expect(await mounted.until { source.prepared == ["5"] }, "al pararse, la que haya quedado debajo")
+        #expect(await point(mounted, at: 5) { source.prepared == ["5"] }, "al pararse, la que haya quedado debajo")
     }
 
     /// Elegir repinta los trozos que cambian, y elegirlas todas, los que se ven. Como el contador es de todas las pruebas, se
@@ -127,7 +136,7 @@ struct SongsPageTests {
     /// Los dibujos puestos son siempre los mismos y cubren lo que se ve, con algo de margen.
     @Test func losDibujosSeReutilizan() {
         let place = place()
-        #expect(place.slots.count == 6, "al abrir, solo los que se ven")
+        #expect(place.slots.map(\.block) == Array(0..<5), "al abrir, solo los que se ven")
         place.track()
         let slots = place.slots
         for offset in stride(from: CGFloat(0), through: 23_520, by: 208) {
@@ -149,6 +158,7 @@ struct SongsPageTests {
         let (mounted, _, _) = mount()
         defer { mounted.close() }
         #expect(await mounted.until { !source.askedTracks.isEmpty })
+        await mounted.settle()
         let scroll = try #require(mounted.views(NSScrollView.self).first), asked = source.askedTracks.count
         scroll.contentView.scroll(to: CGPoint(x: 0, y: 3000 - scroll.contentInsets.top))
         scroll.reflectScrolledClipView(scroll.contentView)

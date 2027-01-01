@@ -21,10 +21,11 @@ Retirar el permiso en Ajustes del Sistema con Presto abierto lo aplica en el mom
 
 - El permiso se pide **al encender el interruptor** o con el botón «Permitir…» de Ajustes, nunca al abrir. Con el interruptor apagado ni siquiera se crea el gestor de ubicación.
 - Una lectura con precisión reducida (`kCLLocationAccuracyReduced`), sin seguimiento. Se repite como mucho cada 6 h, al abrir o al volver a la app; tras un fallo, a los 15 min.
-- La posición se convierte al llegar en una **zona de unos 39 × 20 km** (un geohash de cuatro caracteres, lo que admite la API: con seis contesta 400). La posición exacta no se guarda ni se envía.
+- La posición se convierte al llegar en una **zona de unos 39 × 20 km** (un geohash de cuatro caracteres, lo que admite la API: con seis contesta 400). Ninguna coordenada se guarda.
+- **La posición aproximada se le da a Mapas de Apple** para saber cómo se llama el sitio, una vez por lectura ([§ 11](#11-ajustes-dice-dónde-estás)). El pie de Ajustes dice qué recibe cada uno, qué se queda en el Mac y cuándo se borra. Hasta el 1-1-2027 no se le daba a nadie.
 - La zona solo viaja en la petición de la fila. No va en la de la portada, ni en la ficha de un concierto, ni en la clave de la caché, ni en el panel de rendimiento. Al imprimir los tipos que la llevan no se ve.
 - La clave de la caché lleva un identificador al azar que cambia con la zona. No es un resumen (hash) de ella: con cuatro caracteres se probarían todos en un momento.
-- **Lo que sí queda en el Mac, sin cifrar:** en las preferencias, la ciudad y la última zona; en la caché, los conciertos recibidos, con sus salas y ciudades. Apagar la ubicación o perder el permiso borra la última zona. Cambiar de zona borra los conciertos guardados. Cerrar la sesión borra los conciertos y las páginas que se hayan abierto, pero no la ciudad, que es un ajuste.
+- **Lo que sí queda en el Mac, sin cifrar:** en las preferencias, la ciudad y la última zona, con el nombre del sitio; en la caché, los conciertos recibidos, con sus salas y ciudades. Apagar la ubicación o perder el permiso borra la última zona y su nombre. Cambiar de zona borra los conciertos guardados. Cerrar la sesión borra los conciertos y las páginas que se hayan abierto, pero no la ciudad, que es un ajuste.
 - Lo que se escribe para buscar la ciudad va a Mapas de Apple (`MKLocalSearchCompleter`), y Ajustes lo dice. La ciudad ya elegida no se vuelve a enviar al abrir Ajustes.
 
 README, `SECURITY.md` y este documento dicen lo mismo.
@@ -115,3 +116,24 @@ Rama `trabajo/fase-10-arranque-sin-ubicacion`.
 **Por comprobar en el Mac del dueño:** abrir Presto con la ubicación encendida, y apagarla y volverla a encender en Ajustes. La pregunta de macOS, pedida desde el otro hilo, no se ha visto salir.
 
 **Cómo deshacerlo:** revertir los commits de la rama. No cambia nada de lo guardado.
+
+## 11. Ajustes dice dónde estás
+
+**Qué pasaba.** Con la ubicación encendida y leída, y sin ciudad escrita, el campo de la ciudad se quedaba vacío. Parecía que Presto no la había conseguido.
+
+**Qué hace ahora.** El campo enseña el nombre del sitio con el símbolo de la ubicación. No está escrito en él: no es la ciudad elegida, no tiene ✕, no se busca en Mapas y no cambia la zona. Al pulsar se quita y se escribe como siempre; si no se elige ninguna, vuelve. Con una ciudad elegida, el campo es suyo y el sitio se dice en el aviso de encima, que lo dice siempre.
+
+| Situación | Campo sin ciudad | Aviso |
+| --- | --- | --- |
+| Leyendo la posición, o esperando el nombre | «Buscando tu ubicación…» | Lo mismo |
+| Con el nombre | El nombre | «Se está usando tu ubicación: …», o «(…) en lugar de la ciudad» |
+| Mapas falla, no sabe o lleva 10 s sin contestar | «Ubicación aproximada» | «Se está usando tu ubicación.» |
+| Falla la lectura, sin permiso o apagada | Vacío, como antes | Como antes |
+
+**De dónde sale el nombre.** De `MKReverseGeocodingRequest` (`MapPlaces.swift`), que sustituye a `CLGeocoder` en macOS 26. Con la posición aproximada que da macOS y no con el centro de la zona, que en 39 × 20 km puede caer en el pueblo de al lado. Las coordenadas van dentro de `LocationFix`, que no deja leerlas, y se sueltan al contestar Mapas o al apagar la ubicación. La petición se crea fuera del hilo principal y los conciertos no la esperan.
+
+**Cuándo se pregunta.** Una vez por lectura. El nombre se guarda con la última lectura, sale en el acto al abrir y se borra con ella. Si falló, o si la lectura es de una versión anterior y no tiene nombre, hay que leer otra vez la posición, porque no se guardó: al abrir, o al volver a la app con 15 min de margen. Si Mapas contesta que ahí no hay ciudad, no se insiste.
+
+**Comprobado.** `ConcertLocationTests`, con un Mapas de mentira: llega, no llega, llega tarde, falla, llega con la ubicación ya apagada o sin permiso, con ciudad escrita y con una lectura guardada sin nombre. El campo, en una ventana de prueba, con el foco y escribiendo. Capturas de la vista previa en claro y oscuro, en los dos idiomas y al 200 % con un nombre largo: en el campo se corta, como una ciudad escrita, y en el aviso sale entero. Con Mapas de verdad, solo con el centro de ciudades conocidas: contesta en unos 0,1 s, 0,5 la primera vez. **Por comprobar en el Mac del dueño:** el nombre que sale con su posición, y oírlo con VoiceOver.
+
+**Cómo deshacerlo:** revertir su commit. Las lecturas guardadas valen para las dos versiones.

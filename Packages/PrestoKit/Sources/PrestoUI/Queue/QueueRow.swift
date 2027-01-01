@@ -6,11 +6,23 @@ struct QueueRow: View {
     /// Del historial: ya ha sonado.
     let isPast: Bool
     let player: PlayerBarModel
+    private let hands: CardHands
 
     /// Con el tamaño de texto normal; crece con él.
     nonisolated static let height: CGFloat = 50
 
     @Environment(\.textScale) private var textScale
+    /// Ya está el menú del «…». Hasta que hace falta se ve solo su dibujo, como en las tarjetas (`CardHands`): los de todas
+    /// las filas a la vista eran una parte de lo que tardaba en abrirse la cola.
+    @State private var hasMenu: Bool
+    /// El `body` no los lee, así que usarlos no repinta nada.
+    @State private var ticket = CardHands.Ticket()
+    @State private var gate = HoverGate()
+
+    init(entry: QueueEntry, isPast: Bool, player: PlayerBarModel, hands: CardHands = .shared) {
+        (self.entry, self.isPast, self.player, self.hands) = (entry, isPast, player, hands)
+        _hasMenu = State(initialValue: hands.areNeeded)
+    }
 
     /// Lo que crece son las líneas de texto, no los márgenes.
     nonisolated static func height(textScale: CGFloat) -> CGFloat {
@@ -39,10 +51,19 @@ struct QueueRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             .padding(.leading, 4)
-            menu
+            if hasMenu { menu } else { dots }
         }
         .frame(height: Self.height(textScale: textScale))
         .contentShape(Rectangle())
+        .onHover { inside in
+            hands.point(at: inside ? ticket : nil, leaving: ticket)
+            gate.hover(inside) { if $0 { mountMenu() } }
+        }
+        .onAppear { if !hasMenu { hands.add(ticket, finish: mountMenu) } }
+        .onDisappear {
+            gate.forget()
+            hands.remove(ticket)
+        }
         .help(PlayerSpeech.help(entry))
         .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
         // Un solo elemento: se activa para reproducir y lleva el menú como acciones.
@@ -52,6 +73,15 @@ struct QueueRow: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { player.playEntry(entry.id) }
         .accessibilityActions { QueueEntryMenu(id: entry.id, player: player, isForVoiceOver: true) }
+    }
+
+    private func mountMenu() {
+        hands.remove(ticket)
+        if !hasMenu { hasMenu = true }
+    }
+
+    private var dots: some View {
+        Image(systemName: "ellipsis").prestoFont(.body).frame(minWidth: 22, minHeight: 22).contentShape(Rectangle()).foregroundStyle(.secondary)
     }
 
     private var menu: some View {

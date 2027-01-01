@@ -13,8 +13,14 @@ struct LyricsStyle: Equatable {
     /// Al cambiar de canción, la letra anterior se funde con la nueva, pintando cada fotograma. Si no, desaparece de
     /// golpe, como el título, y la nueva la aclara el servidor (`FadesIn`).
     var crossfades = false
+    /// Lo que se separan de más las estrofas, en partes de `spacing`.
+    var sectionSpacing = 0.6
+    var dots = InterludeDots.Shape()
+    /// La columna lateral: los versos se ven como en la de Música, y se apagan hacia abajo (`LyricsFade`).
+    var isPanel = false
 
-    static let panel = LyricsStyle(fontSize: 22, spacing: 22, margin: 18, anchor: 0.22, blur: LyricsTuning.panelBlur)
+    /// Medido en Música. Allí las estrofas no se separan más que los versos.
+    static let panel = LyricsStyle(fontSize: 24, spacing: 34, margin: 20, anchor: 0.22, blur: LyricsTuning.panelBlur, sectionSpacing: 0, dots: .panel, isPanel: true)
     static let fullScreen = LyricsStyle(fontSize: 32, spacing: 34, margin: 24, anchor: 0.3)
 
     func scaled(by scale: CGFloat) -> LyricsStyle {
@@ -24,12 +30,15 @@ struct LyricsStyle: Equatable {
         return style
     }
 
-    /// Cuánto se ven las líneas que no suenan. Con «Aumentar contraste», bastante más; con «Reducir
-    /// transparencia», algo más. En claro hace falta más que en oscuro: negro al 32 % sobre blanco se queda en
-    /// 2,2:1, y a una letra de este tamaño se le pide 3:1. Y algo más si el panel está
-    /// teñido con el color de la página, que lo deja en un tono medio.
-    static func dimmed(_ contrast: ColorSchemeContrast, reduceTransparency: Bool = false, colorScheme: ColorScheme, isOnTintedGlass: Bool = false) -> Double {
-        contrast == .increased ? 0.65 : isOnTintedGlass ? 0.55 : reduceTransparency ? 0.5 : colorScheme == .light ? 0.45 : 0.32
+    /// Cuánto se ven las líneas que no suenan. Con «Aumentar contraste», bastante más; con «Reducir transparencia», algo
+    /// más. En claro hace falta más que en oscuro: negro al 32 % sobre blanco se queda en 2,2:1, y a una letra de este
+    /// tamaño se le pide 3:1. En el panel, lo que se ve en Música; en claro queda un poco por debajo de eso.
+    static func dimmed(_ contrast: ColorSchemeContrast, reduceTransparency: Bool = false, colorScheme: ColorScheme, isPanel: Bool = false) -> Double {
+        if contrast == .increased { return 0.65 }
+        if reduceTransparency { return 0.5 }
+        // En partes del verso que suena, que tampoco llega a negro ni a blanco.
+        if isPanel { return 0.435 / LyricsTuning.brightest(colorScheme) }
+        return colorScheme == .light ? 0.45 : 0.32
     }
 }
 
@@ -54,7 +63,7 @@ struct LyricsContent: View {
         let model = player.lyrics
         // Al cambiar de canción puede pasar un instante con la letra de la anterior.
         let state: LyricsState = model.entryID == player.nowPlaying?.id ? model.state : .loading
-        let songs = stage.songs(showing: state, of: model.entryID, clock: player.nowPlaying?.clock)
+        let songs = stage.songs(showing: state, of: model.entryID, clock: player.nowPlaying?.clock, farthest: style.blur > 0 ? LyricsTuning.farthest : 0)
         // Aquí y no en el bucle: leído allí, si las canciones son las mismas y solo cambia cuál se ve, las filas no se
         // vuelven a evaluar, y la letra anterior se quedaba a la vista hasta vaciarse.
         let shown = stage.shown
@@ -81,6 +90,7 @@ struct LyricsContent: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .steadyDragRegion()
+        .environment(\.isLyricsPanel, style.isPanel)
         .onChange(of: model.entryID, initial: true) { root.lyricsAppeared(state) }
         .onChange(of: state.isReady) { root.lyricsAppeared(state) }
         .task(id: shown.map { songs[$0] }) {
@@ -98,9 +108,9 @@ final class LyricsSong: Equatable {
     let entryID: String?
     let follower: LyricsFollower
 
-    init(entryID: String?, lyrics: Lyrics, clock: PlaybackClock?) {
+    init(entryID: String?, lyrics: Lyrics, clock: PlaybackClock?, farthest: Int) {
         self.entryID = entryID
-        follower = LyricsFollower(lyrics: lyrics, clock: clock)
+        follower = LyricsFollower(lyrics: lyrics, clock: clock, farthest: farthest)
     }
 
     nonisolated static func == (a: LyricsSong, b: LyricsSong) -> Bool { a === b }
@@ -117,7 +127,7 @@ final class LyricsStage {
     private(set) var shown: Int?
     private var last = 1
 
-    func songs(showing state: LyricsState, of entryID: String?, clock: PlaybackClock?) -> [LyricsSong?] {
+    func songs(showing state: LyricsState, of entryID: String?, clock: PlaybackClock?, farthest: Int = LyricsTuning.farthest) -> [LyricsSong?] {
         guard case .ready(let lyrics) = state else {
             shown = nil
             return songs
@@ -126,7 +136,7 @@ final class LyricsStage {
         // En la otra: la de ahora se está fundiendo.
         last = 1 - last
         shown = last
-        songs[last] = LyricsSong(entryID: entryID, lyrics: lyrics, clock: clock)
+        songs[last] = LyricsSong(entryID: entryID, lyrics: lyrics, clock: clock, farthest: farthest)
         return songs
     }
 
@@ -280,6 +290,8 @@ private struct LyricsScroller: View {
                 .modifier(FollowsLyrics(song: song, scroller: scroller, anchor: style.anchor, scrollsWithKeys: isShown && !canSeek, height: proxy.size.height))
             }
         }
+        // Sin tiempos se lee de arriba abajo, y el final no sube: apagado no se leería nunca.
+        .modifier(LyricsFade(isOn: style.isPanel && follower?.lyrics.timing != .unsynced))
         .modifier(FollowsPlayback(player: player, root: root, song: isShown ? song : nil))
         .task(id: song) { await mountRest() }
     }
@@ -336,6 +348,29 @@ private struct FadesIn: NSViewRepresentable {
         }
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+}
+
+/// La letra se apaga poco a poco desde la mitad hasta el borde de abajo, como en Música: depende de la altura y no del verso,
+/// así que dentro de uno mismo la segunda línea se ve menos que la primera. De arriba se ocupa el sistema.
+///
+/// Es una máscara fija: no se vuelve a pintar ni con cada verso ni con cada fotograma.
+private struct LyricsFade: ViewModifier {
+    let isOn: Bool
+
+    @LyricsEffectsReader private var effects
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityVoiceOverEnabled) private var usesVoiceOver
+    /// El verso al que se llega con el teclado puede estar abajo del todo, y se tiene que leer.
+    @FocusState private var hasFocus: Bool
+
+    func body(content: Content) -> some View {
+        let brightest = isOn && effects.isFaded && !usesVoiceOver && !hasFocus ? LyricsTuning.brightest(colorScheme) : nil
+        content
+            .focused($hasFocus)
+            .mask {
+                LinearGradient(stops: LyricsTuning.fade(from: brightest), startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+            }
     }
 }
 
@@ -401,7 +436,8 @@ private struct FollowsLyrics: ViewModifier {
     func body(content: Content) -> some View {
         content
             .scrollPosition($position)
-            .focusable(scrollsWithKeys, interactions: .activate)
+            // Sin interacciones, y no con `focusable(false)`: eso le quita el foco también a los versos de dentro.
+            .focusable(interactions: scrollsWithKeys ? .activate : [])
             .onKeyPress(keys: LyricsKeys.all, phases: [.down, .repeat]) { press in
                 guard scrollsWithKeys, let follower, let target = LyricsKeys.target(press.key, from: follower.contentOffset, height: follower.viewport.height) else { return .ignored }
                 follower.userScrollBegan()
@@ -490,7 +526,7 @@ private struct LyricRow: View, Equatable {
         let alignment: HorizontalAlignment = isTrailing ? .trailing : .leading
         VStack(alignment: alignment, spacing: style.spacing) {
             if let gap = follower.interludes[line.index] {
-                InterludeDots(line: line.index, gap: gap, follower: follower, size: style.fontSize / 3)
+                InterludeDots(line: line.index, gap: gap, follower: follower, shape: style.dots, fontSize: style.fontSize)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             Group {
@@ -515,7 +551,7 @@ private struct LyricRow: View, Equatable {
         }
         // Las estrofas se separan algo más que las líneas. Lo que se funde al cambiar de línea es
         // solo la opacidad: la lista no se vuelve a montar.
-        .padding(.top, startsSection ? style.spacing * 0.6 : 0)
+        .padding(.top, startsSection ? style.spacing * style.sectionSpacing : 0)
         .modifier(RowMotion(glide: follower.glides[line.index], look: look, blur: effects.blur(distance: look.distance, style: style)))
     }
 

@@ -161,7 +161,8 @@ enum LyricsSelfTest {
         await SelfTest.pause(600)
         SelfTest.check("vuelve adonde se canta (\(Int(scroll.contentView.bounds.minY)))", scroll.contentView.bounds.minY < moved - 100)
         let soft = await sharpness("letra-de-vuelta")
-        SelfTest.checkPictures("lo lejano, nítido al desplazar y difuminado al volver (\(percent(sharp)) y \(percent(soft)))", since: pictures, sharp > soft * 1.3)
+        // En el panel no se desenfoca, como en Música.
+        SelfTest.checkPictures("lo lejano, igual de nítido al desplazar que al volver (\(percent(sharp)) y \(percent(soft)))", since: pictures, abs(sharp - soft) < 0.15)
         await movement("en el panel")
     }
 
@@ -661,7 +662,7 @@ enum LyricsSelfTest {
 
     /// Lo que gasta la app en unos segundos. Para comparar dos versiones valen las instrucciones: los
     /// milisegundos cambian al doble según lo ocupado que esté el Mac y en qué núcleos caiga.
-    private static func processor(during seconds: Int) async -> String {
+    static func processor(during seconds: Int) async -> String {
         // Con las animaciones puestas, como al usarla: pasar de línea es buena parte del gasto.
         let disablesAnimations = UIAutomation.disablesAnimations
         UIAutomation.disablesAnimations = false

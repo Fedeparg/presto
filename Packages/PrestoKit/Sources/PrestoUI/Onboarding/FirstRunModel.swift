@@ -35,7 +35,7 @@ public enum LibrarySyncStatus: Hashable, Sendable {
 @MainActor
 public struct FirstRunProbes {
     /// Sin preguntar al usuario. El sistema tarda en contestar uno o dos fotogramas, y no se acuerda de la
-    /// vez anterior: se llama fuera del hilo principal, salvo al abrir sin nada guardado que enseñar.
+    /// vez anterior. Puede tardar mucho más, o no contestar: se llama siempre fuera del hilo principal.
     public var permission: @Sendable () -> FirstRunPermission
     /// Saca el diálogo del sistema.
     public var requestPermission: @MainActor () async -> FirstRunPermission
@@ -69,7 +69,7 @@ public struct FirstRunProbes {
 /// En qué punto está quien abre Presto: sin permiso, sin sesión, sin red… o ya dentro.
 ///
 /// Quien ya ha entrado alguna vez no espera a nada: la app sale en el primer fotograma, y que siga habiendo
-/// permiso se mira después, sin parar la interfaz.
+/// permiso se mira después, sin parar la interfaz. Sin nada guardado, la ventana sale igual, vacía hasta que se sabe qué toca.
 /// El permiso solo se pide desde la pantalla de bienvenida, nunca por su cuenta.
 @MainActor
 @Observable
@@ -77,8 +77,17 @@ public final class FirstRunModel {
     public var sync: LibrarySyncStatus?
     /// Se está esperando al sistema o a Apple.
     public private(set) var isBusy = false
-    /// Lo que impide entrar, sin contar la sesión cerrada en Presto.
-    private var blocker: FirstRunStep?
+    private enum Entrance: Equatable {
+        /// Sin nada guardado, y el sistema no ha dicho aún si hay permiso.
+        case unknown
+        case open, blocked(FirstRunStep)
+    }
+    private var entrance: Entrance
+    /// Lo que impide entrar, sin contar la sesión cerrada en Presto. Ponerlo, aunque sea a `nil`, es que ya se sabe.
+    private var blocker: FirstRunStep? {
+        get { if case .blocked(let step) = entrance { step } else { nil } }
+        set { entrance = newValue.map(Entrance.blocked) ?? .open }
+    }
     /// Cuántas veces ha pedido el usuario comprobarlo otra vez y todo sigue igual: en pantalla no cambia nada.
     private(set) var failedRetries = 0
     /// Lo mismo con la sincronización en pausa.
@@ -87,6 +96,8 @@ public final class FirstRunModel {
     private let session: AccountSession
     /// Ya ha leído que no tiene suscripción: no se le vuelve a poner delante.
     @ObservationIgnored private var acceptsNoSubscription = false
+    /// La ventana ya se ve.
+    @ObservationIgnored private var hasStarted = false
     /// Lo último que se ha puesto en marcha, y cuánto queda por acabar contándolo.
     @ObservationIgnored private var pending: Task<Void, Never>?
     @ObservationIgnored private var unfinished = 0
@@ -96,14 +107,22 @@ public final class FirstRunModel {
     public init(session: AccountSession, probes: FirstRunProbes) {
         self.session = session
         self.probes = probes
-        if probes.hasConnected() {
-            blocker = nil
-        } else {
-            // Aquí sí se espera: el primer fotograma tiene que ser ya la bienvenida, o lo que toque.
-            blocker = session.isSignedOut ? .connecting : Self.gate(probes.permission()) ?? .connecting
-        }
+        entrance = probes.hasConnected() ? .open : session.isSignedOut ? .blocked(.connecting) : .unknown
+        // Ya, y no con la ventana a la vista: lo normal es que conteste en unos milisegundos.
+        if isUndecided { run(isBusy: false) { await $0.decide() } }
     }
 
+    /// Solo averigua qué toca. Conectar sigue esperando a que se vea la ventana.
+    private func decide() async {
+        let gate = await gate()
+        // Si entretanto se ha cerrado la sesión, aquí o en el Mac, lo que hay que enseñar ya se sabe.
+        guard !session.isSignedOut, blocker == nil || blocker == .connecting else { return }
+        blocker = gate ?? .connecting
+        if gate == nil, hasStarted { await connect() }
+    }
+
+    /// Aún no se sabe si toca una pantalla o la app: no se enseña ninguna de las dos. `step` es `nil` mientras tanto.
+    public var isUndecided: Bool { entrance == .unknown && !session.isSignedOut }
     public var step: FirstRunStep? { session.isSignedOut ? .signedOut : blocker }
     /// Lo que explica cada pantalla. Sin tienda (Apple la niega por la suscripción) no hay catálogo que prometer.
     func message(for step: FirstRunStep) -> L10n? {
@@ -113,6 +132,7 @@ public final class FirstRunModel {
 
     /// La ventana ya se ve. Lo que explica una pantalla se acaba de mirar; lo demás, no.
     public func start() {
+        hasStarted = true
         if step == nil || step == .connecting { refresh() }
     }
 

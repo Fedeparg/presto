@@ -23,15 +23,20 @@ public struct FirstRunGate<Content: View>: View {
 
     public var body: some View {
         ZStack {
-            if let step = model.step {
-                FirstRunScreen(step: step, model: model)
-                    .id(step)
-                    .transition(.opacity)
-                    .animation(reduceMotion ? nil : .smooth, value: step)
-                    .frame(minWidth: 760, maxWidth: .infinity, minHeight: 480, maxHeight: .infinity)
-                    .navigationTitle("Presto")
-                    .modifier(TextSizing())
-                    .background { TextSizeAlternateKey() }
+            if model.isUndecided || model.step != nil {
+                // Sin saber qué toca, solo el fondo. Lo primero que sale no se anima: es lo que había que ver desde el principio.
+                ZStack {
+                    if let step = model.step {
+                        FirstRunScreen(step: step, model: model)
+                            .id(step)
+                            .transition(.opacity)
+                            .animation(reduceMotion ? nil : .smooth, value: step)
+                    }
+                }
+                .frame(minWidth: 760, maxWidth: .infinity, minHeight: 480, maxHeight: .infinity)
+                .navigationTitle("Presto")
+                .modifier(TextSizing())
+                .background { TextSizeAlternateKey() }
             } else {
                 content().modifier(LibrarySyncToolbar(model: model, announce: announce))
             }
@@ -56,7 +61,10 @@ private struct FirstRunWatch: ViewModifier {
             .onChange(of: appearsActive) { _, isActive in if isActive { model.refresh() } }
             .onChange(of: model.isSignedOut) { _, isSignedOut in model.signedOutChanged(isSignedOut) }
             // Con VoiceOver, que se sepa que la pantalla ha cambiado.
-            .onChange(of: model.step) { _, step in if let step { announce(step.title.text) } }
+            .onChange(of: model.step) { old, step in
+                // «Conectando», si es lo primero que sale, no es un cambio.
+                if let step, old != nil || step != .connecting { announce(step.title.text) }
+            }
             // Ni que se ha vuelto a mirar y sigue igual: se dice otra vez lo que pasa.
             .onChange(of: model.failedRetries) { if let step = model.step { announce(step.title.text) } }
     }

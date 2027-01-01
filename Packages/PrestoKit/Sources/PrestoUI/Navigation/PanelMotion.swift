@@ -225,6 +225,8 @@ final class PanelMotion {
         Self.walk(root) { layer in
             // La columna va entera.
             if panels.contains(ObjectIdentifier(layer)) { return false }
+            // Con su reloj parado, como los puntos de la letra en pausa, una animación no acaba nunca.
+            if layer.speed == 0 { return false }
             guard let old = places[ObjectIdentifier(layer)] else {
                 // El cristal de un botón de la barra lo rehace el sistema cuando quiere: está donde tiene que estar.
                 guard isInPage(layer) else { return false }
