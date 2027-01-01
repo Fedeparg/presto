@@ -144,7 +144,7 @@ extension MountedTests {
             func isReachable(_ label: String) -> Bool { mounted.elements.contains { $0.label == label } }
             /// La lista de la barra lateral.
             func hasSidebar() -> Bool { mounted.elements.contains { $0.role == "AXOutline" } }
-            #expect(await mounted.until { hasSidebar() && isReachable(L10n.miniPlayer.text) })
+            #expect(await mounted.until { hasSidebar() && isReachable(L10n.nowPlaying.text) })
             let list = try #require(mounted.views(NSTableView.self).first)
             /// Por dónde pasa el tabulador en una vuelta entera, según el sitio de cada parada en la ventana.
             func tabStops() -> Set<CGRect> {
@@ -158,7 +158,7 @@ extension MountedTests {
             #expect(below.contains(listFrame) && below.count > 2, "la lista y los botones de la barra: \(below)")
             #expect(mounted.window.makeFirstResponder(list))
             root.toggleLyricsFullScreen()
-            #expect(await mounted.until { !hasSidebar() && !isReachable(L10n.miniPlayer.text) })
+            #expect(await mounted.until { !hasSidebar() && !isReachable(L10n.nowPlaying.text) })
             #expect(await mounted.until { isReachable(PlayerSpeech.song(title: "Uno", artist: "Alguien", album: nil)) }, "la canción sí se lee")
             #expect(await mounted.until { mounted.window.firstResponder !== list }, "si no, las flechas seguirían moviendo la lista")
             let above = tabStops()
