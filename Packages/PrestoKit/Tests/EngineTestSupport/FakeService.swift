@@ -18,6 +18,17 @@ final class FakeService: PositionedPlayer {
     /// Tiene que estar siempre vacío.
     private(set) var hangs: [String] = []
 
+    /// Saltos dados con un cambio de la cola sin asimilar: el de verdad vuelve a empezar la canción o se queda en pausa.
+    private(set) var earlyJumps: [String] = []
+    private(set) var editCount = 0
+    /// Lo que al de verdad lo cierra: un cambio de la cola apoyado en algo que ya no tiene o que aún no ha aceptado, o con un
+    /// salto o una carga sin contestar. Tiene que estar siempre vacío.
+    private(set) var aborts: [String] = []
+    /// Lo que tarda en asimilar un cambio de la cola, y en decir cuál tiene después de cargarla.
+    var editTime = Duration.milliseconds(45), echoTime = Duration.milliseconds(60)
+    private var editsOut = 0, skipsOut = 0, confirmedQueue = -1
+    var hasConfirmedQueue: Bool { editsOut == 0 && confirmedQueue == queueCount }
+
     /// El servicio recibe y no contesta. Lo que manda sin que se le pida tampoco llega.
     var isSilent = false
     var loadTime = Duration.milliseconds(1300)
@@ -153,6 +164,12 @@ final class FakeService: PositionedPlayer {
             return
         }
         let isFirst = !isLoaded
+        if isFirst {
+            Task {
+                try? await clock.sleep(for: echoTime)
+                if queue == queueCount { confirmedQueue = queue; onChange?() }
+            }
+        }
         isLoaded = true
         sayOldStopped()
         if title != nil { start() } else if isFirst, !isSounding { push(after: pushTime) }
@@ -181,6 +198,7 @@ final class FakeService: PositionedPlayer {
     }
 
     private func go(to index: Int) {
+        if editsOut > 0 { earlyJumps.append("a la \(index + 1)") }
         guard entries.indices.contains(index), !isSilent else { return }
         currentIndex = index
         set(0, playing: isSounding)
@@ -206,6 +224,18 @@ final class FakeService: PositionedPlayer {
         onChange?()
     }
     func apply(_ edits: [QueueWindow.Edit]) throws {
+        editCount += 1
+        if !hasConfirmedQueue { aborts.append("cambio con la cola sin confirmar") }
+        if skipsOut > 0 { aborts.append("cambio con un salto sin contestar") }
+        editsOut += 1
+        let queue = queueCount
+        Task {
+            try? await clock.sleep(for: editTime)
+            while isSilent { try? await clock.sleep(for: .milliseconds(50)) }
+            if queue != queueCount { aborts.append("el cambio llega con otra cola") }
+            editsOut -= 1
+            onChange?()
+        }
         for edit in edits {
             entries.replaceSubrange(edit.range, with: edit.slots.map(\.track))
             if let i = currentIndex, edit.range.upperBound <= i { currentIndex = i + edit.slots.count - edit.range.count }
@@ -258,6 +288,8 @@ final class FakeService: PositionedPlayer {
         log.append("siguiente")
         snapshot = nil
         let queue = queueCount
+        skipsOut += 1
+        defer { skipsOut -= 1 }
         if nextTime > .zero { await Task { try? await clock.sleep(for: nextTime) }.value }
         // El salto era en la cola de antes.
         guard queue == queueCount else { return }

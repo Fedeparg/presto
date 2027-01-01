@@ -27,6 +27,10 @@ protocol PlayerBackend: AnyObject {
     /// Identificador (del catálogo, aunque se diera uno de biblioteca) y título de cada entrada.
     var entryNames: [(id: String?, title: String)] { get }
     var currentIndex: Int? { get }
+    /// Las entradas que enseña el sistema son las que tiene el servicio. Con una cola nueva o un cambio de camino, no: son
+    /// las de antes, o las de Presto sin aceptar todavía. Cambiar la cola entonces cierra el servicio, que aborta si se le
+    /// pide poner algo detrás de una entrada que no tiene (visto: 380 ms después de una cola nueva).
+    var hasConfirmedQueue: Bool { get }
     /// Título y subtítulo de lo que suena según el sistema. En una emisora es lo único que hay.
     var currentTitle: (title: String, subtitle: String?)? { get }
     var repeatsCurrent: Bool { get set }
@@ -164,6 +168,9 @@ final class MusicKitBackend: PositionedPlayer {
     private var stateObserver: AnyCancellable?
     private var queueObserver: AnyCancellable?
     private let decoder = JSONDecoder()
+    /// Las entradas que no son, o aún no son, del servicio: las de colas anteriores, las quitadas y las que ha hecho Presto,
+    /// que el servicio devuelve con otro identificador al aceptarlas.
+    private var unconfirmed: Set<String> = []
 
     init(developerToken: @escaping @Sendable () async throws -> String) {
         ExternalTokenProvider.install(developerToken)
@@ -198,6 +205,8 @@ final class MusicKitBackend: PositionedPlayer {
         return player.queue.entries.firstIndex { $0.id == id }
     }
 
+    var hasConfirmedQueue: Bool { player.queue.entries.allSatisfy { !unconfirmed.contains($0.id) } }
+
     var currentTitle: (title: String, subtitle: String?)? {
         player.queue.currentEntry.map { ($0.title, $0.subtitle) }
     }
@@ -209,6 +218,9 @@ final class MusicKitBackend: PositionedPlayer {
 
     func sendQueue(_ tracks: [PlayableTrack], startingAt index: Int) throws {
         let entries = try tracks.map { try entry(for: $0) }
+        // Con la anterior confirmada, lo de antes de ella ya no puede volver.
+        if hasConfirmedQueue { unconfirmed = [] }
+        unconfirmed.formUnion(player.queue.entries.map(\.id) + entries.map(\.id))
         player.queue = ApplicationMusicPlayer.Queue(entries, startingAt: entries[index])
         // `queue` es un objeto nuevo en cada cambio: hay que volver a suscribirse.
         queueObserver = player.queue.objectWillChange.sink { @Sendable [weak self] in self?.notify() }
@@ -218,7 +230,9 @@ final class MusicKitBackend: PositionedPlayer {
     func apply(_ edits: [QueueWindow.Edit]) throws {
         var entries = player.queue.entries
         for edit in edits {
-            entries.replaceSubrange(edit.range, with: try edit.slots.map { try entry(for: $0.track) })
+            let new = try edit.slots.map { try entry(for: $0.track) }
+            unconfirmed.formUnion(entries[edit.range].map(\.id) + new.map(\.id))
+            entries.replaceSubrange(edit.range, with: new)
         }
         player.queue.entries = entries
     }
@@ -252,7 +266,7 @@ final class MusicKitBackend: PositionedPlayer {
     func setCrossfade(_ seconds: Double?) { crossfadeControl.set(seconds) }
 
     func accountProblem() async -> PlayerError? {
-        guard MusicAuthorization.currentStatus == .authorized else { return .notAuthorized }
+        guard MusicSession().access == .authorized else { return .notAuthorized }
         // La red, antes: se sabe en el acto, y sin ella preguntar por la suscripción puede tardar mucho.
         if await NetworkPath.isOffline() { return .offline }
         guard let subscription = try? await MusicSubscription.current else { return nil }

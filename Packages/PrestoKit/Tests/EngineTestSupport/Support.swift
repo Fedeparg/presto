@@ -37,6 +37,7 @@ final class FakeBackend: PlayerBackend {
     var entries: [PlayableTrack] = []
     var currentIndex: Int?
     var repeatsCurrent = false
+    var hasConfirmedQueue = true
     var loadDelay = Duration.milliseconds(20)
     var playError: (any Error)?
     /// Cuántas colas más no reconocerá el sistema al prepararlas, como el de verdad: contesta con un error, pero se queda con la
