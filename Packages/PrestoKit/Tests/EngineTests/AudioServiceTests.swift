@@ -15,6 +15,8 @@ struct AudioServiceTests {
     init() {
         service = FakeService(clock: clock)
         engine = PlayerEngine(backend: service, clock: clock.engineClock)
+        // Casi todas son de lo que pasa mientras carga una cola, y un clic es la manera de poner otra. Las demás, en `LiveQueueTests`.
+        engine.keepsQueue = false
     }
 
     private func settle() async { await clock.finishOrder(of: engine) }
@@ -219,6 +221,7 @@ struct AudioServiceTests {
         // Pausar sin más, volver al principio («Detener») y la primera canción, sin nada sonando antes.
         for (isFirst, goesBack) in [(false, false), (false, true), (true, false), (true, true)] {
             let clock = ManualClock(), service = FakeService(clock: clock), engine = PlayerEngine(backend: service, clock: clock.engineClock)
+            engine.keepsQueue = false
             if !isFirst {
                 engine.play(tracks("ABCDE"))
                 await clock.advance(by: .seconds(6))
@@ -281,6 +284,7 @@ struct AudioServiceTests {
     func externalPlayAfterPausingWhileLoading(load: Int, after: Int) async {
         for goesBack in [false, true] {
             let clock = ManualClock(), service = FakeService(clock: clock), engine = PlayerEngine(backend: service, clock: clock.engineClock)
+            engine.keepsQueue = false
             engine.play(tracks("ABCDE"))
             await clock.advance(by: .seconds(6))
             service.loadTime = .milliseconds(load)
@@ -463,98 +467,6 @@ struct AudioServiceTests {
         engine.resume()
         await clock.advance(by: .seconds(5))
         #expect(shown > 79 && service.elapsed > 79, "enseña \(shown) y reanuda en \(service.elapsed), \(engine.status) \(service.log)")
-    }
-
-    // MARK: Pasar canciones
-
-    /// Con cada salto se retocaba la cola, y el siguiente la encontraba recién cambiada y ponía una nueva.
-    @Test("«Siguiente» cada poco: saltan todas dentro de la cola que ya tiene el sistema", arguments: [60, 150, 300, 450, 700, 1200])
-    func skippingAlong(every pause: Int) async {
-        engine.play(tracks("ABCDEFGH"))
-        await clock.advance(by: .seconds(6))
-        service.clearLog()
-        for title in "BCDE".map(String.init) {
-            engine.skipToNext()
-            await clock.advance(milliseconds: pause)
-            #expect(engine.currentTrack?.title == title)
-        }
-        await clock.advance(by: .seconds(1))
-        #expect(!service.log.contains { $0.hasPrefix("cola") }, "\(service.log)")
-        #expect(service.currentTitle?.title == "E" && engine.status == .playing)
-        #expect(service.earlyJumps.isEmpty && service.hangs.isEmpty)
-    }
-
-    @Test("«Siguiente» con la anterior aún sin sonar sale en el acto")
-    func secondSkipLeavesAtOnce() async {
-        engine.play(tracks("ABCDEFGH"))
-        await clock.advance(by: .seconds(6))
-        service.clearLog()
-        engine.skipToNext()
-        await clock.advance(milliseconds: 20)
-        engine.skipToNext()
-        #expect(service.log == ["siguiente", "sonar", "siguiente", "sonar"])
-        await clock.advance(milliseconds: 20)
-        engine.skipToPrevious()
-        await clock.advance(by: .seconds(1))
-        #expect(service.log.contains("anterior") && service.currentTitle?.title == "B" && engine.currentTrack?.title == "B")
-    }
-
-    /// De una lista al botón de «siguiente» se pasa por encima de filas que se preparan y se dejan.
-    @Test("El ratón deja una fila y se pulsa «siguiente»: no espera", arguments: [5, 50, 200, 400, 900])
-    func skippingAfterHover(pause: Int) async {
-        engine.play(tracks("ABCDEFGH"))
-        await clock.advance(by: .seconds(6))
-        engine.prepare(track("Z"))
-        await clock.advance(milliseconds: 600)
-        engine.cancelPreparation()
-        service.clearLog()
-        await clock.advance(milliseconds: pause)
-        engine.skipToNext()
-        #expect(service.log == ["elegir B", "sonar"])
-        await clock.advance(by: .seconds(4))
-        #expect(service.heard == ["B"] && engine.currentTrack?.title == "B" && engine.status == .playing)
-        #expect(service.entries.map(\.id).joined().hasSuffix("ABCDEF"), "\(service.entries.map(\.id))")
-        #expect(service.earlyJumps.isEmpty && service.hangs.isEmpty)
-    }
-
-    @Test("«Siguiente» recién cambiada la cola espera lo que falte, sin poner otra", arguments: [10, 100, 300])
-    func skippingAfterEdit(pause: Int) async {
-        engine.play(tracks("ABCDEFGH"))
-        await clock.advance(by: .seconds(6))
-        engine.playNext([track("Z")])
-        await clock.advance(milliseconds: 40 + pause)
-        service.clearLog()
-        engine.skipToNext()
-        await clock.advance(by: .seconds(1))
-        #expect(service.log == ["siguiente", "sonar"] && service.heard == ["Z"] && service.earlyJumps.isEmpty)
-    }
-
-    /// El dueño lo cerró así: muchas «siguiente» seguidas y pausar.
-    @Test("Siguiente, anterior, pausa y clic sin parar: ningún cambio de la cola cierra el servicio", arguments: 0..<60)
-    func mashing(seed: Int) async {
-        var random = SeededRNG(state: UInt64(seed))
-        service.editTime = .milliseconds([20, 45, 300].randomElement(using: &random)!)
-        service.echoTime = .milliseconds([10, 60, 400].randomElement(using: &random)!)
-        service.nextTime = .milliseconds([0, 10, 120].randomElement(using: &random)!)
-        service.loadTime = .milliseconds([80, 600, 1300].randomElement(using: &random)!)
-        let songs = tracks("ABCDEFGHIJKLMNOP")
-        engine.play(songs)
-        for _ in 0..<60 {
-            await clock.advance(milliseconds: [0, 5, 30, 90, 200, 400, 900, 2500].randomElement(using: &random)!)
-            switch Int.random(in: 0..<12, using: &random) {
-            case 0..<5: engine.skipToNext()
-            case 5, 6: engine.skipToPrevious()
-            case 7, 8: engine.togglePlayPause()
-            case 9: engine.play(songs, startingAt: .random(in: 0..<songs.count, using: &random))
-            case 10: engine.prepare(songs.randomElement(using: &random)!)
-            default: engine.playNext([songs.randomElement(using: &random)!])
-            }
-        }
-        #expect(service.aborts.isEmpty && service.hangs.isEmpty && service.earlyJumps.isEmpty)
-        // Y al parar, suena lo que se ve.
-        engine.resume()
-        await clock.advance(by: .seconds(8))
-        #expect(engine.status == .playing && service.isSounding && service.currentTitle?.title == engine.currentTrack?.title)
     }
 
     enum Silencer: CaseIterable { case pause, stopAtStart, stop }
@@ -1409,6 +1321,7 @@ struct AudioServiceTests {
     func quickNextPauseAndResume(next: Int, gaps: (Int, Int)) async {
         for pausesOnNext in [false, true] {
             let clock = ManualClock(), service = FakeService(clock: clock), engine = PlayerEngine(backend: service, clock: clock.engineClock)
+            engine.keepsQueue = false
             engine.play(tracks("ABCDE"))
             await clock.advance(by: .seconds(6))
             engine.seek(to: 70)

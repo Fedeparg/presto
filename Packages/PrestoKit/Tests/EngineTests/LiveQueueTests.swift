@@ -1,0 +1,224 @@
+import Foundation
+import Testing
+@testable import Engine
+@testable import EngineTestSupport
+
+/// Cambiar de canción sin ponerle otra cola al servicio, y sin pedirle nunca un cambio que lo cierre.
+@MainActor
+@Suite("Cambiar de canción con la cola que ya suena")
+struct LiveQueueTests {
+    let clock = ManualClock()
+    let service: FakeService
+    let engine: PlayerEngine
+
+    init() {
+        service = FakeService(clock: clock)
+        engine = PlayerEngine(backend: service, clock: clock.engineClock)
+    }
+
+    /// Suena la primera desde hace unos segundos.
+    private func start(_ list: String = "ABCDE") async {
+        engine.play(tracks(list))
+        await clock.advance(by: .seconds(6))
+        #expect(engine.status == .playing && service.isSounding && service.elapsed > 4)
+        service.clearLog()
+    }
+
+    /// El motor y el servicio dicen lo mismo, y es esto.
+    private func expect(_ song: String, _ range: ClosedRange<Double>, playing: Bool, _ location: SourceLocation = #_sourceLocation) {
+        #expect(engine.lastError == nil && !engine.hasPendingOrder && engine.status == (playing ? .playing : .paused), sourceLocation: location)
+        #expect(engine.currentTrack?.id == song && service.currentTitle?.title == song && service.isSounding == playing, sourceLocation: location)
+        #expect(range.contains(engine.position) && range.contains(service.elapsed), "motor \(engine.position), servicio \(service.elapsed)", sourceLocation: location)
+        #expect(service.hangs.isEmpty, sourceLocation: location)
+    }
+
+    // MARK: Pasar canciones
+
+    /// Con cada salto se retocaba la cola, y el siguiente la encontraba recién cambiada y ponía una nueva.
+    @Test("«Siguiente» cada poco: saltan todas dentro de la cola que ya tiene el sistema", arguments: [60, 150, 300, 450, 700, 1200])
+    func skippingAlong(every pause: Int) async {
+        engine.play(tracks("ABCDEFGH"))
+        await clock.advance(by: .seconds(6))
+        service.clearLog()
+        for title in "BCDE".map(String.init) {
+            engine.skipToNext()
+            await clock.advance(milliseconds: pause)
+            #expect(engine.currentTrack?.title == title)
+        }
+        await clock.advance(by: .seconds(1))
+        #expect(!service.log.contains { $0.hasPrefix("cola") }, "\(service.log)")
+        #expect(service.currentTitle?.title == "E" && engine.status == .playing)
+        #expect(service.earlyJumps.isEmpty && service.hangs.isEmpty)
+    }
+
+    @Test("«Siguiente» con la anterior aún sin sonar sale en el acto")
+    func secondSkipLeavesAtOnce() async {
+        engine.play(tracks("ABCDEFGH"))
+        await clock.advance(by: .seconds(6))
+        service.clearLog()
+        engine.skipToNext()
+        await clock.advance(milliseconds: 20)
+        engine.skipToNext()
+        #expect(service.log == ["siguiente", "sonar", "siguiente", "sonar"])
+        await clock.advance(milliseconds: 20)
+        engine.skipToPrevious()
+        await clock.advance(by: .seconds(1))
+        #expect(service.log.contains("anterior") && service.currentTitle?.title == "B" && engine.currentTrack?.title == "B")
+    }
+
+    /// De una lista al botón de «siguiente» se pasa por encima de filas que se preparan y se dejan.
+    @Test("El ratón deja una fila y se pulsa «siguiente»: no espera", arguments: [5, 50, 200, 400, 900])
+    func skippingAfterHover(pause: Int) async {
+        engine.play(tracks("ABCDEFGH"))
+        await clock.advance(by: .seconds(6))
+        engine.prepare(track("Z"))
+        await clock.advance(milliseconds: 600)
+        engine.cancelPreparation()
+        service.clearLog()
+        await clock.advance(milliseconds: pause)
+        engine.skipToNext()
+        #expect(service.log == ["elegir B", "sonar"])
+        await clock.advance(by: .seconds(4))
+        #expect(service.heard == ["B"] && engine.currentTrack?.title == "B" && engine.status == .playing)
+        #expect(service.entries.map(\.id).joined().hasSuffix("ABCDEF"), "\(service.entries.map(\.id))")
+        #expect(service.earlyJumps.isEmpty && service.hangs.isEmpty)
+    }
+
+    @Test("«Siguiente» recién cambiada la cola espera lo que falte, sin poner otra", arguments: [10, 100, 300])
+    func skippingAfterEdit(pause: Int) async {
+        engine.play(tracks("ABCDEFGH"))
+        await clock.advance(by: .seconds(6))
+        engine.playNext([track("Z")])
+        await clock.advance(milliseconds: 40 + pause)
+        service.clearLog()
+        engine.skipToNext()
+        await clock.advance(by: .seconds(1))
+        #expect(service.log == ["siguiente", "sonar"] && service.heard == ["Z"] && service.earlyJumps.isEmpty)
+    }
+
+    /// El dueño lo cerró así: muchas «siguiente» seguidas y pausar.
+    @Test("Siguiente, anterior, pausa y clic sin parar: ningún cambio de la cola cierra el servicio", arguments: 0..<60)
+    func mashing(seed: Int) async {
+        var random = SeededRNG(state: UInt64(seed))
+        service.editTime = .milliseconds([20, 45, 300].randomElement(using: &random)!)
+        service.echoTime = .milliseconds([10, 60, 400].randomElement(using: &random)!)
+        service.nextTime = .milliseconds([0, 10, 120].randomElement(using: &random)!)
+        service.loadTime = .milliseconds([80, 600, 1300].randomElement(using: &random)!)
+        let songs = tracks("ABCDEFGHIJKLMNOP")
+        engine.play(songs)
+        for _ in 0..<60 {
+            await clock.advance(milliseconds: [0, 5, 30, 90, 200, 400, 900, 2500].randomElement(using: &random)!)
+            switch Int.random(in: 0..<12, using: &random) {
+            case 0..<5: engine.skipToNext()
+            case 5, 6: engine.skipToPrevious()
+            case 7, 8: engine.togglePlayPause()
+            case 9: engine.play(songs, startingAt: .random(in: 0..<songs.count, using: &random))
+            case 10: engine.prepare(songs.randomElement(using: &random)!)
+            default: engine.playNext([songs.randomElement(using: &random)!])
+            }
+        }
+        #expect(service.aborts.isEmpty && service.hangs.isEmpty && service.earlyJumps.isEmpty)
+        // Y al parar, suena lo que se ve.
+        engine.resume()
+        await clock.advance(by: .seconds(8))
+        #expect(engine.status == .playing && service.isSounding && service.currentTitle?.title == engine.currentTrack?.title)
+    }
+
+    // MARK: Clic con la cola viva
+
+    /// Con una cola nueva macOS da la música por parada y rehace la tarjeta «Ahora suena».
+    @Test("Un clic con música sonando no pone cola nueva, y no se oye nada entre medias", arguments: [45, 300], [true, false])
+    func clickWhilePlaying(editTime: Int, isPaused: Bool) async {
+        await start("ABC")
+        service.editTime = .milliseconds(editTime)
+        if isPaused { engine.pause(); await clock.advance(milliseconds: 300) }
+        service.clearLog()
+        engine.play(tracks("VWXYZ"), startingAt: 2)
+        #expect(engine.currentTrack?.id == "X" && engine.queue.text == "VW|X|YZ", "a la vista, en el acto")
+        await clock.advance(milliseconds: editTime + 150)
+        #expect(service.log == ["siguiente", "sonar"] && service.heard == ["X"])
+        await clock.advance(by: .seconds(4))
+        expect("X", 3...5, playing: true)
+        #expect(service.entries.map(\.id).joined().hasSuffix("WXYZ") && service.aborts.isEmpty && service.earlyJumps.isEmpty)
+        engine.skipToPrevious()
+        await clock.advance(by: .seconds(1))
+        engine.skipToPrevious()
+        await clock.advance(by: .seconds(1))
+        expect("W", 0...2, playing: true)
+        service.endSong()
+        await clock.advance(by: .seconds(1))
+        expect("X", 0...2, playing: true)
+        #expect(!service.log.contains { $0.hasPrefix("cola") }, "\(service.log)")
+    }
+
+    @Test("Varios clics seguidos con música sonando: solo suena la última, sin cola nueva", arguments: [1, 30, 80, 200])
+    func clicksInARow(gap: Int) async {
+        await start("ABC")
+        for song in "PQRS" {
+            engine.play(tracks(String(song) + "YZ"))
+            await clock.advance(milliseconds: gap)
+        }
+        await clock.advance(by: .seconds(5))
+        expect("S", 3...5.3, playing: true)
+        #expect(service.heard.last == "S" && !service.log.contains { $0.hasPrefix("cola") } && service.aborts.isEmpty, "\(service.log)")
+        #expect(service.entries.map(\.id).joined().hasSuffix("SYZ"))
+    }
+
+    @Test("Pulsar y pausar antes de que haya salido, y reanudar: suena la pulsada, sin cola nueva", arguments: [5, 40, 100, 250], [5, 60, 1000])
+    func clickPauseAndPlay(pause: Int, resume: Int) async {
+        await start("ABC")
+        service.editTime = .milliseconds(200)
+        engine.play(tracks("XYZ"))
+        await clock.advance(milliseconds: pause)
+        engine.pause()
+        #expect(engine.status == .paused && engine.currentTrack?.id == "X" && engine.position < 0.3)
+        await clock.advance(milliseconds: resume)
+        engine.resume()
+        await clock.advance(by: .seconds(4))
+        expect("X", 2.5...4.3, playing: true)
+        #expect(!service.log.contains { $0.hasPrefix("cola") } && service.aborts.isEmpty, "\(service.log)")
+    }
+
+    @Test("Pulsar y pausar: no suena nada, y se queda en la pulsada")
+    func clickAndPause() async {
+        await start("ABC")
+        engine.play(tracks("XYZ"))
+        await clock.advance(milliseconds: 20)
+        engine.pause()
+        await clock.advance(by: .seconds(3))
+        expect("X", 0...0.1, playing: false)
+        #expect(!service.heard.contains("X"))
+    }
+
+    @Test("En pausa: pulsar otra, pausar y «siguiente» dos veces. Nada espera al servicio ni suena")
+    func clickPauseAndNextWhilePaused() async {
+        await start("ABC")
+        engine.pause()
+        await clock.advance(by: .seconds(1))
+        engine.play(tracks("VWXYZ"))
+        engine.pause()
+        engine.skipToNext()
+        await clock.advance(milliseconds: 500)
+        engine.skipToNext()
+        await clock.advance(milliseconds: 500)
+        expect("X", 0...0, playing: false)
+        #expect(service.heard.isEmpty && service.aborts.isEmpty, "\(service.heard) \(service.log)")
+    }
+
+    @Test("Una canción suelta pulsada con una lista sonando: al acabar no sigue con la lista de antes")
+    func singleClickEndsThere() async {
+        await start("ABC")
+        engine.play(tracks("X"))
+        await clock.advance(by: .seconds(4))
+        #expect(service.entries.last?.id == "X" && service.currentTitle?.title == "X" && service.aborts.isEmpty)
+    }
+
+    @Test("Si el servicio no llega a aceptarla, va con cola nueva")
+    func clickNeverTaken() async {
+        await start("ABC")
+        service.editTime = .seconds(3)
+        engine.play(tracks("XYZ"))
+        await clock.advance(by: .seconds(7))
+        #expect(service.log.contains("cola XYZ") && engine.currentTrack?.id == "X" && service.currentTitle?.title == "X" && engine.status == .playing)
+    }
+}

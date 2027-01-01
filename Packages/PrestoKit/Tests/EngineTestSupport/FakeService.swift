@@ -230,9 +230,11 @@ final class FakeService: PositionedPlayer {
         editsOut += 1
         let queue = queueCount
         Task {
-            try? await clock.sleep(for: editTime)
-            while isSilent { try? await clock.sleep(for: .milliseconds(50)) }
+            // Se apoya en la cola en cuanto le llega; lo que tarde después es lo que pide a Apple.
+            try? await clock.sleep(for: min(editTime, .milliseconds(45)))
             if queue != queueCount { aborts.append("el cambio llega con otra cola") }
+            try? await clock.sleep(for: max(editTime - .milliseconds(45), .zero))
+            while isSilent { try? await clock.sleep(for: .milliseconds(50)) }
             editsOut -= 1
             onChange?()
         }
