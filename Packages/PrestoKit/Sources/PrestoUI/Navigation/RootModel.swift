@@ -191,6 +191,11 @@ final class RootModel {
         }
     }
 
+    /// El ratón está, o ya no, sobre «Reproducir». Con la lista ordenada o filtrada a mano, la primera es otra.
+    func preparePlayAll(in route: Route, isInside: Bool) {
+        if !isInside || arrangedTracks(of: route) == nil { source.preparePlayAll(in: route, isInside: isInside) }
+    }
+
     /// La lista que se ve, si el usuario la ha ordenado o está buscando en ella: entonces suena esa. `nil` si es
     /// la de la página, que la fuente ya conoce, también lo que aún no ha llegado de ella.
     private func arrangedTracks(of route: Route) -> (tracks: [TrackRow], arrangement: ListArrangement)? {

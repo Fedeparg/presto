@@ -96,6 +96,7 @@ struct CardPlayButton: View {
             Button { root.source.play(card) } label: { CardButtonFace(symbol: "play.fill") }
                 .buttonStyle(.plain)
                 .help(L10n.play.text)
+                .onHover { root.source.preparePlay(card, isInside: $0) }
                 // Con el teclado, el sistema solo atiende al espacio.
                 .onKeyPress(.return) {
                     root.source.play(card)

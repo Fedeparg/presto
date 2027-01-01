@@ -221,4 +221,30 @@ struct LiveQueueTests {
         await clock.advance(by: .seconds(7))
         #expect(service.log.contains("cola XYZ") && engine.currentTrack?.id == "X" && service.currentTitle?.title == "X" && engine.status == .playing)
     }
+
+    // MARK: Apretar el botón del ratón
+
+    @Test("Al apretar el botón se prepara ya lo que tiene debajo, y el clic solo espera lo que le falte")
+    func mouseDownPreparesAtOnce() async {
+        await start("ABC")
+        engine.prepare(track("X"))
+        await clock.advance(milliseconds: 20)
+        #expect(service.editCount == 0)
+        engine.prepareNow()
+        await clock.advance(milliseconds: 5)
+        #expect(service.entries.map(\.id).contains("X"))
+        await clock.advance(milliseconds: 75)
+        engine.play(tracks("XYZ"))
+        #expect(service.log == ["siguiente", "sonar"], "sin esperar: ya está")
+        await clock.advance(by: .seconds(4))
+        expect("X", 3...5, playing: true)
+        #expect(service.aborts.isEmpty && service.earlyJumps.isEmpty)
+        // Sin nada debajo, o con la fila ya dejada, no hace nada.
+        let edits = service.editCount
+        engine.prepare(track("W"))
+        engine.cancelPreparation()
+        engine.prepareNow()
+        await clock.advance(milliseconds: 50)
+        #expect(!service.entries.map(\.id).contains("W") && service.editCount == edits)
+    }
 }

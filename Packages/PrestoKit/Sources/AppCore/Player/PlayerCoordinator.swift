@@ -157,10 +157,22 @@ public final class PlayerCoordinator {
         activeEngine().prepare(track)
     }
 
+    /// El ratón está sobre un botón que reproduce una página o una tarjeta: se deja lista la primera canción.
+    func prepareFirst(of content: PageContent?, for id: String) {
+        guard Self.preparesOnHover, let track = PlayableMapper.tracks(in: content).first else { return }
+        hovered = id
+        activeEngine().prepare(track)
+    }
+
+    /// Han apretado el botón del ratón en algún sitio de la app.
+    func mouseDown() { engine?.prepareNow() }
+
     /// El ratón ha salido de la fila. Si entretanto ya está sobre otra, no se cancela nada:
     /// los avisos de entrar y salir pueden llegar en cualquier orden.
-    func cancelPreparation(of row: TrackRow) {
-        guard hovered == row.id else { return }
+    func cancelPreparation(of row: TrackRow) { cancelPreparation(for: row.id) }
+
+    func cancelPreparation(for id: String) {
+        guard hovered == id else { return }
         hovered = nil
         engine?.cancelPreparation()
     }

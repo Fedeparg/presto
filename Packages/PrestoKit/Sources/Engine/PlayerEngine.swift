@@ -282,6 +282,8 @@ public final class PlayerEngine {
     /// La preparada es lo único que hay en el reproductor (no había nada cargado).
     @ObservationIgnored private var isPreparedAlone = false
     @ObservationIgnored private var preparationTask: Task<Void, Never>?
+    /// Tiene el ratón encima desde hace menos de `preparationDelay`.
+    @ObservationIgnored private var waiting: PlayableTrack?
     @ObservationIgnored private var loneLoadTask: Task<Void, Never>?
     @ObservationIgnored private var isStation = false
     /// El fundido que tiene el sistema porque se le ha pedido. `nil`, ninguno, que es como arranca.
@@ -594,18 +596,31 @@ public final class PlayerEngine {
     /// suena. Si llegan varias seguidas solo se prepara la última, y caduca sola a los 12 s.
     public func prepare(_ track: PlayableTrack) {
         guard track.isPlayable, track.kind != .station, !isStation, prepared != track else { return }
+        prepare(track, after: Self.preparationDelay)
+    }
+
+    private func prepare(_ track: PlayableTrack, after delay: Duration) {
         preparationTask?.cancel()
+        waiting = delay > .zero ? track : nil
         preparationTask = Task { [weak self, clock] in
-            try? await clock.sleep(for: Self.preparationDelay)
+            if delay > .zero { try? await clock.sleep(for: delay) }
             guard !Task.isCancelled else { return }
+            self?.waiting = nil
             await self?.runPreparation(track)
         }
+    }
+
+    /// Han apretado el botón del ratón: lo que tiene debajo se prepara ya, sin esperar a ver si se para ahí. Hasta que lo
+    /// sueltan pasan de 60 a 120 ms.
+    public func prepareNow() {
+        if let waiting { prepare(waiting, after: .zero) }
     }
 
     /// Descarta la preparada (el ratón ha salido de la lista).
     public func cancelPreparation() {
         preparationTask?.cancel()
         preparationTask = nil
+        waiting = nil
         guard prepared != nil else { return }
         // Estando parado se deja cargada: no estorba a nada y puede que vuelva el ratón.
         if isPreparedAlone { return }
@@ -671,6 +686,7 @@ public final class PlayerEngine {
     private func forgetPreparation() {
         preparationTask?.cancel()
         preparationTask = nil
+        waiting = nil
         prepared = nil
         isPreparedAlone = false
     }

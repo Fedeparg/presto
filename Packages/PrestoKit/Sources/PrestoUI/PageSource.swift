@@ -84,6 +84,15 @@ public protocol PlaybackOrders: AnyObject {
     func prepare(_ track: TrackRow, in route: Route)
     /// El ratón ha salido de esa canción.
     func cancelPreparation(of track: TrackRow)
+    /// El ratón está, o ya no, sobre el botón que reproduce la página en orden. No le pide la página a nadie.
+    func preparePlayAll(in route: Route, isInside: Bool)
+    /// Lo mismo con el de una tarjeta.
+    func preparePlay(_ card: MediaCard, isInside: Bool)
+}
+
+extension PlaybackOrders {
+    public func preparePlayAll(in route: Route, isInside: Bool) {}
+    public func preparePlay(_ card: MediaCard, isInside: Bool) {}
 }
 
 /// Lo que se sabe de una canción, un álbum o una playlist, y la edición de la biblioteca. Ver
