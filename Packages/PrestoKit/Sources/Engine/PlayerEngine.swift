@@ -862,8 +862,7 @@ public final class PlayerEngine {
             doubt?.feed(elapsed: elapsed, position: sample.position, base: order.base, isPlaying: backend.isPlaying)
             if doubt?.hasSounded == true {
                 hasSounded = true
-                isWindowSent = true
-                finishLoading(order.id)
+                trustWindow(after: order)
             }
             // Lo que se ve y se oye es de esta orden, y no de la canción de antes.
             let isOurs = doubt?.hasSounded ?? true
@@ -987,6 +986,7 @@ public final class PlayerEngine {
     /// La orden se cumplió, pero antes de darla por buena alguien ha pausado o cambiado de pista
     /// desde fuera. No es un error: se recoge como cualquier otro cambio.
     private func release(_ order: Order, at position: TimeInterval) {
+        trustWindow(after: order)
         Metrics.event("player.released", order.name)
         // De vuelta al segundo 0 y en pausa: la última pista, muy corta, ha acabado.
         let hasEnded = !backend.isPlaying && orderPosition - position > 0.3 && queue.next(1).isEmpty
@@ -1002,10 +1002,16 @@ public final class PlayerEngine {
         scheduleSync()
     }
 
+    /// Ha sonado lo pedido: la cola del sistema es la nuestra, aunque se hubiera quejado de ella y aunque esa duda se dejara
+    /// al vencer el plazo. Sin esto, lo que hiciera después el sistema no se recogería.
+    private func trustWindow(after order: Order) {
+        isWindowSent = true
+        finishLoading(order.id)
+    }
+
     private func finish(_ order: Order, _ metric: String, _ seconds: Double, after doubt: StartDoubt? = nil) {
+        trustWindow(after: order)
         if let doubt {
-            isWindowSent = true
-            finishLoading(order.id)
             PlayerLog.recovery(describe(doubt.failure, cause: doubt.cause, step: "suena igual"), cause: doubt.cause)
         }
         Metrics.record(name: metric, detail: order.name, milliseconds: seconds * 1000)

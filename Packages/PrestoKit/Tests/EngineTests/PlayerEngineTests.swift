@@ -797,6 +797,37 @@ struct PlayerEngineTests {
         #expect(engine.failureCount == 1 && engine.status == .paused)
     }
 
+    /// Vence el plazo con la queja sin resolver y, mientras se pregunta por la cuenta, arranca: desde ahí es una canción como
+    /// cualquier otra, y se sigue lo que haga el sistema.
+    @Test(arguments: [true, false]) func siArrancaPasadoElPlazoSeSigueAlSistema(isPaused: Bool) async {
+        engine.play(tracks("XY"))
+        await settle(3000)
+        backend.mismatches = 1
+        backend.staleTime = .seconds(600)
+        backend.problemDelay = .milliseconds(1400)
+        engine.play(tracks("ABC"))
+        await clock.advance(milliseconds: 100)
+        backend.externalPlay()
+        for _ in 0..<36 {
+            await clock.advance(milliseconds: 410)
+            backend.setTime(0)
+        }
+        await clock.advance(milliseconds: 300)
+        backend.setTime(0)
+        if isPaused {
+            await clock.advance(milliseconds: 600)
+            backend.pause()
+            await clock.advance(milliseconds: 1000)
+            #expect(engine.status == .paused && engine.failureCount == 0 && !engine.needsNewQueue)
+            return
+        }
+        await clock.advance(milliseconds: 5000)
+        #expect(engine.status == .playing && engine.failureCount == 0 && engine.currentTrack?.id == "A")
+        backend.reachEnd()
+        await settle()
+        #expect(engine.currentTrack?.id == "B" && engine.status == .playing)
+    }
+
     /// Preguntar por la cuenta puede no contestar nunca: se avisa igual, y si entretanto empieza a sonar, no ha fallado.
     @Test(arguments: [true, false]) func siLaCuentaNoContestaNoSeQuedaCargando(starts: Bool) async {
         backend.neverSounds = true
