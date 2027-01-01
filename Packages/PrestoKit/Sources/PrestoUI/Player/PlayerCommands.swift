@@ -51,6 +51,8 @@ struct VolumeMenu: View {
 /// barra espaciadora pausaría la música en vez de escribir un espacio en el buscador, y ⌘←
 /// cambiaría de canción en vez de ir al principio. Mientras se edita texto, esas teclas van
 /// directas al campo.
+///
+/// ⌘. es a la vez «Detener» y, en todo el sistema, cancelar: con un diálogo o una hoja encima, o escribiendo, es Escape.
 @MainActor
 final class PlayerKeyGuard {
     private var monitor: Any?
@@ -58,6 +60,8 @@ final class PlayerKeyGuard {
     func start() {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            let cancel = MainActor.assumeIsolated { Self.cancelling(event, in: NSApp.modalWindow ?? NSApp.keyWindow ?? UIAutomation.keyWindow) }
+            if let cancel { return cancel }
             let isHandled = MainActor.assumeIsolated {
                 guard let text = NSApp.keyWindow?.firstResponder as? NSText, text.isEditable,
                       Self.isPlayerShortcut(keyCode: event.keyCode, modifiers: event.modifierFlags) else { return false }
@@ -71,6 +75,25 @@ final class PlayerKeyGuard {
     func stop() {
         monitor.map(NSEvent.removeMonitor)
         monitor = nil
+    }
+
+    /// El Escape que hace las veces de ⌘. si hay algo que cancelar. Por lo que escribe y no por la tecla, que el punto
+    /// cambia de sitio con el teclado.
+    static func cancelling(_ event: NSEvent, in window: NSWindow?) -> NSEvent? {
+        guard event.charactersIgnoringModifiers == ".", event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command,
+              let target = cancelTarget(from: window) else { return nil }
+        return NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: event.timestamp, windowNumber: target.windowNumber, context: nil,
+            characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: event.isARepeat, keyCode: 53
+        )
+    }
+
+    /// El diálogo o la hoja que se ve encima, o la ventana en la que se está escribiendo.
+    private static func cancelTarget(from window: NSWindow?) -> NSWindow? {
+        guard var top = window else { return nil }
+        while let sheet = top.attachedSheet { top = sheet }
+        let isWriting = (top.firstResponder as? NSText)?.isEditable == true
+        return top.isSheet || top === NSApp.modalWindow || isWriting ? top : nil
     }
 
     /// Espacio solo, ⌘ con una flecha, o ⇧⌘ con las del volumen.

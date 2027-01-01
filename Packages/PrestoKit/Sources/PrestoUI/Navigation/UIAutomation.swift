@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 /// Mueve la ventana principal desde código, para guiones de medición y pruebas.
 ///
@@ -17,6 +17,7 @@ public enum UIAutomation {
     static var ignoresOcclusion: Bool { false }
     static var openSettings: (() -> Void)? { nil }
     static var settingsDisplayHeight: CGFloat? { nil }
+    static var keyWindow: NSWindow? { nil }
 #else
     /// En una ventana inactiva el primer clic solo la activa y los gestos no lo reciben. Con la
     /// pantalla bloqueada no se puede activar: sin esto, una prueba no podría usarlos. Hay que
@@ -39,10 +40,15 @@ public enum UIAutomation {
     /// Como si la pantalla tuviera ese alto libre al abrir los Ajustes. Solo cuenta la primera vez: después
     /// el sistema conserva la ventana.
     public static var settingsDisplayHeight: CGFloat?
+    /// La que haría de ventana activa: con la app detrás no hay ninguna.
+    public static weak var keyWindow: NSWindow?
 #endif
 
     /// Como pulsar «Cerrar sesión…» en Ajustes, para capturar la pregunta. No la contesta.
     public static func askToSignOut(in settings: SettingsModel) { settings.askToSignOut() }
+
+    /// Como ⌘N.
+    public static func askNewPlaylist() { root?.editing.ask(.newEmptyPlaylist) }
 
     /// Como pulsar una sección en la barra lateral.
     public static func select(section: Route) { root?.select(section: section) }

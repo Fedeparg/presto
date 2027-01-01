@@ -58,6 +58,7 @@ enum MenuBarSelfTest {
         checkDuplicates(lines)
         checkSeparators(NSApp.mainMenu)
         await dock()
+        await dialogs()
         await currentSong()
         await currentSongOfArtist(source)
         SelfTest.window.setContentSize(CGSize(width: 1326, height: 826))
@@ -81,6 +82,9 @@ enum MenuBarSelfTest {
         SelfTest.check("Aleatorio está", lines.contains { ["Shuffle", "Aleatorio"].contains($0.item.title) })
         SelfTest.check("«Canción actual» está en el menú Canción", lines.contains { ["Current Song", "Canción actual"].contains($0.item.title) })
         SelfTest.check("Archivo tiene «Nueva»", !children(of: ["New", "Nueva"]).isEmpty)
+        let file = NSApp.mainMenu?.items.compactMap(\.submenu).first { menu in menu.items.contains { ["New", "Nueva"].contains($0.title) && $0.submenu != nil } }
+        let first = file?.items.filter { !$0.isHidden }.prefix(2).map { $0.isSeparatorItem ? "—" : $0.title } ?? []
+        SelfTest.check("y detrás, sin separador, «Cerrar» (\(first))", first.count == 2 && first[1] != "—")
     }
 
     private static func checkDuplicates(_ lines: [Line]) {
@@ -118,6 +122,51 @@ enum MenuBarSelfTest {
         SelfTest.check("desde el Dock se pasa a la siguiente", model.nowPlaying?.title != now.title)
         await choose(["Previous", "Anterior"])
         SelfTest.check("y se vuelve a la anterior", model.nowPlaying?.title == now.title)
+    }
+
+    /// ⌘. con algo delante lo cierra, y sin nada, detiene. Sin ventana activa, se dice cuál haría de ella.
+    private static func dialogs() async {
+        let main = SelfTest.window!, model = PreviewPlayer.shared.model
+        UIAutomation.keyWindow = main
+        defer { UIAutomation.keyWindow = nil }
+        func sheet(isShown: Bool) async -> Bool {
+            for _ in 0..<60 where (main.attachedSheet != nil) != isShown { await SelfTest.pause(50) }
+            await SelfTest.pause(300)
+            return (main.attachedSheet != nil) == isShown
+        }
+        func isNewEnabled() -> Bool {
+            let titles = ["Playlist…"]
+            return outline(NSApp.mainMenu, depth: 0).contains { titles.contains($0.item.title) && $0.item.isEnabled }
+        }
+        if model.nowPlaying?.isPlaying != true { model.actions.togglePlayPause?() }
+        await SelfTest.pause(600)
+        let queue = model.queue
+
+        UIAutomation.askNewPlaylist()
+        SelfTest.check("⌘N pregunta el nombre", await sheet(isShown: true))
+        let text = main.attachedSheet?.firstResponder as? NSText
+        SelfTest.check("y se empieza escribiéndolo (\(main.attachedSheet?.firstResponder.map { String(describing: type(of: $0)) } ?? "-"), teclado: \(NSApp.isFullKeyboardAccessEnabled))", text?.isEditable == true)
+        SelfTest.shot("nueva-playlist", of: main.attachedSheet ?? main)
+        SelfTest.command(".", code: 47)
+        SelfTest.check("⌘. lo cierra", await sheet(isShown: false))
+        SelfTest.check("sin tocar la música", model.nowPlaying?.isPlaying == true && model.queue == queue)
+
+        UIAutomation.open(.album(id: "3", library: false))
+        await SelfTest.pause(900)
+        _ = UIAutomation.showInfoOfPage()
+        SelfTest.check("«Obtener información» se abre", await sheet(isShown: true))
+        SelfTest.check("con ella delante, ⌘N está apagada", !isNewEnabled())
+        SelfTest.command(".", code: 47)
+        SelfTest.check("⌘. la cierra", await sheet(isShown: false))
+        SelfTest.check("sin tocar la música", model.nowPlaying?.isPlaying == true && model.queue == queue)
+        UIAutomation.goBack()
+        await SelfTest.pause(400)
+
+        SelfTest.command(".", code: 47)
+        await SelfTest.pause(300)
+        SelfTest.check("sin nada delante, ⌘. detiene: al principio y con su cola", model.nowPlaying?.isPlaying == false && model.nowPlaying?.position == 0 && model.queue == queue)
+        model.actions.togglePlayPause?()
+        await SelfTest.pause(600)
     }
 
     private static func currentSong() async {

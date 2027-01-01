@@ -349,6 +349,38 @@ struct PlayerBarModelTests {
         #expect(!PlayerKeyGuard.isPlayerShortcut(keyCode: 0, modifiers: []))
     }
 
+    /// ⌘. es cancelar: escribiendo, y con una hoja encima aunque la ventana activa sea la de debajo.
+    @Test func commandPeriodCancelsInsteadOfStopping() throws {
+        func key(_ text: String, _ modifiers: NSEvent.ModifierFlags) throws -> NSEvent {
+            try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: 0, context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: 47))
+        }
+        final class Window: NSWindow {
+            var sheet: NSWindow?
+            override var attachedSheet: NSWindow? { sheet }
+        }
+        final class Sheet: NSWindow {
+            override var isSheet: Bool { true }
+        }
+        let window = Window(contentRect: CGRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let period = try key(".", .command)
+        #expect(PlayerKeyGuard.cancelling(period, in: window) == nil && PlayerKeyGuard.cancelling(period, in: nil) == nil, "sin nada que cancelar, «Detener»")
+
+        let text = NSTextView(frame: window.contentLayoutRect)
+        window.contentView?.addSubview(text)
+        window.makeFirstResponder(text)
+        #expect(PlayerKeyGuard.cancelling(period, in: window)?.keyCode == 53)
+        #expect(try PlayerKeyGuard.cancelling(key(".", []), in: window) == nil && PlayerKeyGuard.cancelling(key("a", .command), in: window) == nil)
+        window.makeFirstResponder(nil)
+
+        let sheet = Sheet(contentRect: CGRect(x: 0, y: 0, width: 100, height: 50), styleMask: [.titled], backing: .buffered, defer: false)
+        sheet.isReleasedWhenClosed = false
+        window.sheet = sheet
+        let cancel = PlayerKeyGuard.cancelling(period, in: window)
+        #expect(cancel?.characters == "\u{1b}" && cancel?.windowNumber == sheet.windowNumber && cancel?.modifierFlags.contains(.command) == false)
+        #expect(PlayerKeyGuard.cancelling(period, in: sheet) != nil)
+    }
+
     @Test func onlyAlbumsPlaylistsAndStationsPlayFromTheirCard() {
         func isPlayable(_ route: Route?) -> Bool { MediaCard(id: "1", title: "", route: route).isPlayable }
         #expect(isPlayable(.album(id: "1", library: false)) && isPlayable(.playlist(id: "1", library: true)) && isPlayable(.station(id: "1")))
