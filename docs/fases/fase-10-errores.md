@@ -26,7 +26,7 @@ En uso normal no hay ningún 3062, ni siquiera con Música abierta a la vez: la 
 | Lo mismo, pero la canción pedida ya suena, o empieza en ese medio segundo | **Sí** | Se deja sonar. Si la paran desde fuera en ese rato, parada se queda |
 | Al sonar, el sistema enseña una canción que no coincide ni en número ni en título | **Sí**, salvo que sea la de al lado: Apple cambia unas versiones por otras | Vale si el sistema tiene toda la ventana y va por su sitio. Si falta alguna, puede ser la pedida: es un fallo |
 | 12 s sin sonar, contando lo que tarda el sistema en aceptar la orden | **Sí** con la red lenta: fallaba justo al empezar | El plazo cuenta desde que la acepta y desde la última vez que el reloj avanzó, con un tope de 15 s: la que empieza justo al final tiene tiempo de confirmarse, y la que no acaba de arrancar no se queda «cargando» |
-| El servicio de audio se cierra con la música en pausa | **Sí.** No se ha cortado nada | No se avisa. Al reanudar, sigue por donde iba |
+| El servicio de audio se cierra con la música en pausa | **Sí.** No se ha cortado nada | No se avisa. Al reanudar, sigue por donde iba, y `PlayerEngine.needsNewQueue` dice que antes hay que cargar |
 | MusicKit no entiende los datos de la canción | No, pero decía «no disponible» | Se dice que no se ha podido y se apunta el error de verdad |
 | Código 6, «Failed to prepare to play», o sin texto | No. Límite de dispositivos o canción que no existe | No se repite. El mensaje nombra las dos. Si había más tarjetas que probar (el botón de un artista), se prueba una más y ya está |
 | 3059 o 3062, si algún día llega dentro del error | No | No se repite ni se prueba otra cosa. «Ya suena en otros dispositivos» |
@@ -40,6 +40,8 @@ En uso normal no hay ningún 3062, ni siquiera con Música abierta a la vez: la 
 Cada motivo, el servicio cerrado y la canción sin reconocer, tiene un solo intento por orden: como mucho son tres colas, y nunca un bucle. Pulsar otra cosa o pausar anula el que esté esperando.
 
 Que el sistema diga «suena» no basta para dejarla: al cambiar de canción lo sigue diciendo unos milisegundos por la de antes. `StartDoubt` mira el reloj, que en la nueva no puede llevar más tiempo del que hace que se pidió. En una emisora no hay reloj fiable, y cuenta que siga sonando cuando lo de antes ya se ha callado.
+
+**Varias «siguiente» seguidas.** La última orden puede tardar en volver una carga entera con la canción pedida ya sonando por las anteriores, y hasta entonces se decía que cargaba. Ahora basta con que su reloj corra medio segundo seguido (`watchClock`), más que el mayor adelanto falso visto. Solo cambia lo que se enseña: el plazo, el reintento y dar la orden por buena siguen esperando a que vuelva. Con el servicio de mentira, seis pulsaciones pasan de 1,3 s de retraso a menos de 0,65. Con cuatro eran 0,37 y se quedan igual: acortarlo más sería fiarse de un adelanto falso.
 
 ## 3. El registro
 
