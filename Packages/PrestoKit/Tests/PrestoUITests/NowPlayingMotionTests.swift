@@ -168,11 +168,29 @@ struct NowPlayingMotionTests {
         #expect(stage.motion.covers && root.isLyricsFullScreen)
     }
 
+    /// With the mouse, on the way up: a button is pressed where it is seen, and not where it will end up.
+    @Test func theMiniPlayerButtonWorksOnItsWayUpToo() async throws {
+        let stage = try #require(await Stage()), root = stage.root, window = stage.mounted.window
+        defer { stage.mounted.close() }
+        func buttons() -> [RisingButton.Reader] { stage.mounted.views(RisingButton.Reader.self).sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX } }
+        root.toggleLyricsFullScreen()
+        #expect(await stage.deliver { buttons().count == 2 && buttons().allSatisfy { $0.bounds.width > 10 } })
+        stage.now += 0.15
+        let position = try #require(stage.motion.travel?.position(at: stage.now))
+        let (close, mini) = (try #require(buttons().first), try #require(buttons().last))
+        let places = [close, mini].map { $0.convert($0.bounds, to: nil).offsetBy(dx: 0, dy: -position * 700) }
+        #expect(!places[0].intersects(places[1]))
+        let seen = CGPoint(x: places[1].midX, y: places[1].midY)
+        #expect(!close.takes(.leftMouseDown, at: seen, in: window), "each one only takes its own")
+        #expect(mini.takes(.leftMouseDown, at: seen, in: window) && mini.takes(.leftMouseUp, at: seen, in: window))
+        #expect(root.isLyricsFullScreen, "it does not close the sheet: the window goes as a whole")
+    }
+
     /// Con el ratón, mientras sube: el botón se pulsa donde se ve, y no donde va a quedar.
     @Test func theCloseButtonWorksOnItsWayUp() async throws {
         let stage = try #require(await Stage()), root = stage.root, window = stage.mounted.window
         defer { stage.mounted.close() }
-        func button() -> RisingButton.Reader? { stage.mounted.views(RisingButton.Reader.self).first }
+        func button() -> RisingButton.Reader? { stage.mounted.views(RisingButton.Reader.self).min { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX } }
         func open() async throws -> (RisingButton.Reader, CGPoint) {
             root.toggleLyricsFullScreen()
             #expect(await stage.deliver { button().map { $0.bounds.width > 10 } ?? false })

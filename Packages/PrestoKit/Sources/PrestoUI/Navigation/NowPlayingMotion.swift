@@ -210,8 +210,8 @@ final class NowPlayingMotion {
     }
 }
 
-/// El botón de cerrar, mientras la hoja sube. Lo que se mueve es su capa, y para AppKit el botón ya está arriba, debajo de la
-/// barra de título, que se queda los clics: se miran aquí, donde se ve el botón en ese momento.
+/// A button at the top of the sheet, while it rises. Only its layer moves: for AppKit the button is already at the top, under
+/// the title bar, which keeps the clicks. They are read here, where the button is seen at that moment.
 struct RisingButton: NSViewRepresentable {
     let motion: NowPlayingMotion
     let action: @MainActor () -> Void

@@ -636,6 +636,13 @@ enum MiniPlayerSelfTest {
         await close()
         check("cerrarlo trae la principal, en su página y su tamaño, sin la letra encima y sin parar la música (\(main?.frame.size ?? .zero), antes \(before))", isBack())
 
+        await pressWhileRising(0)
+        check("the close button turns it around while it is still rising", main != nil && mini == nil && !UIAutomation.isLyricsFullScreen)
+        await pressWhileRising(1)
+        check("and the one next to it goes to the mini player", main == nil && mini != nil)
+        await close()
+        check("which brings the main window back, without it on top", isBack())
+
         for isCompact in [false, true] {
             UIAutomation.miniPlayerHidesArtwork = isCompact
             await choose(item(.shift))
@@ -716,6 +723,22 @@ enum MiniPlayerSelfTest {
         check("y la música sigue", now?.isPlaying == true)
         print("  memoria con él cerrado: \(Int(MemoryProbe.footprintMB())) MB")
         if let main { SelfTest.window = main }
+    }
+
+    /// Opens «Now Playing» and clicks one of its two buttons near the top, where it is slow enough to hit.
+    private static func pressWhileRising(_ index: Int) async {
+        guard let main else { return check("there is a main window", false) }
+        UIAutomation.toggleLyricsFullScreen()
+        for _ in 0..<400 {
+            let buttons = UIAutomation.risingButtons
+            if buttons.count == 2, buttons[index].y < 90 {
+                check("it is still on its way (\(Int(buttons[index].y)) points from the top)", buttons[index].y > 30)
+                SelfTest.inWindow(main) { SelfTest.click(x: buttons[index].x, y: buttons[index].y) }
+                break
+            }
+            await SelfTest.pause(2)
+        }
+        await SelfTest.pause(1200)
     }
 
     // MARK: Ayudas
