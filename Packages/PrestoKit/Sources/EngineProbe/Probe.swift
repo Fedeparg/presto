@@ -5,14 +5,14 @@ import Metrics
 
 @MainActor
 final class Probe {
-    private let log: ProbeLog
+    let log: ProbeLog
     private let tokenFile: String
-    private var engine: PlayerEngine!
+    var engine: PlayerEngine!
     private var api: ProbeAPI!
-    private var measures: [(name: String, start: Date, engineMS: Double?, isSeek: Bool)] = []
-    private let watch = MainThreadWatch()
-    private var played: [String] = []
-    private let system = ApplicationMusicPlayer.shared
+    var measures: [(name: String, start: Date, engineMS: Double?, isSeek: Bool)] = []
+    let watch = MainThreadWatch()
+    var played: [String] = []
+    let system = ApplicationMusicPlayer.shared
 
     init(log: ProbeLog, tokenFile: String) {
         self.log = log
@@ -50,9 +50,11 @@ final class Probe {
         if scenarios.contains("volumen") { await volume(songs) }
         if scenarios.contains("biblioteca") { await library(songs) }
         if scenarios.contains("emisora") { await station() }
+        // El último: se queda sin motor.
+        if scenarios.contains("arranque") { await loading(songs) }
 
         memory("al final, con la cola cargada")
-        engine.stop()
+        if let engine { engine.stop() } else { system.stop() }
         await pause(2)
         await report()
     }
@@ -323,5 +325,5 @@ final class Probe {
         log(String(format: "memoria \(moment): app %.1f MB + servicio de audio %.1f MB = %.1f MB", r.appMB, r.audioServiceMB, r.totalMB))
     }
 
-    private func pause(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }
+    func pause(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }
 }

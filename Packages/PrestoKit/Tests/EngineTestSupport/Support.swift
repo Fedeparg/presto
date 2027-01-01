@@ -165,6 +165,10 @@ final class FakeBackend: PlayerBackend {
         }
     }
 
+    /// Este espera a que cargue: lo otro lo prueba `FakeService`.
+    var canPlayWhileLoading: Bool { false }
+    func prepareAndPlay() async throws { try await play() }
+    func playLoaded() {}
     func prepare() async throws {
         log.append("preparar")
         await onOrder?("preparar")

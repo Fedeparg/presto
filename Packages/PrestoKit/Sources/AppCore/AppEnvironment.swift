@@ -21,6 +21,7 @@ public final class AppEnvironment {
     public let videos: VideoCoordinator
     /// Lo que enseña la ventana de Ajustes.
     public let settings: SettingsModel
+    private let session: AccountSession
     /// Permiso, cuenta y primera sincronización: lo que se enseña mientras no se puede entrar.
     public let firstRun: FirstRunModel
     /// Dónde se buscan los conciertos de Inicio.
@@ -94,6 +95,7 @@ public final class AppEnvironment {
         let editing = LibraryEditor.editing(environment)
         pages.editor = LibraryEditor(library: library, transport: AppLibraryTransport(access: access), editing: editing)
         session.connect(tokens: userTokens, library: library)
+        self.session = session
         settings = SettingsModel(source: pages, crossfade: crossfade, libraryEditing: editing, concerts: concerts, session: session)
         self.concerts = concerts
         if let fixed = ConcertLocation.fixedSearch(environment) {
@@ -135,6 +137,17 @@ public final class AppEnvironment {
         concerts.refresh()
         Task { [weak self] in
             for await _ in NotificationCenter.default.notifications(named: NSApplication.didBecomeActiveNotification) { self?.concerts.refresh() }
+        }
+    }
+
+    /// Con la primera página ya pintada.
+    func warmUpPlayer() {
+#if !PRESTO_PUBLICA
+        // Para medir el primer clic sin esto.
+        if ProcessInfo.processInfo.environment["PRESTO_COLD_PLAYER"] == "1" { return }
+#endif
+        Task { [player, session] in
+            await PlayerWarmUp.run(player) { MusicSession().access == .authorized && !session.isSignedOut }
         }
     }
 

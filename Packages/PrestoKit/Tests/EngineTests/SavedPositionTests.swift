@@ -1,5 +1,6 @@
 import Foundation
 import ObjectiveC
+import os
 import Testing
 @testable import Engine
 
@@ -87,6 +88,122 @@ struct SavedPositionTests {
     }
 }
 
+/// Hace del de MediaPlayer y de su servicio: apunta lo que le llega, por orden.
+@objc(PrestoTestsLoadingPlayer)
+private final class LoadingPlayer: NSObject {
+    @objc(PrestoTestsServer) final class Server: NSObject {
+        weak var owner: LoadingPlayer?
+        @objc func play() { owner?.log.append("sonar") }
+    }
+    var log: [String] = []
+    var done: ((NSError?) -> Void)?
+    var proxy: AnyObject?
+    @objc(onServerAsync:errorHandler:) func onServerAsync(_ block: @convention(block) (AnyObject) -> Void, failed: @convention(block) (NSError?) -> Void) { onServer(block) }
+    @objc(onServer:) func onServer(_ block: @convention(block) (AnyObject) -> Void) {
+        if let proxy { return block(proxy) }
+        let server = Server()
+        server.owner = self
+        block(server)
+    }
+}
+
+@objc private protocol PrestoTestsRemote {
+    func play()
+    @objc(setElapsedTime:completion:) func setElapsedTime(_ seconds: Double, completion: @escaping @Sendable () -> Void)
+}
+
+private final class RemoteService: NSObject, NSXPCListenerDelegate, PrestoTestsRemote, @unchecked Sendable {
+    private let entries = OSAllocatedUnfairLock(initialState: [String]())
+    var log: [String] { entries.withLock { $0 } }
+    func play() { entries.withLock { $0.append("sonar") } }
+    func setElapsedTime(_ seconds: Double, completion: @escaping @Sendable () -> Void) {
+        entries.withLock { $0.append("mover \(Int(seconds))") }
+        completion()
+    }
+    func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
+        connection.exportedInterface = NSXPCInterface(with: PrestoTestsRemote.self)
+        connection.exportedObject = self
+        connection.resume()
+        return true
+    }
+}
+
+@objc private protocol PrestoTestsActions { func play() }
+@objc(PrestoTestsServerProtocol) private protocol ServerProtocol: PrestoTestsActions { func other() }
+@objc(PrestoTestsReplyProtocol) private protocol ReplyProtocol { @objc(play) func play() -> Int }
+
+@MainActor
+@Suite("Dejar dada la orden de sonar")
+struct LoadingOrdersTests {
+    private func make(_ name: String, _ player: LoadingPlayer, prepare types: String = "v@:@?", protocolName: String = "PrestoTestsServerProtocol") -> LoadingOrders {
+        // Sin usarlos, el compilador no los registra.
+        _ = (ServerProtocol.self, ReplyProtocol.self)
+        let type: AnyClass = NSClassFromString(Wrapper.make(name, player: player))!
+        let prepare: @convention(block) (AnyObject, @escaping @convention(block) (NSError?) -> Void) -> Void = { _, done in
+            player.log.append("preparar")
+            player.done = done
+        }
+        class_addMethod(type, NSSelectorFromString("prepareToPlayWithCompletionHandler:"), imp_implementationWithBlock(prepare), types)
+        return LoadingOrders(className: name, variable: "underlying", protocolName: protocolName)
+    }
+
+    @Test("La cola va antes que la orden de sonar, las dos en el acto, y vuelve cuando ha cargado")
+    func prepareThenPlay() async throws {
+        let player = LoadingPlayer(), orders = make("PrestoTestsLoading", player)
+        #expect(orders.isAvailable)
+        var hasReturned = false
+        let task = Task {
+            try await orders.prepareAndPlay()
+            hasReturned = true
+        }
+        while player.log.isEmpty { await Task.yield() }
+        #expect(player.log == ["preparar", "sonar"] && !hasReturned)
+        player.done?(nil)
+        // Un segundo aviso no cierra la app.
+        player.done?(nil)
+        try await task.value
+        orders.sendPlay()
+        #expect(hasReturned && player.log == ["preparar", "sonar", "sonar"])
+    }
+
+    /// Lo que da MediaPlayer no es un objeto normal: las órdenes que recibe salen por la conexión.
+    @Test("Las órdenes llegan también por una conexión con otro proceso")
+    func ordersCrossAConnection() async {
+        let listener = NSXPCListener.anonymous(), service = RemoteService()
+        listener.delegate = service
+        listener.resume()
+        let connection = NSXPCConnection(listenerEndpoint: listener.endpoint)
+        connection.remoteObjectInterface = NSXPCInterface(with: PrestoTestsRemote.self)
+        connection.resume()
+        defer { connection.invalidate() }
+        let player = LoadingPlayer(), orders = make("PrestoTestsRemotePlayer", player)
+        player.proxy = connection.remoteObjectProxy as AnyObject
+        orders.sendPlay()
+        orders.sendPosition(60)
+        orders.sendPlay()
+        for _ in 0..<500 where service.log.count < 3 { try? await Task.sleep(for: .milliseconds(10)) }
+        #expect(service.log == ["sonar", "mover 60", "sonar"])
+    }
+
+    @Test("El error de preparar llega como lo da el sistema")
+    func errorsComeThrough() async {
+        let player = LoadingPlayer(), orders = make("PrestoTestsFailing", player)
+        let task = Task { try await orders.prepareAndPlay() }
+        while player.log.isEmpty { await Task.yield() }
+        player.done?(NSError(domain: PlayerError.playerDomain, code: 2))
+        let result = await task.result
+        #expect(throws: NSError(domain: PlayerError.playerDomain, code: 2)) { try result.get() }
+    }
+
+    @Test("Si Apple quita o cambia algo, no se usa")
+    func survivesOtherTypes() {
+        #expect(!make("PrestoTestsOtherPrepare", LoadingPlayer(), prepare: "v@:q").isAvailable)
+        #expect(!make("PrestoTestsReplyPlay", LoadingPlayer(), protocolName: "PrestoTestsReplyProtocol").isAvailable)
+        #expect(!make("PrestoTestsNoProtocol", LoadingPlayer(), protocolName: "NoExiste").isAvailable)
+        #expect(!LoadingOrders(className: "NoExiste").isAvailable)
+    }
+}
+
 /// Un reproductor con volumen, que apunta lo que se le pide.
 @objc(PrestoTestsVolumePlayer)
 private final class VolumePlayer: NSObject {
@@ -151,6 +268,9 @@ struct InternalFunctionTests {
         #expect(SystemFunction.has(class_getClassMethod(base, NSSelectorFromString("applicationQueuePlayer")), "@@:"))
         #expect(SystemFunction.has(class_getInstanceMethod(player, NSSelectorFromString("serverTimeSnapshot")), "@@:"))
         #expect(SystemFunction.has(class_getInstanceMethod(player, NSSelectorFromString("setRelativeVolume:")), "v@:f"))
+        #expect(SystemFunction.has(class_getInstanceMethod(wrapper, NSSelectorFromString("prepareToPlayWithCompletionHandler:")), "v@:@?"))
+        #expect(SystemFunction.has(class_getInstanceMethod(player, NSSelectorFromString("onServer:")), "v@:@?"))
+        #expect(LoadingOrders.canPlay("MPMusicPlayerControllerServer"))
         let variable = try #require(class_getInstanceVariable(wrapper, "_underlyingPlayerController"))
         #expect(String(cString: try #require(ivar_getTypeEncoding(variable))) == "@\"MPMusicPlayerController\"")
         #expect(CrossfadeControl.isAvailable())

@@ -123,6 +123,16 @@ public final class PlayerCoordinator {
     /// Por qué no ha sonado lo último. Lo mira `fallback` para saber si vale la pena probar con otra.
     var lastError: PlayerError? { engine?.lastError }
 
+    var hasEngine: Bool { engine != nil }
+
+    /// Arranca el reproductor del sistema sin poner nada. Cuándo, lo decide `PlayerWarmUp`.
+    func warmUp() {
+        guard engine == nil else { return }
+        let interval = Metrics.begin("player.warmUp")
+        activeEngine().warmUp()
+        interval.end()
+    }
+
     // MARK: Reproducir
 
     /// Reproduce una fila dentro de su página: la cola es el resto de la página. Devuelve `false` si no se

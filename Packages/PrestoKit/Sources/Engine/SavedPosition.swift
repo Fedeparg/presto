@@ -26,5 +26,7 @@ final class SavedPosition {
     }
 
     var isAvailable: Bool { player != nil }
-    var isKnown: Bool { player.map { $0.perform(Self.getter) != nil } ?? true }
+    var isKnown: Bool { player == nil || value != nil }
+    /// La que tiene guardada. El servicio manda un objeto nuevo cada vez: si es el mismo, no ha llegado otra.
+    var value: AnyObject? { player?.perform(Self.getter)?.takeUnretainedValue() }
 }
