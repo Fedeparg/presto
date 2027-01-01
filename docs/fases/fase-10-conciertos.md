@@ -57,7 +57,7 @@ El texto de la pregunta está en `Info.plist`, en los dos idiomas.
 
 ## 6. Pruebas
 
-- `swift test` entero: 2354 pruebas, en verde. Cubren la regla en todas sus combinaciones, también retirar y devolver el permiso con la app abierta o cerrada; que abrir Ajustes no pregunta nada a Mapas; que Inicio no espera a los conciertos; la conversión; que un fallo de los conciertos no estropea Inicio; y que al cambiar de zona la fila de antes se va, no vuelve si llega tarde y se borra de la caché.
+- `swift test` entero: 2358 pruebas, en verde. Cubren la regla en todas sus combinaciones, también retirar y devolver el permiso con la app abierta o cerrada; que abrir Ajustes no pregunta nada a Mapas; que Inicio no espera a los conciertos; la conversión; que un fallo de los conciertos no estropea Inicio; y que al cambiar de zona la fila de antes se va, no vuelve si llega tarde y se borra de la caché.
 - Autotest de Ajustes en segundo plano: sin fallos. Los atajos y los clics en la barra lateral piden la ventana delante, y no se han probado.
 - Vista previa, con datos inventados: la fila y su hueco, «Ver todo», la página (también la de uno ya celebrado) y Ajustes, en claro y oscuro, en los dos idiomas y con la letra al 200 %. Ahí se vio que el menú de entradas no crecía; ya crece.
 - App real, con `PRESTO_CONCERTS_ZONE=eycs` (Lisboa) y una carpeta de datos aparte: «Ver todo» enseña los conciertos de esa zona, con foto, fecha, sala y ciudad, y la página de uno de ellos, la dirección y el menú de entradas. La fila de Inicio queda por debajo de lo que cabe en la captura: con datos reales no se ha visto.
