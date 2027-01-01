@@ -34,9 +34,21 @@ public final class FavoriteMarks {
         }
     }
 
-    /// Una canción con «Sugerir menos». Nunca es a la vez favorita.
+    /// Una canción con «Sugerir menos». Nada es a la vez eso y favorito.
     public func isSuggestedLess(track id: String) -> Bool { isFavorite(track: Self.key(suggestedLess: id)) }
     public func setSuggestedLess(track id: String, _ isLess: Bool) { set(track: Self.key(suggestedLess: id), isLess) }
+
+    /// Lo mismo con un álbum o una playlist. Ni los artistas ni las emisoras lo tienen.
+    public func isSuggestedLess(_ card: MediaCard) -> Bool {
+        switch card.route {
+        case .album(let id, _): return isSuggestedLess(track: Self.key(album: id))
+        case .playlist(let id, _): return isSuggestedLess(track: Self.key(playlist: id))
+        case nil: if case .track(let track) = card.playable { return isSuggestedLess(track: track.id) } else { return false }
+        default: return false
+        }
+    }
+    public func setSuggestedLess(album id: String, _ isLess: Bool) { setSuggestedLess(track: Self.key(album: id), isLess) }
+    public func setSuggestedLess(playlist id: String, _ isLess: Bool) { setSuggestedLess(track: Self.key(playlist: id), isLess) }
 
     public func set(track id: String, _ isFavorite: Bool) {
         let slot = slot(for: id)

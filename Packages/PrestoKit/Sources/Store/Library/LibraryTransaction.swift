@@ -101,15 +101,13 @@ public struct LibraryTransaction {
     /// Apunta lo que ha dicho Apple de estos elementos; de los demás no toca nada. Devuelve los que
     /// lo son. Los cambios del usuario sin confirmar van encima (ver `LibraryEditJournal`).
     ///
-    /// - Parameter suggestedLess: de las canciones, las que tienen «Sugerir menos».
+    /// - Parameter suggestedLess: los que tienen «Sugerir menos».
     @discardableResult
     public func saveFavorites(_ kind: LibraryFavoriteKind, checked: [String], favorites: Set<String>, suggestedLess: Set<String> = []) throws -> Set<String> {
         let add = try db.cachedStatement(sql: "INSERT OR IGNORE INTO libraryFavorite (kind, id) VALUES (?, ?)")
         let remove = try db.cachedStatement(sql: "DELETE FROM libraryFavorite WHERE kind = ? AND id = ?")
         for id in checked { try (favorites.contains(id) ? add : remove).execute(arguments: [kind.rawValue, id]) }
-        if kind == .song {
-            for id in checked { try (suggestedLess.contains(id) ? add : remove).execute(arguments: [LibraryFavoriteKind.suggestedLess, id]) }
-        }
+        for id in checked { try (suggestedLess.contains(id) ? add : remove).execute(arguments: [kind.suggestedLess, id]) }
         return favorites.intersection(checked)
     }
 

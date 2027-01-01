@@ -93,8 +93,8 @@
 
 /* Fase 9: acciones de los menús */
 "edit.suggestLess" = "Couldn’t change Suggest Less.";
-"edit.favoriteLost" = "Couldn’t change Suggest Less, and the song may no longer be a favorite.";
-"edit.suggestLessLost" = "Couldn’t update your favorites, and Suggest Less may no longer be on for the song.";
+"edit.favoriteLost" = "Couldn’t change Suggest Less, and it may no longer be a favorite.";
+"edit.suggestLessLost" = "Couldn’t update your favorites, and Suggest Less may no longer be on.";
 "error.station" = "Couldn’t create the station.";
 "error.noStation" = "Apple Music has no station for this.";
 

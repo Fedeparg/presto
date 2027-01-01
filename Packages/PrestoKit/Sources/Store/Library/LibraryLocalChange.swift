@@ -18,7 +18,7 @@ public enum LibraryLocalChange: Sendable, Hashable {
     /// Marcar como favorita una canción quita el «Sugerir menos», y al revés: son la misma valoración.
     case setFavorite(LibraryFavoriteKind, LibraryItemKey, Bool)
     /// «Sugerir menos» una canción, o dejar de hacerlo.
-    case suggestLess(LibraryItemKey, Bool)
+    case suggestLess(LibraryFavoriteKind, LibraryItemKey, Bool)
     case renamePlaylist(id: String, name: String)
     /// Al final de la playlist, hasta que cada canción esté al menos las veces que dice `copies`.
     case addTracks(playlist: String, [LibraryPlaylistAddition])
@@ -74,8 +74,8 @@ public struct LibraryPlaylistAddition: Sendable, Hashable {
 public enum LibraryFavoriteKind: String, Sendable, Hashable {
     case song, album, playlist, artist
 
-    /// Con qué nombre se guardan, en la misma tabla, las canciones con «Sugerir menos».
-    static let suggestedLess = "song.less"
+    /// Con qué nombre se guarda, en la misma tabla, lo que tiene «Sugerir menos».
+    var suggestedLess: String { rawValue + ".less" }
 }
 
 // MARK: - Aplicar y deshacer
@@ -221,10 +221,10 @@ struct LocalChangeRecorder {
             }
         case .setFavorite(let kind, let item, let isFavorite):
             try mark(kind.rawValue, item, isFavorite)
-            if kind == .song, isFavorite { try mark(LibraryFavoriteKind.suggestedLess, item, false) }
-        case .suggestLess(let item, let isLess):
-            try mark(LibraryFavoriteKind.suggestedLess, item, isLess)
-            if isLess { try mark(LibraryFavoriteKind.song.rawValue, item, false) }
+            if isFavorite { try mark(kind.suggestedLess, item, false) }
+        case .suggestLess(let kind, let item, let isLess):
+            try mark(kind.suggestedLess, item, isLess)
+            if isLess { try mark(kind.rawValue, item, false) }
         case .renamePlaylist(let id, let name):
             for key in try keys("libraryPlaylist", LibraryItemKey(id: id)) {
                 try update("libraryPlaylist", key: key, set: ["name": name, "nameSort": TextKey.sort(name)])

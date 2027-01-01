@@ -87,6 +87,7 @@ extension LibraryEditor {
                 return LibraryMenuState(
                     membership: isMember ? .canRemove : key.catalogID != nil ? .canAdd : nil,
                     isFavorite: canIdentify ? (try? store.isFavorite(.album, key)) ?? false : nil,
+                    isSuggestedLess: isSuggestedLess(.album, key),
                     // Si no se conocen sus canciones, se piden al elegir a cuál (`needsPage`).
                     playlists: key.catalogID != nil || (try? store.tracks(ofAlbum: key.id))?.isEmpty == false ? choices : nil,
                     pin: pinState(member?.id ?? key.id, prefix: MusicID.album, canPin: isMember)
@@ -98,6 +99,7 @@ extension LibraryEditor {
                 return LibraryMenuState(
                     membership: isMember ? .canRemove : key.catalogID != nil ? .canAdd : nil,
                     isFavorite: key.catalogID != nil || key.id.hasPrefix(MusicID.playlist) ? (try? store.isFavorite(.playlist, key)) ?? false : nil,
+                    isSuggestedLess: isSuggestedLess(.playlist, key),
                     // A sí misma, no: tampoco si la tarjeta la nombra por su identificador del catálogo.
                     playlists: choices.filter { $0.id != member?.id ?? key.id }, canRename: isOwn, isOwnPlaylist: isOwn, pin: pinState(member?.id ?? key.id, prefix: MusicID.playlist, canPin: isMember)
                 )
@@ -110,6 +112,11 @@ extension LibraryEditor {
             case nil: return nil
             }
         }
+    }
+
+    /// `nil` si no está en el catálogo: solo eso se valora.
+    private func isSuggestedLess(_ kind: LibraryFavoriteKind, _ key: LibraryItemKey) -> Bool? {
+        key.catalogID == nil ? nil : (try? store.isSuggestedLess(kind, key)) ?? false
     }
 
     /// La canción o el videoclip de una tarjeta que no lleva a ninguna página.
@@ -139,7 +146,7 @@ extension LibraryEditor {
         return LibraryMenuState(
             membership: isMember ? .canRemove : song.key.catalogID != nil ? .canAdd : nil,
             isFavorite: song.reference != nil ? (try? store.isFavorite(.song, song.key)) ?? false : nil,
-            isSuggestedLess: song.key.catalogID != nil ? (try? store.isSuggestedLess(song.key)) ?? false : nil,
+            isSuggestedLess: song.key.catalogID != nil ? (try? store.isSuggestedLess(.song, song.key)) ?? false : nil,
             playlists: song.reference != nil ? choices : nil,
             // Una canción fijada abre su álbum: sin él no se puede enseñar.
             pin: pinState(member?.id ?? row.id, prefix: MusicID.song, canPin: member.flatMap { try? store.song(id: $0.id)?.albumID } != nil)
@@ -241,7 +248,7 @@ extension LibraryEditor {
             return selection
         }
         let items = rows.map { LibraryItemKey(id: $0.id, catalogID: MusicID.catalogNumber($0.id)) }
-        guard let songs = try? store.savedSongs(items), let favorites = try? store.favorites(.song), let less = try? store.suggestedLess() else { return selection }
+        guard let songs = try? store.savedSongs(items), let favorites = try? store.favorites(.song), let less = try? store.suggestedLess(.song) else { return selection }
         for (row, song) in zip(rows, songs) {
             if row.isVideo || song.isVideo {
                 var key = VideoKey(row)
@@ -331,7 +338,7 @@ extension LibraryEditor {
         case .addToLibrary: add(song.record)
         case .removeFromLibrary: removeSong(song.key)
         case .setFavorite(let value): setFavorite(.song, song.key, value)
-        case .suggestLess(let value): suggestLess(song.key, value)
+        case .suggestLess(let value): suggestLess(.song, song.key, value)
         case .addToPlaylist(let id): track.map { addTracks([$0], toPlaylist: id) }
         case .createPlaylist(let name): createPlaylist(name: name, tracks: track.map { [$0] } ?? [])
         case .removeFromPlaylist:
@@ -359,6 +366,7 @@ extension LibraryEditor {
             add(record, songs: rows.map { song($0, content: content).record })
         case (.album(let key), .removeFromLibrary): removeAlbum(key)
         case (.album(let key), .setFavorite(let value)): setFavorite(.album, key, value)
+        case (.album(let key), .suggestLess(let value)): suggestLess(.album, key, value)
         case (.album(let key), .addToPlaylist(let id)): addTracks(albumTracks(key), toPlaylist: id)
         case (.album(let key), .createPlaylist(let name)): createPlaylist(name: name, tracks: albumTracks(key))
         case (.playlist(let key), .addToLibrary):
@@ -370,6 +378,7 @@ extension LibraryEditor {
             ))
         case (.playlist(let key), .removeFromLibrary): removePlaylist(key)
         case (.playlist(let key), .setFavorite(let value)): setFavorite(.playlist, key, value)
+        case (.playlist(let key), .suggestLess(let value)): suggestLess(.playlist, key, value)
         case (.artist(let key), .setFavorite(let value)): setFavorite(.artist, key, value)
         case (.playlist(let key), .renamePlaylist(let name)): renamePlaylist(id: key.id, to: name)
         default: break

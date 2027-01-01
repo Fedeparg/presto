@@ -31,7 +31,7 @@ struct MenuActions: View {
     private var isMarked: Bool {
         guard let favorites = root.source.favorites else { return false }
         if let track = target.track { return favorites.isFavorite(track: track.id) || favorites.isSuggestedLess(track: track.id) }
-        if case .card(let card) = target { return favorites.isFavorite(card) }
+        if case .card(let card) = target { return favorites.isFavorite(card) || favorites.isSuggestedLess(card) }
         return false
     }
 

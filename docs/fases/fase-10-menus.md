@@ -27,15 +27,15 @@ Está en un solo sitio, `MenuKind.order` (`PrestoUI/Components/MenuOrder.swift`)
 
 | | Música | Presto |
 | --- | --- | --- |
-| Álbum en la biblioteca | Pin Album \| Download, Add to Playlist ▸ \| (i) Play, (i) Shuffle, (i) Play Next \| Favorite, Suggest Less \| Go to Artist, Show Album in Library, Show in Apple Music, Show in iTunes Store \| (i) Share Album… ▸ \| Delete from Library | Pin Album \| Add to Playlist ▸ \| (i) Play, (i) Shuffle, (i) Play Next, *(i) Add to Queue* \| Favorite \| *Get Info* \| Go to Artist, Show Album in Library, Show in Apple Music \| (i) Share Album… ▸ \| Delete from Library |
-| Playlist del catálogo | Add to Library, Add to Playlist ▸ \| (i) Play, (i) Shuffle, (i) Play Next \| Favorite, Suggest Less \| (i) Share Playlist… ▸ | Add to Library, Add to Playlist ▸ \| (i) Play, (i) Shuffle, (i) Play Next, *(i) Add to Queue* \| Favorite \| *Get Info* \| (i) Share Playlist… ▸ |
+| Álbum en la biblioteca | Pin Album \| Download, Add to Playlist ▸ \| (i) Play, (i) Shuffle, (i) Play Next \| Favorite, Suggest Less \| Go to Artist, Show Album in Library, Show in Apple Music, Show in iTunes Store \| (i) Share Album… ▸ \| Delete from Library | Pin Album \| Add to Playlist ▸ \| (i) Play, (i) Shuffle, (i) Play Next, *(i) Add to Queue* \| Favorite, Suggest Less \| *Get Info* \| Go to Artist, Show Album in Library, Show in Apple Music \| (i) Share Album… ▸ \| Delete from Library |
+| Playlist del catálogo | Add to Library, Add to Playlist ▸ \| (i) Play, (i) Shuffle, (i) Play Next \| Favorite, Suggest Less \| (i) Share Playlist… ▸ | Add to Library, Add to Playlist ▸ \| (i) Play, (i) Shuffle, (i) Play Next, *(i) Add to Queue* \| Favorite, Suggest Less \| *Get Info* \| (i) Share Playlist… ▸ |
 | Emisora | (i) Play \| (i) Share Station… ▸ | Igual. Antes no tenía menú |
 
 Deducidos, con todo lo que pueden llevar:
 
 | | Presto |
 | --- | --- |
-| Álbum fuera de la biblioteca | Add to Library, Add to Playlist ▸ \| (i) Play, (i) Shuffle, (i) Play Next, (i) Add to Queue \| Favorite \| Get Info \| Go to Artist \| (i) Share Album… ▸ |
+| Álbum fuera de la biblioteca | Add to Library, Add to Playlist ▸ \| (i) Play, (i) Shuffle, (i) Play Next, (i) Add to Queue \| Favorite, Suggest Less \| Get Info \| Go to Artist \| (i) Share Album… ▸ |
 | Playlist propia | Pin Playlist \| Add to Playlist ▸, Rename…, Move to Folder ▸ \| (i) Play, (i) Shuffle, (i) Play Next, (i) Add to Queue \| Favorite \| Get Info \| (i) Share Playlist… ▸ \| Delete Playlist |
 | Canción | Pin Song \| Add to Library, Add to Playlist ▸, Move Up, Move Down \| (i) Play, (i) Play Next, (i) Add to Queue, (i) Create Station \| Favorite, Suggest Less \| Get Info \| Go to Album, Go to Artist, Show Artist in Library, Show Album in Library, Show in Apple Music, Show in Playlist ▸ \| (i) Share Song… ▸ \| Remove from Playlist, Delete from Library |
 | Artista | Pin Artist \| (i) Create Station \| Favorite \| Go to Artist, Show in Apple Music \| (i) Share Artist… ▸ |
@@ -83,6 +83,7 @@ El contenido de cada menú está en `Support/MenuBar.swift`, y el de «Canción�
 | Mostrar álbum en la biblioteca | Abre el álbum de la biblioteca. En una canción, el suyo |
 | Mostrar en Apple Music | Abre en Presto la página del catálogo. No abre la app Música |
 | Añadir a una playlist, para una playlist entera y para un álbum sin abrir | Se piden antes todas las canciones, y mientras llegan se ve un aviso de que se está en ello. Si no llegan, no se añade ninguna y se dice. Se mandan de cien en cien y en orden: si una tanda falla no se manda ninguna más, y se dice cuántas han entrado de cuántas |
+| Sugerir menos en álbumes y playlists | Solo si están en el catálogo, como en las canciones; puesto, sale «Deshacer Sugerir menos». Va por las valoraciones, que Apple documenta para los dos ([álbum](https://developer.apple.com/documentation/applemusicapi/add-a-personal-content-rating-4zesn), [playlist](https://developer.apple.com/documentation/applemusicapi/add-a-personal-content-rating-76n4r)). **Sin probar con una cuenta** |
 | Menú de las emisoras | Reproducir y compartir |
 | «Compartir álbum…» y los demás | Antes decía «Compartir» a secas |
 
@@ -102,7 +103,6 @@ El contenido de cada menú está en `Support/MenuBar.swift`, y el de «Canción�
 | Account: familia, notificaciones, privacidad, autorizaciones, canjear, lista de deseos, compras, descargas | Son de la tienda y de la cuenta de Apple |
 | Help: Apple Service and Support | Es la asistencia de Apple, que no atiende a Presto |
 | Window: Equalizer, Activity, Visualizer | No existen en Presto |
-| Suggest Less en álbumes y playlists | **Propuesta.** La API documenta valorarlos, pero solo se ha comprobado con una canción ([../API-SIN-DOCUMENTAR.md](../API-SIN-DOCUMENTAR.md)). Haría falta probarlo con una cuenta y guardar la marca también para ellos |
 
 ## 6. Accesibilidad
 
@@ -123,6 +123,7 @@ El contenido de cada menú está en `Support/MenuBar.swift`, y el de «Canción�
 - El orden de lo que no tiene captura.
 - Los textos en español frente a los de Música: las capturas están en inglés. «Mostrar álbum en la biblioteca», «Mostrar en Apple Music» y los «Compartir …» son traducción nuestra.
 - Los submenús de Música: en las capturas están cerrados. Los de Presto se quedan como estaban, con sus iconos.
+- «Sugerir menos» en álbumes y playlists con una cuenta: `Scripts/api-probe.sh --contra-mi-cuenta sugerir-menos` lo pone y lo quita en una canción, un álbum y una playlist que no estén en la biblioteca ni tengan valoración, y comprueba que queda como estaba.
 - Nada se ha probado con una cuenta. Que la dirección `music.apple.com/{país}/station/{id}` abre la emisora se ha visto con una pública (Apple Music 1), no con una personal.
 - El menú de la app real, con los ojos y con VoiceOver.
 - «Enter Full Screen»: la pone macOS al final de «View» y en segundo plano no sale.

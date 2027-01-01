@@ -10,6 +10,8 @@ import Foundation
 struct ProbePermit: Codable, Equatable {
     static let root = "p.playlistsroot"
     static let namePrefix = "Prueba Presto "
+    /// Lo que se marca con «Sugerir menos».
+    static let rated = ["songs", "albums", "playlists"]
 
     /// Trozo único que llevan los nombres de lo que se crea. Vacío, no se puede crear nada.
     var token = ""
@@ -66,11 +68,11 @@ struct ProbePermit: Codable, Equatable {
         case ("POST", ["library"]):
             guard Set(query.keys) == ["ids[music-videos]", "representation"], let id = query["ids[music-videos]"], outsiders.contains(id) else { return "el vídeo no es de la prueba" }
             return nil
-        case ("PUT", let path) where path.count == 3 && path[0] == "ratings" && path[1] == "songs":
-            guard isPlain, outsiders.contains(path[2]), attributes?["value"] as? Int == -1 else { return "la canción no es de la prueba" }
+        case ("PUT", let path) where path.count == 3 && path[0] == "ratings" && Self.rated.contains(path[1]):
+            guard isPlain, outsiders.contains(path[2]), attributes?["value"] as? Int == -1 else { return "lo que se valora no es de la prueba" }
             return nil
-        case ("DELETE", let path) where path.count == 3 && path[0] == "ratings" && path[1] == "songs":
-            guard isPlain, outsiders.contains(path[2]) else { return "la canción no es de la prueba" }
+        case ("DELETE", let path) where path.count == 3 && path[0] == "ratings" && Self.rated.contains(path[1]):
+            guard isPlain, outsiders.contains(path[2]) else { return "lo que se valora no es de la prueba" }
             return nil
         default:
             return "escritura que la sonda no conoce"

@@ -94,7 +94,7 @@ deshacer el cambio en pantalla conviene mirar si sigue en la lista.
 | `PATCH …/pins/{id}?action=play\|shuffle` | Presto ignora esa acción |
 | Borrar algo que está fijado | Podía dejar un fijado sin dueño |
 | Borrar una carpeta con playlists dentro | Según Apple, en Música se borran también. Presto debería vaciarla antes |
-| «Sugerir menos» en álbumes, playlists y artistas, y sobre un favorito | Solo se ha probado una canción sin valoración |
+| «Sugerir menos» en álbumes y playlists, y sobre un favorito | Apple lo documenta para los dos, pero solo se ha probado una canción sin valoración. La parte `sugerir-menos` de la sonda ya prueba los tres |
 | Quitar un vídeo con álbum, o el único de su artista | Quitar lo último de un álbum puede dejarlo vacío en la lista (`fases/fase-5-letras.md`) |
 | Qué contesta una canción sin créditos | No ha salido ninguna en las listas. Según terceros, 404 |
 | Que la emisora suene | La sonda no reproduce nada |

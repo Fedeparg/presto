@@ -26,8 +26,8 @@ private struct RatingBody: Encodable {
 }
 
 extension APIWriteRequest where Response == Page<Rating> {
-    /// «Sugerir menos». No mete nada en la biblioteca. Comprobado solo con canciones del catálogo que
-    /// no eran favoritas; se quita con `removeRating`.
+    /// «Sugerir menos». No mete nada en la biblioteca: comprobado con canciones del catálogo que no
+    /// eran favoritas. Los álbumes y las playlists, según la documentación de Apple. Se quita con `removeRating`.
     public static func suggestLess(_ type: LibraryItemType, id: String, isLibraryID: Bool = false) -> Self {
         Self(.put, path: APIPath.rating(type, id: id, isLibraryID: isLibraryID), body: RatingBody(attributes: .init(value: -1)))
     }

@@ -126,6 +126,8 @@ final class LibraryEditor {
     struct Favorite {
         var kind: LibraryFavoriteKind
         var item: LibraryItemKey
+
+        var subject: String { "favorite:\(kind.rawValue):\(item.catalogID ?? item.id)" }
     }
 
     private enum Outcome { case accepted, refused, inDoubt, postponed }
@@ -393,11 +395,11 @@ final class LibraryEditor {
 
     func setFavorite(_ kind: LibraryFavoriteKind, _ item: LibraryItemKey, _ isFavorite: Bool) {
         guard isEnabled, (try? store.isFavorite(kind, item)) != isFavorite else { return }
-        let type = kind.itemType, batch = current?.batch ?? UUID()
-        let first = kind == .song && isFavorite ? clearSuggestLess(item, batch: batch, failure: "edit.favorite") : nil
+        let type = kind.itemType, batch = current?.batch ?? UUID(), rated = Favorite(kind: kind, item: item)
+        let first = isFavorite ? clearSuggestLess(kind, item, batch: batch, failure: "edit.favorite") : nil
         enqueue(
-            [.setFavorite(kind, item, isFavorite)], subject: "favorite:\(kind.rawValue):\(item.catalogID ?? item.id)", changes: [], failure: "edit.favorite",
-            favorite: Favorite(kind: kind, item: item), after: first, spoken: .favoriteChanged(isFavorite), batch: batch
+            [.setFavorite(kind, item, isFavorite)], subject: rated.subject, changes: [], failure: "edit.favorite",
+            favorite: rated, after: first, spoken: .favoriteChanged(isFavorite), batch: batch
         ) { editor in
             try first?.check()
             let id = item.catalogID ?? editor.store.canonicalPlaylistID(item.id)

@@ -30,12 +30,12 @@ struct MenuOrderTests {
         #expect(MenuCommand.arranged([.moveTrack(.up), .moveTrack(.down)]) == [[.moveTrack(.up), .moveTrack(.down)]], "las de la misma clase, como venían")
     }
 
-    /// Como la captura de Música, menos descargar, «Sugerir menos» y la tienda; y con lo de Presto.
+    /// Como la captura de Música, menos descargar y la tienda; y con lo de Presto.
     @Test func unÁlbumDeLaBiblioteca() {
         let links = MusicLinks(artists: [ana], address: address, libraryAlbum: libraryAlbum, catalogPage: catalogAlbum)
-        let state = LibraryMenuState(membership: .canRemove, isFavorite: false, playlists: [], pin: .canPin)
+        let state = LibraryMenuState(membership: .canRemove, isFavorite: false, isSuggestedLess: false, playlists: [], pin: .canPin)
         #expect(menu(card(catalogAlbum), links, state) == [
-            [.pinAlbum], [.addToPlaylist], [.play, .shuffle, .playNext, .playLast], [.addToFavorites],
+            [.pinAlbum], [.addToPlaylist], [.play, .shuffle, .playNext, .playLast], [.addToFavorites, .suggestLess],
             [.getInfo], [.goToItsArtist, .showAlbumInLibrary, .showInAppleMusic], [.shareAlbum], [.removeFromLibrary],
         ])
         // En una de sus dos páginas, solo se ofrece ir a la otra.
@@ -49,10 +49,10 @@ struct MenuOrderTests {
         ])
     }
 
-    /// Como la captura de Música, menos «Sugerir menos».
+    /// Como la captura de Música. Ya puesto, lo contrario.
     @Test func unaPlaylistDeApple() {
-        #expect(menu(card(mix), MusicLinks(address: address), LibraryMenuState(membership: .canAdd, isFavorite: false, playlists: [])) == [
-            [.addToLibrary, .addToPlaylist], [.play, .shuffle, .playNext, .playLast], [.addToFavorites], [.getInfo], [.sharePlaylist],
+        #expect(menu(card(mix), MusicLinks(address: address), LibraryMenuState(membership: .canAdd, isFavorite: false, isSuggestedLess: true, playlists: [])) == [
+            [.addToLibrary, .addToPlaylist], [.play, .shuffle, .playNext, .playLast], [.addToFavorites, .undoSuggestLess], [.getInfo], [.sharePlaylist],
         ])
     }
 

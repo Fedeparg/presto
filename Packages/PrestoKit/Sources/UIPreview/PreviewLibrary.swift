@@ -79,6 +79,18 @@ final class PreviewLibrary {
         }
     }
 
+    private func markLess(_ target: LibraryTarget, _ isLess: Bool) {
+        switch target {
+        case .track(let row, _): marks.setSuggestedLess(track: row.id, isLess)
+        case .card(let card):
+            switch card.route {
+            case .album(let id, _): marks.setSuggestedLess(album: id, isLess)
+            case .playlist(let id, _): marks.setSuggestedLess(playlist: id, isLess)
+            default: if case .track(let row) = card.playable { marks.setSuggestedLess(track: row.id, isLess) }
+            }
+        }
+    }
+
     /// Lo mismo que se puede hacer de verdad: con un artista, marcarlo; con un vídeo, añadirlo, quitarlo y playlists.
     func menu(for target: LibraryTarget) -> LibraryMenuState? {
         if case .card(let card) = target {
@@ -86,21 +98,20 @@ final class PreviewLibrary {
             if case .video = card.playable { return videoMenu(identifier(target)) }
         }
         let id = identifier(target)
-        var isPlaylist = false, inPlaylist = false, hasTracks = false, isSong = false
+        var isPlaylist = false, inPlaylist = false, hasTracks = false
         switch target {
         case .track(let row, let route):
             if case .playlist = route { inPlaylist = true }
             if row.isVideo { return videoMenu(row.id, inPlaylist: inPlaylist) }
-            (hasTracks, isSong) = (true, true)
+            hasTracks = true
         case .card(let card):
-            if case .track = card.playable, card.route == nil { isSong = true }
             if case .playlist = card.route { isPlaylist = true }
             hasTracks = true
         }
         let isOwn = isPlaylist && playlists.contains { $0.id == id }
         return LibraryMenuState(
             membership: members.contains(id) || isOwn ? .canRemove : .canAdd,
-            isFavorite: favorites.contains(id), isSuggestedLess: isSong ? suggestedLess.contains(id) : nil, playlists: hasTracks ? playlists : nil,
+            isFavorite: favorites.contains(id), isSuggestedLess: isOwn ? nil : suggestedLess.contains(id), playlists: hasTracks ? playlists : nil,
             canRemoveFromPlaylist: inPlaylist, canRename: isOwn, isOwnPlaylist: isOwn
         )
     }
@@ -135,11 +146,11 @@ final class PreviewLibrary {
         case .setFavorite(let value):
             if value { favorites.insert(id) } else { favorites.remove(id) }
             mark(target, value)
-            if value, suggestedLess.remove(id) != nil { marks.setSuggestedLess(track: id, false) }
+            if value, suggestedLess.remove(id) != nil { markLess(target, false) }
             tell(.favoriteChanged(value))
         case .suggestLess(let value):
             if value { suggestedLess.insert(id) } else { suggestedLess.remove(id) }
-            marks.setSuggestedLess(track: id, value)
+            markLess(target, value)
             if value, favorites.remove(id) != nil { mark(target, false) }
             tell(.suggestLessChanged(value))
         case .createPlaylist(let name): playlists.append(.init(id: "p.\(UUID().uuidString)", name: name))

@@ -183,20 +183,22 @@ struct FavoriteFeedTests {
         #expect(app.pages.libraryMenu(for: song("500"))?.isSuggestedLess == true && app.pages.libraryMenu(for: song("500"))?.isFavorite == false)
         // Deshecho en otro sitio, deja de serlo.
         try await app.store.library.write { try $0.saveFavorites(.song, checked: ["500"], favorites: []) }
-        #expect(try app.store.library.suggestedLess().isEmpty)
+        #expect(try app.store.library.suggestedLess(.song).isEmpty)
     }
 
-    /// Solo se puede en lo que está en el catálogo, y nunca en un vídeo.
-    @Test func sugerirMenosSoloSeOfreceEnCancionesDelCatálogo() async throws {
+    /// Solo se puede en lo que está en el catálogo, y nunca en un vídeo ni en un artista.
+    @Test func sugerirMenosSoloSeOfreceEnLoDelCatálogo() async throws {
         let app = try await App(FakeRatings())
         #expect(app.pages.libraryMenu(for: song("i.s1000000"))?.isSuggestedLess == false)
         #expect(app.pages.libraryMenu(for: song("i.subida"))?.isSuggestedLess == nil)
-        #expect(app.pages.libraryMenu(for: .card(album("90")))?.isSuggestedLess == nil && app.pages.libraryMenu(for: artist("7"))?.isSuggestedLess == nil)
+        #expect(app.pages.libraryMenu(for: .card(album("90")))?.isSuggestedLess == false && app.pages.libraryMenu(for: .card(playlist("pl.x")))?.isSuggestedLess == false)
+        #expect(app.pages.libraryMenu(for: .card(playlist("p.suya")))?.isSuggestedLess == nil && app.pages.libraryMenu(for: artist("7"))?.isSuggestedLess == nil)
         var video = row("500")
         video.isVideo = true
         #expect(app.pages.libraryMenu(for: .track(video, route: .search))?.isSuggestedLess == nil)
         app.pages.editLibrary(.suggestLess(true), on: .track(video, route: .search))
-        app.pages.editLibrary(.suggestLess(true), on: .card(album("90")))
+        app.pages.editLibrary(.suggestLess(true), on: .card(playlist("p.suya")))
+        app.pages.editLibrary(.suggestLess(true), on: artist("7"))
         await app.editor.idle()
         #expect(app.writes.isEmpty)
     }
@@ -220,6 +222,32 @@ struct FavoriteFeedTests {
         // De cada orden, una sola cosa.
         #expect(await collect(notices, turns: 30) { _ in false }.map(\.message) == [LibraryNotice.suggestLessChanged(true), .favoriteChanged(true)].map(\.message))
         #expect(marks() == [true, false])
+    }
+
+    /// Lo mismo con un álbum y con una playlist: se sabe lo que dice Apple, se marca, se cambia por favorito y se deshace.
+    @Test(arguments: [("albums", album("90")), ("playlists", playlist("pl.x"))])
+    func sugerirMenosEnÁlbumesYPlaylists(_ kind: String, _ card: MediaCard) async throws {
+        let ratings = FakeRatings()
+        ratings.state.withLock { $0.disliked = [card.id] }
+        let app = try await App(ratings)
+        try await app.claim()
+        app.pages.loadFavorite(of: card, at: 0, among: [card])
+        await app.feed.idle()
+        let target = LibraryTarget.card(card)
+        func state() -> [Bool?] { [app.marks.isFavorite(card), app.marks.isSuggestedLess(card), app.pages.libraryMenu(for: target)?.isFavorite, app.pages.libraryMenu(for: target)?.isSuggestedLess] }
+        #expect(app.asked.map(\.path) == ["/v1/me/ratings/\(kind)"] && state() == [false, true, false, true])
+
+        app.pages.editLibrary(.suggestLess(false), on: target)
+        #expect(state() == [false, false, false, false])
+        app.pages.editLibrary(.setFavorite(true), on: target)
+        app.pages.editLibrary(.suggestLess(true), on: target)
+        #expect(state() == [false, true, false, true], "se ve al volver")
+        await app.editor.idle()
+        app.pages.editLibrary(.setFavorite(true), on: target)
+        #expect(state() == [true, false, true, false])
+        await app.editor.idle()
+        let id = card.id, rating = "/v1/me/ratings/\(kind)/\(id) =", favorite = "/v1/me/favorites ids[\(kind)]=\(id)"
+        #expect(app.writes == ["DELETE \(rating)", "POST \(favorite)", "DELETE \(favorite)", "PUT \(rating)", "DELETE \(rating)", "POST \(favorite)"])
     }
 
     /// Si Apple no acepta la segunda de las dos órdenes, se repone lo que quitó la primera, y se dice una sola cosa.
@@ -257,7 +285,7 @@ struct FavoriteFeedTests {
         await app.editor.idle()
         #expect(app.writes.map { $0.split(separator: " ")[0] + ($0.contains("/ratings/") ? " ratings" : " favorites") } == orders)
         #expect([app.marks.isFavorite(track: "500"), app.marks.isSuggestedLess(track: "500")] == expected)
-        #expect(try [app.store.library.isFavorite(.song, .init(id: "500")), app.store.library.isSuggestedLess(.init(id: "500"))] == expected)
+        #expect(try [app.store.library.isFavorite(.song, .init(id: "500")), app.store.library.isSuggestedLess(.song, .init(id: "500"))] == expected)
         let heard = await collect(notices, turns: 30) { _ in false }
         #expect(heard.count == 1 && heard.first?.isSpokenOnly == false, "un aviso, no dos")
         #expect(heard.first?.message.hasPrefix(Strings.text(message)) == true)

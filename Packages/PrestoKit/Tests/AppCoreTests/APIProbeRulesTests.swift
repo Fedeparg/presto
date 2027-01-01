@@ -45,7 +45,7 @@ struct APIProbeRulesTests {
         #expect(permit.refusal("DELETE", "/v1/me/library/pins/p.mia") == nil)
         #expect(permit.refusal("POST", "/v1/me/library", query: ["ids[music-videos]": "444444", "representation": "ids"]) == nil)
         #expect(permit.refusal("PUT", "/v1/me/ratings/songs/444444", body: ["type": "rating", "attributes": ["value": -1]]) == nil)
-        #expect(permit.refusal("DELETE", "/v1/me/ratings/songs/444444") == nil)
+        for kind in ["songs", "albums", "playlists"] { #expect(permit.refusal("DELETE", "/v1/me/ratings/\(kind)/444444") == nil) }
     }
 
     @Test func loQueYaEstabaNoSeToca() {
@@ -57,7 +57,8 @@ struct APIProbeRulesTests {
         #expect(permit.refusal("PUT", "/v1/me/library/playlists/p.mia/parent", body: Self.parent("p.carpeta")) != nil)
         #expect(permit.refusal("PATCH", "/v1/me/library/playlist-folders/p.carpeta", body: ["attributes": name]) != nil)
         #expect(permit.refusal("POST", "/v1/me/library/pins/p.suya", query: ["after": "top"]) != nil)
-        #expect(permit.refusal("DELETE", "/v1/me/ratings/songs/111111") != nil)
+        for kind in ["songs", "albums", "playlists"] { #expect(permit.refusal("DELETE", "/v1/me/ratings/\(kind)/111111") != nil) }
+        #expect(permit.refusal("DELETE", "/v1/me/ratings/artists/444444") != nil)
         #expect(permit.refusal("POST", "/v1/me/library", query: ["ids[music-videos]": "444444,555555", "representation": "ids"]) != nil)
         // Una canción solo se marca con «sugerir menos»: un favorito entraría en su playlist de favoritas.
         #expect(permit.refusal("PUT", "/v1/me/ratings/songs/444444", body: ["type": "rating", "attributes": ["value": 1]]) != nil)
