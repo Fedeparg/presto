@@ -103,7 +103,8 @@ public final class ConcertLocation {
         isEnabled = defaults.bool(forKey: Key.usesLocation)
         city = Self.load(Key.city, from: defaults)
         search = Self.load(Key.search, from: defaults)
-        finder.text = city?.name ?? ""
+        // Como ciudad elegida y no como algo que se está escribiendo: si no, abrir Ajustes se la mandaría a Mapas.
+        finder.finish(showing: city?.name ?? "")
         if isEnabled {
             reading = Self.load(Key.reading, from: defaults)
             connect()

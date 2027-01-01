@@ -1,5 +1,6 @@
 import Foundation
 import PreferencesTestSupport
+import SwiftUI
 import Testing
 @testable import PrestoUI
 
@@ -38,9 +39,19 @@ private final class FakeCities: CitySearching {
     var known: [(name: String, detail: String, zone: ConcertZone)] = [("Puerto Claro", "Costa Inventada", .city), ("Puerto Viejo", "Costa Inventada", .other)]
     var fails = false
     private(set) var asked: [String] = []
+    /// Lo que espera contestación, si no contesta en el acto.
+    var waits = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    func release() {
+        waits = false
+        waiting.forEach { $0.resume() }
+        waiting = []
+    }
 
     func suggestions(for text: String) async throws -> [CitySuggestion] {
         asked.append(text)
+        if waits { await withCheckedContinuation { waiting.append($0) } }
         if fails { throw CocoaError(.featureUnsupported) }
         return known.enumerated().filter { $1.name.localizedStandardContains(text) }.map { CitySuggestion(id: $0, title: $1.name, detail: $1.detail) }
     }
@@ -293,6 +304,17 @@ struct ConcertLocationTests {
         #expect(rig.cities.asked == ["puerto"] && finder.suggestions.isEmpty)
         rig.open()
         #expect(rig.location.finder.text == "Puerto Viejo, Costa Inventada")
+    }
+
+    /// Abrir Ajustes con una ciudad guardada no se la manda a nadie.
+    @Test func laCiudadGuardadaNoSePreguntaAlAbrirAjustes() async {
+        let rig = Rig()
+        defer { rig.close() }
+        rig.location.setCity(puertoClaro)
+        rig.open()
+        #expect(rig.location.finder.text == "Puerto Claro")
+        await rig.location.finder.textChanged {}
+        #expect(rig.cities.asked.isEmpty && rig.location.finder.suggestions.isEmpty)
     }
 
     @Test func conLaLetraSiguienteNoSePreguntaPorLaAnterior() async {
