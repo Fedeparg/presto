@@ -1,4 +1,5 @@
 import AppKit
+import Nuke
 import SwiftUI
 import Testing
 @testable import PrestoUI
@@ -62,7 +63,7 @@ struct CardBackdropTests {
         #expect(zip(contrast[seam...], contrast[(seam + 1)...]).allSatisfy { $1 <= $0 + 6 && $0 - $1 < 45 }, "\(contrast)")
         // Y encima de la carátula entra despacio.
         let alpha = try (0...seam).map { try pixel(strip, 30, $0)[3] }
-        #expect(alpha[0] < 12 && zip(alpha, alpha.dropFirst()).allSatisfy { $0 <= $1 && $1 - $0 < 45 }, "\(alpha)")
+        #expect(alpha[0] < 12 && zip(alpha, alpha.dropFirst()).allSatisfy { $0 <= $1 && $1 - $0 < 35 }, "\(alpha)")
     }
 
     @Test("Una vertical llena la tarjeta y no se prolonga")
@@ -179,7 +180,73 @@ extension LargeCardTests {
     }
 }
 
+extension LargeCardTests {
+    /// Con vídeo no se sabe qué va a pasar por detrás del texto.
+    @Test("Con vídeo cuenta lo más claro de toda la imagen, aunque donde va el texto sea oscura")
+    func videoCountsTheWholePicture() async throws {
+        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB)), context = try #require(CGContext(data: nil, width: 300, height: 400, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(gray: 0.4, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 300, height: 400))
+        context.setFillColor(gray: 1, alpha: 1)
+        context.fill(CGRect(x: 0, y: 250, width: 300, height: 150))
+        let artwork = ArtworkSpec(urlTemplate: "https://example.invalid/video-\(UUID())/{w}x{h}.jpg", width: 900, height: 1200, backgroundHex: "666666")
+        #expect(await CardBackdrops.prepare(NSImage(cgImage: try #require(context.makeImage()), size: CGSize(width: 300, height: 400)), for: artwork) != nil)
+        let size = CGSize(width: 240, height: 320)
+        func corner(_ motion: MotionSource?) throws -> UInt8 {
+            try pixels(MediaCard(id: "1", title: "Mezcla", artwork: artwork, route: .album(id: "1", library: false), motion: motion), size, textScale: 1)[316 * 240 + 120]
+        }
+        let (still, moving) = (try corner(nil), try corner(MotionSource(kind: .playlist, id: "1")))
+        #expect(still > 95 && moving < still - 25, "\(still) y \(moving)")
+    }
+}
+
 extension MountedTests {
+    /// Lo que tarda en saberse de una tarjeta, o cambia con ella ya puesta.
+    @MainActor struct LargeCardUpdateTests {
+        private func mount(_ card: MediaCard) -> Mounted {
+            let root = RootModel(source: RecordingSource(), initialRoute: .home, isDebugPanelVisible: false, defaults: .temporary())
+            return Mounted(LargeCardView(card: card, size: CGSize(width: 240, height: 320)).environment(root), size: CGSize(width: 300, height: 400), isAccessible: true)
+        }
+
+        @Test("Al empezar la emisión, la tarjeta que ya estaba puesta pasa a decir que es en directo")
+        func startsLive() async {
+            let airing = DateInterval(start: .now + 1, duration: 3600), mounted = mount(MediaCard(id: "1", title: "Fin de año", route: .station(id: "1"), airing: airing))
+            defer { mounted.close() }
+            let isLive = { mounted.elements.contains { $0.label == "\(L10n.live.text), Fin de año" } }
+            #expect(await mounted.until(isLive))
+            #expect(Date.now >= airing.start)
+        }
+
+        @Test("Al acabar, deja de decirlo")
+        func stopsLive() async {
+            let mounted = mount(MediaCard(id: "1", title: "Fin de año", route: .station(id: "1"), airing: DateInterval(start: .now - 60, end: .now + 1)))
+            defer { mounted.close() }
+            #expect(await mounted.until { mounted.elements.contains { $0.role == "AXButton" && $0.label == "Fin de año" } })
+        }
+
+        /// Con la imagen en memoria y sin saber nada de ella, que es como queda tras enseñar doscientas más.
+        @Test("El reflejo nunca se calcula al pintar: llega después")
+        func theBackdropComesLater() async throws {
+            let artwork = ArtworkSpec(urlTemplate: "https://example.invalid/reflejo-\(UUID())/{w}x{h}.jpg", width: 1000, height: 1000, backgroundHex: "202020")
+            let image = NSImage(size: CGSize(width: 400, height: 400), flipped: false) { rect in
+                NSColor.orange.setFill()
+                rect.fill()
+                return true
+            }
+            let bitmap = NSImage(cgImage: try #require(image.cgImage(forProposedRect: nil, context: nil, hints: nil)), size: image.size)
+            for scale in [1, 2] as [CGFloat] {
+                let request = try #require(ArtworkRequest(artwork, size: CGSize(width: 240, height: 240), scale: scale))
+                ArtworkPipeline.pipeline.cache.storeCachedImage(ImageContainer(image: bitmap), for: request.imageRequest(priority: .normal), caches: .memory)
+            }
+            let mounted = mount(MediaCard(id: "1", title: "Azotea", artwork: artwork, route: .album(id: "1", library: false)))
+            defer { mounted.close() }
+            mounted.window.contentView?.layoutSubtreeIfNeeded()
+            #expect(CardBackdrops.backdrop(of: artwork) == nil)
+            BodyCount.reset()
+            #expect(await mounted.until { CardBackdrops.backdrop(of: artwork) != nil && (BodyCount.counts["CardReflection"] ?? 0) > 0 })
+        }
+    }
+
     @MainActor struct LargeCardAccessTests {
         @Test("VoiceOver dice que está en directo")
         func spokenLive() async {

@@ -203,6 +203,24 @@ extension MountedTests {
             return Mounted(PlayerBarView(player: player, root: root).environment(root), size: CGSize(width: 700, height: 60), isAccessible: true)
         }
 
+        @Test("Sin nada sonando, en medio está el símbolo de Presto; con una canción, no")
+        func theMarkIsThere() async throws {
+            let player = PlayerBarModel(), mounted = mount(player)
+            defer { mounted.close() }
+            /// Cuántos puntos destacan del fondo en el sitio del símbolo.
+            func drawn() -> Int {
+                guard let view = mounted.window.contentView, let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return -1 }
+                view.cacheDisplay(in: view.bounds, to: bitmap)
+                let scale = CGFloat(bitmap.pixelsWide) / view.bounds.width, middle = mounted.element(L10n.notPlaying.text)?.frame ?? .zero
+                let center = CGPoint(x: middle.midX - mounted.window.frame.minX, y: view.bounds.height / 2)
+                let colors = stride(from: -11, through: 11, by: 1).flatMap { y in stride(from: -10, through: 10, by: 1).map { x in
+                    bitmap.colorAt(x: Int((center.x + CGFloat(x)) * scale), y: Int((center.y + CGFloat(y)) * scale))?.alphaComponent ?? 0
+                } }
+                return colors.count { $0 > 0.2 }
+            }
+            #expect(await mounted.until { drawn() > 40 }, "\(drawn())")
+        }
+
         /// Un cuadrado gris y un «…» apagado parecían algo que no se había cargado.
         @Test func withNothingPlayingItOnlySaysSo() async {
             let player = PlayerBarModel()

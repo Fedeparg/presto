@@ -193,6 +193,7 @@ struct CardReflection: View {
     let size: CGSize
 
     var body: some View {
+        let _ = BodyCount.add("CardReflection")
         Image(decorative: image, scale: 1).resizable().interpolation(.high)
             .frame(width: size.width, height: size.height - size.width + size.width * CardBackdrop.overlap)
     }

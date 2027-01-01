@@ -22,12 +22,14 @@ final class Mounted {
 
     /// - Parameter isAccessible: hace falta para mirar `elements`. SwiftUI no prepara lo que lee VoiceOver hasta que
     ///   se pide, y frena a las demás pruebas: solo se enciende donde se mira.
-    init(_ view: some View, size: CGSize = CGSize(width: 900, height: 600), styleMask: NSWindow.StyleMask = .borderless, isAccessible: Bool = false) {
+    init(_ view: some View, size: CGSize = CGSize(width: 900, height: 600), styleMask: NSWindow.StyleMask = .borderless, isAccessible: Bool = false, isKey: Bool = false) {
         _ = NSApplication.shared
         _ = Self.withoutAutofill
+        // Que el tabulador llegue también a los botones, lo tenga puesto el Mac o no.
+        if isKey { UserDefaults.standard.register(defaults: ["AppleKeyboardUIMode": 3]) }
         self.isAccessible = isAccessible
         if isAccessible { Self.accessibleCount += 1 }
-        window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: styleMask, backing: .buffered, defer: true)
+        window = (isKey ? KeyWindow.self : NSWindow.self).init(contentRect: CGRect(origin: .zero, size: size), styleMask: styleMask, backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: view)
     }
@@ -81,6 +83,40 @@ final class Mounted {
         }
         visit(Element(object: view), 0)
         return found
+    }
+
+    /// El ratón de mentira entra o sale de lo que haya en un punto, contado desde arriba a la izquierda. El aviso se le
+    /// da a cada vista que sigue al ratón, que es lo que haría el sistema con el de verdad.
+    func mouse(_ type: NSEvent.EventType, x: CGFloat, y: CGFloat) {
+        guard let content = window.contentView else { return }
+        let location = CGPoint(x: x, y: content.bounds.height - y)
+        func tell(_ view: NSView) {
+            for area in view.trackingAreas where area.owner === view && view.bounds.contains(view.convert(location, from: nil)) {
+                guard let event = NSEvent.enterExitEvent(
+                    with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                    eventNumber: 0, trackingNumber: Int(bitPattern: Unmanaged.passUnretained(area).toOpaque()), userData: nil
+                ) else { continue }
+                if type == .mouseEntered { view.mouseEntered(with: event) } else { view.mouseExited(with: event) }
+            }
+            view.subviews.forEach(tell)
+        }
+        tell(content)
+    }
+
+    /// Una tecla para lo que tenga el foco.
+    func key(_ characters: String, code: UInt16) {
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            if let event = NSEvent.keyEvent(
+                with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code
+            ) { window.sendEvent(event) }
+        }
+    }
+
+    /// Una ventana que dice tener el teclado, sin enseñarse.
+    private final class KeyWindow: NSWindow {
+        override var isKeyWindow: Bool { true }
+        override var canBecomeKey: Bool { true }
     }
 
     /// Lo que ofrece el clic derecho en un punto, contado desde arriba a la izquierda, sin enseñarlo.

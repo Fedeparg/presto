@@ -48,7 +48,7 @@ extension MountedTests {
 
         /// Con el ratón encima, las cuatro clases de tarjeta tienen «…»; sin él, no se construye ninguno.
         @Test func everyKindOfCardHasTheMenu() async {
-            let card = MediaCard(id: "1", title: "Azotea", subtitle: "Ana", route: .album(id: "1", library: false)), size = CGSize(width: 240, height: 320)
+            let card = Self.card, size = CGSize(width: 240, height: 320)
             let views: [AnyView] = [
                 AnyView(MediaCardView(card: card, side: 185)), AnyView(LargeCardView(card: card, size: size)),
                 AnyView(TileCardView(card: card, size: CGSize(width: 240, height: 135))), AnyView(CompactCardView(card: card, size: CGSize(width: 240, height: 64))),
@@ -61,5 +61,85 @@ extension MountedTests {
                 #expect(shown > 0)
             }
         }
+
+        private static let card = MediaCard(id: "1", title: "Azotea", subtitle: "Ana", route: .album(id: "1", library: false))
+
+        private func mount(isKey: Bool = false) -> (Mounted, RecordingSource) {
+            let source = RecordingSource(), root = RootModel(source: source, initialRoute: .home, isDebugPanelVisible: false, defaults: .temporary())
+            return (Mounted(MediaCardView(card: Self.card, side: 185).environment(root), size: CGSize(width: 185, height: 225), isAccessible: true, isKey: isKey), source)
+        }
+
+        /// Sin nada señalado no hay botones ni menú: con cada tarjeta que pasara por debajo del ratón se montarían.
+        @Test("Salen al entrar el ratón en la tarjeta y se van al salir")
+        func followTheMouse() async {
+            let (mounted, _) = mount()
+            defer { mounted.close() }
+            await mounted.settle()
+            BodyCount.reset()
+            await mounted.settle()
+            #expect(isShown(mounted) == false && BodyCount.counts["CardMoreButton"] == nil && BodyCount.counts["LibraryMenuItems"] == nil)
+            mounted.mouse(.mouseEntered, x: 90, y: 90)
+            #expect(await mounted.until { isShown(mounted) })
+            #expect(BodyCount.counts["LibraryMenuItems"] == nil, "el menú no se hace hasta que se abre")
+            mounted.mouse(.mouseExited, x: 90, y: 90)
+            #expect(await mounted.until { !isShown(mounted) })
+        }
+
+        @Test("Con el menú abierto se quedan aunque el ratón se vaya, y al cerrarlo desaparecen")
+        func stayWithTheMenu() async {
+            let (mounted, _) = mount()
+            defer { mounted.close() }
+            await mounted.settle()
+            mounted.mouse(.mouseEntered, x: 90, y: 90)
+            #expect(await mounted.until { isShown(mounted) })
+            NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: nil)
+            mounted.mouse(.mouseExited, x: 90, y: 90)
+            await mounted.settle(20)
+            #expect(isShown(mounted))
+            NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: nil)
+            #expect(await mounted.until { !isShown(mounted) })
+        }
+
+        @Test("«…» ofrece lo mismo que el clic derecho")
+        func theMoreButtonHasTheSameMenu() async {
+            let root = RootModel(source: RecordingSource(), initialRoute: .home, isDebugPanelVisible: false, defaults: .temporary())
+            let menu = NSHostingMenu(rootView: CardMoreButton.items(Self.card, root))
+            menu.update()
+            let (mounted, _) = mount()
+            defer { mounted.close() }
+            await mounted.settle()
+            let titles = menu.items.filter { !$0.isSeparatorItem }.map(\.title)
+            #expect(titles.count > 4 && titles == mounted.menu(x: 90, y: 90), "\(titles)")
+        }
+
+        /// Con el tabulador se llega de la tarjeta a reproducir y de ahí a «…». Una ventana que no se enseña no abre menús:
+        /// se mira que llegue el espacio, que es lo que sí los abre.
+        @Test("Intro reproduce en uno, y en el otro pulsa el espacio")
+        func returnPressesThem() async {
+            let (mounted, source) = mount(isKey: true)
+            defer { mounted.close() }
+            await mounted.settle()
+            mounted.window.recalculateKeyViewLoop()
+            mounted.window.makeFirstResponder(mounted.window.contentView?.nextValidKeyView)
+            for _ in 0..<5 where source.played.isEmpty {
+                await mounted.settle(10)
+                mounted.window.selectNextKeyView(nil)
+                await mounted.settle(10)
+                mounted.key("\r", code: 36)
+            }
+            #expect(await mounted.until { source.played.map(\.id) == ["1"] })
+            mounted.window.selectNextKeyView(nil)
+            await mounted.settle(10)
+            var posted: [UInt16] = []
+            let post = SpaceKey.post
+            SpaceKey.post = { posted.append($0.keyCode) }
+            defer { SpaceKey.post = post }
+            mounted.key("\r", code: 36)
+            #expect(posted == [49, 49], "pulsado y soltado")
+            #expect(source.played.count == 1)
+        }
+
+        /// Los botones se ven en los anillos de foco que pone SwiftUI: uno por cada cosa que se puede pulsar.
+        private func isShown(_ mounted: Mounted) -> Bool { mounted.window.contentView.map { $0.subviews.filter { $0.frame.width == CardButtonMetrics.side }.count == 2 } ?? false }
     }
 }
