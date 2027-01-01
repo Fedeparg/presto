@@ -8,6 +8,19 @@ public enum LocationPermission: Hashable, Sendable {
     case granted, denied
 }
 
+/// Dónde está el Mac, sin las coordenadas: la zona y quién sabe cómo se llama el sitio.
+public struct LocationFix: Sendable {
+    public let zone: ConcertZone
+    /// «Lisboa, Portugal». Lo sabe otro servicio, que puede tardar o no contestar. `nil`: ese sitio no tiene nombre. Las
+    /// coordenadas solo están aquí dentro, y se olvidan al soltarlo.
+    let name: @MainActor () async throws -> String?
+
+    public init(zone: ConcertZone, name: @escaping @MainActor () async throws -> String?) {
+        self.zone = zone
+        self.name = name
+    }
+}
+
 /// Quien sabe dónde está el Mac. Una lectura cuando se le pide, sin seguir a nadie.
 ///
 /// El permiso solo se sabe por el aviso. No hay a quién preguntárselo en el acto, y es a propósito: esa pregunta espera a
@@ -19,7 +32,7 @@ public protocol LocationReading: AnyObject {
     var onPermissionChange: ((LocationPermission) -> Void)? { get set }
     /// Hace que macOS pregunte. Si ya se contestó, no hace nada.
     func ask()
-    func read() async throws -> ConcertZone
+    func read() async throws -> LocationFix
 }
 
 /// Dónde buscar conciertos: la ubicación del Mac o una ciudad escrita.
@@ -57,9 +70,20 @@ public final class ConcertLocation {
         case undecided, denied
     }
 
+    /// Lo que enseña el campo de la ciudad cuando no hay ninguna escrita, y lo que dice el aviso.
+    enum Place: Hashable {
+        /// Se está averiguando dónde está o cómo se llama.
+        case looking
+        case named(String)
+        /// Se sabe dónde está, pero no cómo se llama.
+        case unnamed
+    }
+
     struct Reading: Hashable, Codable {
         var zone: ConcertZone
         var date: Date
+        /// Cómo se llama el sitio. Vacío: no tiene nombre. `nil`: no se ha sabido, y se vuelve a intentar.
+        var name: String?
     }
 
     /// - Parameter lastKnown: la última zona leída. Mientras llega otra lectura, o si falla, sigue valiendo: estar en
@@ -74,6 +98,8 @@ public final class ConcertLocation {
     nonisolated static let readingInterval: TimeInterval = 6 * 3600
     /// Tras un fallo, sin wifi por ejemplo, se espera menos, pero se espera.
     nonisolated static let retryInterval: TimeInterval = 15 * 60
+    /// Lo que se dice que se está buscando el nombre. Si llega después, vale igual.
+    nonisolated public static let namePatience = Duration.seconds(10)
 
     private enum Key {
         static let usesLocation = "concerts.location", city = "concerts.city"
@@ -87,6 +113,8 @@ public final class ConcertLocation {
     private var reading: Reading?
     private var isReading = false
     private var hasFailed = false
+    /// Se está averiguando el nombre y aún se puede decir que se busca.
+    private var isNaming = false
     /// Lo que se busca ahora. Cambia de identificador cada vez que cambia la zona.
     public private(set) var search: ConcertSearch?
     /// La zona ha cambiado, o ya no hay ninguna.
@@ -103,9 +131,19 @@ public final class ConcertLocation {
     @ObservationIgnored private var canRead = false
     /// La lectura en marcha. Al apagar la ubicación o perder el permiso, lo que traiga ya no vale.
     @ObservationIgnored private var task: Task<Void, Never>?
+    /// Quien pregunta el nombre de la última lectura, y quien cuenta lo que tarda. Tampoco valen ya al apagarla.
+    @ObservationIgnored private var naming: Task<Void, Never>?
+    @ObservationIgnored private var patience: Task<Void, Never>?
+    @ObservationIgnored private let waitForName: @MainActor () async throws -> Void
     let finder: CityFinder
 
-    public init(defaults: UserDefaults = .standard, cities: any CitySearching, now: @escaping () -> Date = Date.init, makeReader: @escaping @MainActor () -> any LocationReading) {
+    /// - Parameter waitForName: acaba cuando ya no hay que decir que se busca el nombre.
+    public init(
+        defaults: UserDefaults = .standard, cities: any CitySearching, now: @escaping () -> Date = Date.init,
+        waitForName: @escaping @MainActor () async throws -> Void = { try await Task.sleep(for: ConcertLocation.namePatience) },
+        makeReader: @escaping @MainActor () -> any LocationReading
+    ) {
+        self.waitForName = waitForName
         self.defaults = defaults
         self.now = now
         self.makeReader = makeReader
@@ -160,12 +198,12 @@ public final class ConcertLocation {
     func ask() { reader?.ask() }
 
     /// Al abrir la app, con la primera página ya pintada, y al volver a ella. Mira dónde está solo si hace rato de la
-    /// última vez.
+    /// última vez, o si falta saber cómo se llama: las coordenadas de entonces no se guardaron.
     public func refresh() {
         canRead = true
         guard isEnabled, permission == .granted else { return }
         let elapsed = { (date: Date?) in date.map { self.now().timeIntervalSince($0) } ?? .infinity }
-        if elapsed(reading?.date) >= Self.readingInterval, elapsed(lastAttempt) >= Self.retryInterval { read() }
+        if reading?.name == nil || elapsed(reading?.date) >= Self.readingInterval, elapsed(lastAttempt) >= Self.retryInterval { read() }
     }
 
     var status: Status {
@@ -176,6 +214,16 @@ public final class ConcertLocation {
         case .undecided: return .undecided
         case .denied: return .denied
         case .granted: return reading != nil ? .inUse : hasFailed && !isReading ? .failed : .looking
+        }
+    }
+
+    /// El sitio donde está el Mac. `nil` si no se está usando la ubicación.
+    var place: Place? {
+        switch status {
+        case .looking: .looking
+        case .inUse:
+            if let name = reading?.name { name.isEmpty ? .unnamed : .named(name) } else { isNaming ? .looking : .unnamed }
+        case .off, .failed, .undecided, .denied: nil
         }
     }
 
@@ -202,28 +250,65 @@ public final class ConcertLocation {
         guard isEnabled, permission == .granted, task == nil, let reader else { return }
         lastAttempt = now()
         isReading = true
+        expectName()
         task = Task { [weak self] in
-            let zone = try? await reader.read()
+            let fix = try? await reader.read()
             guard !Task.isCancelled else { return }
-            self?.arrived(zone)
+            self?.arrived(fix)
         }
     }
 
-    private func arrived(_ zone: ConcertZone?) {
+    private func arrived(_ fix: LocationFix?) {
         task = nil
         isReading = false
-        hasFailed = zone == nil
-        if let zone {
-            reading = Reading(zone: zone, date: now())
+        hasFailed = fix == nil
+        if let fix {
+            // En la misma zona sigue valiendo el nombre de antes hasta que llegue el nuevo.
+            reading = Reading(zone: fix.zone, date: now(), name: fix.zone == reading?.zone ? reading?.name : nil)
             save(reading, Key.reading)
+            askName(of: fix)
+        } else {
+            stopExpectingName()
         }
         update()
+    }
+
+    /// Una vez por lectura. Nadie lo espera: los conciertos ya se están buscando con la zona.
+    private func askName(of fix: LocationFix) {
+        expectName()
+        naming?.cancel()
+        naming = Task { [weak self] in
+            var name: String?
+            do { name = try await fix.name() ?? "" } catch {}
+            guard !Task.isCancelled, let self else { return }
+            naming = nil
+            stopExpectingName()
+            guard let name else { return }
+            reading?.name = name
+            save(reading, Key.reading)
+        }
+    }
+
+    private func expectName() {
+        isNaming = true
+        patience?.cancel()
+        patience = Task { [weak self, waitForName] in
+            guard (try? await waitForName()) != nil, !Task.isCancelled else { return }
+            self?.isNaming = false
+        }
+    }
+
+    private func stopExpectingName() {
+        patience?.cancel()
+        (patience, isNaming) = (nil, false)
     }
 
     /// Sin permiso no se recuerda dónde estaba.
     private func forgetReading() {
         task?.cancel()
-        task = nil
+        naming?.cancel()
+        (task, naming) = (nil, nil)
+        stopExpectingName()
         (reading, lastAttempt, isReading, hasFailed) = (nil, nil, false, false)
         defaults.removeObject(forKey: Key.reading)
     }

@@ -43,7 +43,12 @@ struct ConcertsSection: View {
         let city = location.city?.name
         switch location.status {
         case .off: return nil
-        case .inUse: return Notice(text: city == nil ? L10n.locationInUse.text : L10n.locationOverCity.text)
+        case .inUse:
+            switch location.place {
+            case .looking: return Notice(text: L10n.locationLooking.text)
+            case .named(let name): return Notice(text: (city == nil ? L10n.locationInUsePlace : .locationOverCityPlace).text(name))
+            case .unnamed, nil: return Notice(text: (city == nil ? L10n.locationInUse : .locationOverCity).text)
+            }
         case .looking: return Notice(text: L10n.locationLooking.text)
         case .failed: return Notice(text: city.map { L10n.locationFailedCity.text($0) } ?? L10n.locationFailed.text)
         case .undecided: return Notice(text: city.map { L10n.locationUndecidedCity.text($0) } ?? L10n.locationUndecided.text, action: .allowLocation)
@@ -56,9 +61,37 @@ struct ConcertsSection: View {
     }
 }
 
+extension ConcertLocation.Place {
+    var text: String {
+        switch self {
+        case .looking: L10n.locationLooking.text
+        case .named(let name): name
+        case .unnamed: L10n.locationUnnamed.text
+        }
+    }
+}
+
+/// Lo que ocupa el campo de la ciudad cuando manda la ubicación: dónde está el Mac. Un nombre que no cabe se corta, como el de una
+/// ciudad escrita; entero sale en el aviso de encima.
+private struct PlaceLabel: View {
+    let place: ConcertLocation.Place
+
+    var body: some View {
+        HStack(spacing: 5) {
+            if place == .looking {
+                ProgressView().controlSize(.mini)
+            } else {
+                Image(systemName: "location.fill").prestoFont(.subheadline).foregroundStyle(.secondary)
+            }
+            Text(verbatim: place.text).prestoFont(.body).foregroundStyle(place == .looking ? .secondary : .primary).lineLimit(1)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 /// La ciudad, con las que propone Mapas debajo mientras se escribe. Solo vale una de esas: lo escrito a medias no es
 /// ningún sitio.
-private struct CityField: View {
+struct CityField: View {
     let location: ConcertLocation
 
     @FocusState private var isFocused: Bool
@@ -67,11 +100,14 @@ private struct CityField: View {
         @Bindable var finder = location.finder
         LabeledContent {
             HStack(spacing: 6) {
-                TextField(L10n.concertsCity.text, text: $finder.text, prompt: Text(verbatim: L10n.concertsCityPrompt.text))
+                TextField(Self.label(place), text: $finder.text, prompt: Text(verbatim: showsPlace ? "" : L10n.concertsCityPrompt.text))
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)
                     .prestoFont(.body)
                     .focused($isFocused)
+                    // Encima y no escrito en el campo: lo escrito se buscaría en Mapas. En el lado en que sale lo escrito.
+                    .overlay(alignment: .trailing) { if showsPlace, let place { PlaceLabel(place: place).padding(.horizontal, 6).allowsHitTesting(false) } }
+                    .help(showsPlace ? place?.text ?? "" : "")
                     .onSubmit { submit() }
                     .onExitCommand { leave() }
                     .accessibilityHint(L10n.concertsCityHint.text)
@@ -106,6 +142,20 @@ private struct CityField: View {
         if let problem = finder.problem {
             Text(verbatim: problem.text)
                 .prestoFont(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// Donde está el Mac, si no hay ninguna ciudad ni se está escribiendo.
+    private var place: ConcertLocation.Place? { location.city == nil && location.finder.text.isEmpty ? location.place : nil }
+    /// Al ponerse a escribir se quita, pero VoiceOver lo sigue leyendo: entra en el campo con el foco.
+    private var showsPlace: Bool { place != nil && !isFocused }
+
+    /// El nombre del campo, que solo oye VoiceOver. No va en el valor porque ahí tiene que leer lo escrito.
+    static func label(_ place: ConcertLocation.Place?) -> String {
+        switch place {
+        case .named(let name): "\(L10n.concertsCity.text), \(L10n.locationPlace.text(name))"
+        case .looking, .unnamed: "\(L10n.concertsCity.text), \(place?.text ?? "")"
+        case nil: L10n.concertsCity.text
         }
     }
 

@@ -13,10 +13,11 @@ protocol LocationSystem: AnyObject {
 enum LocationEvent: Sendable {
     case permission(LocationPermission)
     /// `nil`: no se ha podido saber.
-    case zone(ConcertZone?)
+    case fix(LocationFix?)
 }
 
-/// La ubicación del Mac, según macOS. Se pide aproximada y de una en una; las coordenadas no salen de aquí.
+/// La ubicación del Mac, según macOS. Se pide aproximada y de una en una. De las coordenadas solo sale la zona; para saber cómo
+/// se llama el sitio se le dan a Mapas de Apple (`MapPlaces`), y no se guardan.
 ///
 /// Crear el gestor y preguntarle por el permiso esperan a `locationd`, que un día tardó 56 segundos en contestar con la app
 /// sin ventana. Por eso de eso se ocupa otro hilo, y al principal solo llega la respuesta, cuando la hay.
@@ -27,7 +28,7 @@ final class LocationReader: LocationReading {
 
     private let thread = RunLoopThread(name: "app.presto.location")
     private let box = Box()
-    private var waiting: [CheckedContinuation<ConcertZone, any Error>] = []
+    private var waiting: [CheckedContinuation<LocationFix, any Error>] = []
     private var last: LocationPermission?
     var onPermissionChange: ((LocationPermission) -> Void)?
 
@@ -44,7 +45,7 @@ final class LocationReader: LocationReading {
 
     func ask() { thread.perform { [box] in box.system?.ask() } }
 
-    func read() async throws -> ConcertZone {
+    func read() async throws -> LocationFix {
         try await withCheckedThrowingContinuation { continuation in
             waiting.append(continuation)
             if waiting.count == 1 { thread.perform { [box] in box.system?.locate() } }
@@ -57,10 +58,10 @@ final class LocationReader: LocationReading {
             guard new != last else { return }
             last = new
             onPermissionChange?(new)
-        case .zone(let zone):
+        case .fix(let fix):
             let waiting = waiting
             self.waiting = []
-            waiting.forEach { $0.resume(with: zone.map(Result.success) ?? .failure(CLError(.locationUnknown))) }
+            waiting.forEach { $0.resume(with: fix.map(Result.success) ?? .failure(CLError(.locationUnknown))) }
         }
     }
 }
@@ -83,10 +84,15 @@ private final class CoreLocationSystem: NSObject, LocationSystem, CLLocationMana
     // `CLLocationManager` avisa en el hilo donde se creó.
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        report(.zone(locations.last.flatMap { ConcertZone(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude) }))
+        report(.fix(locations.last.flatMap { location in
+            ConcertZone(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude).map { zone in
+                // Con la posición y no con el centro de la zona, que puede caer en el pueblo de al lado.
+                LocationFix(zone: zone) { try await MapPlaces.name(of: location) }
+            }
+        }))
     }
 
-    func locationManager(_ manager: CLLocationManager, didFailWithError error: any Error) { report(.zone(nil)) }
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: any Error) { report(.fix(nil)) }
 
     /// Llega siempre al crear el gestor, aunque no haya cambiado nada. Lo que dijera `authorizationStatus` antes podría no ser
     /// definitivo, y por eso no se mira.

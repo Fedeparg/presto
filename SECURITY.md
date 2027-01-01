@@ -22,7 +22,7 @@ Only the latest release and the `main` branch get fixes. There are no fixes for 
 ## In scope
 
 - Your account's token or your data being written where they should not be, shown in logs, or sent anywhere other than Apple.
-- Your location being read without the switch in Settings, sent with more detail than the area described in the README, or shown in
+- Your location being read without the switch in Settings, sent with more detail or to more services than the README describes, or shown in
   logs, in the performance panel or in the keys of the cache.
 - Presto changing your library or account without you asking.
 - Content from the network (API responses, lyrics, images, the music video page) making Presto run code, read or write files, or
@@ -53,7 +53,7 @@ en español.
 **Qué entra:**
 
 - Que el token de tu cuenta o tus datos se escriban donde no deben, salgan en los registros o se envíen a alguien que no sea Apple.
-- Que se lea tu ubicación sin el interruptor de Ajustes, que se envíe con más detalle que la zona que cuenta el README, o que
+- Que se lea tu ubicación sin el interruptor de Ajustes, que se envíe con más detalle o a más servicios de los que cuenta el README, o que
   salga en los registros, en el panel de rendimiento o en las claves de la caché.
 - Que Presto cambie tu biblioteca o tu cuenta sin que lo pidas.
 - Que un contenido llegado de la red (respuestas de la API, letras, imágenes, la página del videoclip) consiga que Presto
