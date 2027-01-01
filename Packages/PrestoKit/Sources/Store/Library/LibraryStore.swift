@@ -45,6 +45,17 @@ public final class LibraryStore: Sendable {
         }
     }
 
+    /// Las carátulas de los álbumes, las playlists y los artistas, en ese orden.
+    public func artworks() throws -> [LibraryArtwork] {
+        try read("library.artworks") { db in
+            try Row.fetchAll(db, sql: """
+                SELECT url, width, height, background FROM libraryArtwork WHERE key IN (SELECT artworkKey FROM libraryAlbum)
+                UNION ALL SELECT artworkURL, artworkWidth, artworkHeight, artworkBackground FROM libraryPlaylist WHERE artworkURL IS NOT NULL
+                UNION ALL SELECT artworkURL, artworkWidth, artworkHeight, artworkBackground FROM libraryArtist WHERE artworkURL IS NOT NULL
+                """).compactMap { Self.artwork($0, from: 0) }
+        }
+    }
+
     // MARK: - Álbumes
 
     /// Los que tienen alguna canción en la biblioteca. Al añadir a una playlist una canción que no

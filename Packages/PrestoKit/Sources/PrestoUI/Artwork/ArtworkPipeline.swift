@@ -17,21 +17,25 @@ public enum ArtworkPipeline {
         /// Carpeta de la caché en disco. Si es `nil`, no se guarda nada en disco: la carpeta de la app la da
         /// `AppEnvironment`, y así ni las pruebas ni `UIPreview` escriben en ella sin querer.
         public var directory: URL?
+        /// Carpeta de las carátulas de la biblioteca, sin tope. Si es `nil`, no se guardan aparte ni de antemano.
+        public var libraryDirectory: URL?
         /// A quién preguntar cuando una dirección que no admite tamaño ha caducado.
         public var renew: ArtworkRenewal?
         /// Cómo bajar esas mismas imágenes; solo para las pruebas.
         var download: ArtworkDownload?
 
-        public init(memoryLimitMB: Int = 20, diskLimitMB: Int = 300, directory: URL? = nil, renew: ArtworkRenewal? = nil) {
+        public init(memoryLimitMB: Int = 20, diskLimitMB: Int = 300, directory: URL? = nil, libraryDirectory: URL? = nil, renew: ArtworkRenewal? = nil) {
             self.memoryLimitMB = memoryLimitMB
             self.diskLimitMB = diskLimitMB
             self.directory = directory
+            self.libraryDirectory = libraryDirectory
             self.renew = renew
         }
     }
 
     static var pipeline: ImagePipeline { current.pipeline }
     static var reduced: ReducedArtworkStore { current.reduced }
+    static var keeper: LibraryArtworkKeeper? { current.keeper }
     private static var current = make(Configuration())
 
 #if !PRESTO_PUBLICA
@@ -44,7 +48,17 @@ public enum ArtworkPipeline {
     /// Se llama una vez al arrancar, antes de crear la primera ventana. Si no se llama,
     /// se usa la configuración por defecto.
     public static func configure(_ configuration: Configuration = Configuration()) {
+        current.keeper?.stop()
         current = make(configuration)
+    }
+
+    /// Deja en el disco las carátulas de la biblioteca, sin competir con las que se están esperando. Se llama cada vez que
+    /// la biblioteca queda al día: solo se bajan las que falten.
+    /// - Parameters:
+    ///   - artworks: todas. Se llama fuera del hilo principal.
+    ///   - isBusy: si hay algo más urgente que no sean carátulas, como una canción cargando.
+    public static func keepLibrary(_ artworks: @escaping @Sendable () throws -> [ArtworkSpec], unless isBusy: @escaping @MainActor () -> Bool = { false }) {
+        keeper?.keep(artworks) { PaintMonitor.shared.isLoadingArtworks || isBusy() }
     }
 
     /// Lo que identifica a una imagen de dirección firmada aunque cambie la firma.
@@ -59,18 +73,33 @@ public enum ArtworkPipeline {
     /// Olvida todas las imágenes, también las del disco: entre ellas están la foto de la cuenta y las
     /// carátulas que ha subido su dueño. Vuelve cuando ya no están en el disco.
     public static func removeAll() async {
+        keeper?.stop()
         reduced.forget()
         purgeMemoryCache()
-        guard let disk = pipeline.configuration.dataCache as? DataCache else { return }
-        disk.removeAll()
+        guard let disk = pipeline.configuration.dataCache else { return }
         // Nuke lo deja apuntado y lo borra un segundo después: si la app se cerrara antes, seguirían ahí.
-        await Task.detached { disk.flush() }.value
+        await Task.detached {
+            disk.removeAll()
+            ((disk as? ArtworkDisk)?.recent ?? disk as? DataCache)?.flush()
+        }.value
+    }
+
+    /// Para lo que se baja de antemano: cede el paso a todo lo demás, y ni con «Modo de datos reducidos» ni compartiendo
+    /// la conexión del móvil gasta nada.
+    private static func background() -> URLSessionConfiguration {
+        let session = URLSessionConfiguration.default
+        session.urlCache = nil
+        session.timeoutIntervalForRequest = 20
+        session.networkServiceType = .background
+        session.allowsConstrainedNetworkAccess = false
+        session.allowsExpensiveNetworkAccess = false
+        return session
     }
 
     /// Tope de la caché en memoria en uso.
     static var memoryLimitBytes: Int? { (pipeline.configuration.imageCache as? ImageCache)?.costLimit }
 
-    private static func make(_ options: Configuration) -> (pipeline: ImagePipeline, reduced: ReducedArtworkStore) {
+    private static func make(_ options: Configuration) -> (pipeline: ImagePipeline, reduced: ReducedArtworkStore, keeper: LibraryArtworkKeeper?) {
         let session = URLSessionConfiguration.default
         // La caché en disco la lleva Nuke: la de URLSession guardaría todo dos veces.
         session.urlCache = nil
@@ -86,15 +115,20 @@ public enum ArtworkPipeline {
         memory.entryCostLimit = 0.25
         configuration.imageCache = memory
 
-        let disk = options.directory.flatMap { try? DataCache(path: $0) }
-        if let disk {
-            disk.sizeLimit = options.diskLimitMB * 1_048_576
-            configuration.dataCache = disk
+        let recent = options.directory.flatMap { try? DataCache(path: $0) }
+        recent?.sizeLimit = options.diskLimitMB * 1_048_576
+        var disk: (any DataCaching)? = recent, whole: ArtworkDisk?
+        if let recent, let library = options.libraryDirectory {
+            whole = ArtworkDisk(recent: recent, library: LibraryArtworkFolder(directory: library))
+            disk = whole
         }
+        configuration.dataCache = disk
         configuration.dataCachePolicy = .storeOriginalData
-        configuration.imageDecodingQueue.maxConcurrentOperationCount = 3
+        // Reducir una tarjeta son unos 4 ms: de tres en tres, una pantalla entera tardaría más de 40.
+        configuration.imageDecodingQueue.maxConcurrentOperationCount = max(3, ProcessInfo.processInfo.activeProcessorCount / 2)
         let reduced = ReducedArtworkStore(disk: disk, download: options.download ?? ReducedArtworkStore.download(with: session), renew: options.renew)
-        return (ImagePipeline(configuration: configuration), reduced)
+        let keeper = whole.map { LibraryArtworkKeeper(disk: $0, reduced: reduced, download: options.download ?? ReducedArtworkStore.download(with: background())) }
+        return (ImagePipeline(configuration: configuration), reduced, keeper)
     }
 }
 

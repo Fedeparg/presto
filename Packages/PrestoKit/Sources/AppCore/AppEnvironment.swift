@@ -108,9 +108,15 @@ public final class AppEnvironment {
         })
         player.connectAutoplay(Autoplay.source(access: access) { (try? libraryStore.song(id: $0))?.catalogID })
         pages.mixer = LibraryMixer(library: libraryStore, state: store.state, player: player)
-        configureArtwork(.init(directory: paths.caches.appendingPathComponent("Artwork", isDirectory: true)) { [library] in
+        let caches = paths.caches
+        configureArtwork(.init(
+            directory: caches.appendingPathComponent("Artwork", isDirectory: true), libraryDirectory: caches.appendingPathComponent("LibraryArtwork", isDirectory: true)
+        ) { [library] in
             try await library.freshArtworkAddress(replacing: $0)
         })
+        pages.keepArtwork = { [player] in
+            ArtworkPipeline.keepLibrary({ try libraryStore.artworks().compactMap(LibraryMapper.artwork) }, unless: { player.bar.nowPlaying?.isLoading == true })
+        }
         memoryPressure = MemoryPressureWatcher(relief: Self.memoryRelief(pages: pages, store: store))
         interval.end("\(store.opening)")
         // La primera fecha que se escribe carga los datos de idioma del sistema (unos 7 ms). Se hace

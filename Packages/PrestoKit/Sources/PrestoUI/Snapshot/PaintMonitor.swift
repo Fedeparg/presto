@@ -13,6 +13,7 @@ final class PaintMonitor {
 
     private(set) var phase = Phase.nothing
     private var artworksLoading = 0
+    var isLoadingArtworks: Bool { artworksLoading > 0 }
     private var lastActivity = ContinuousClock.now
 
     func painted(_ phase: Phase) {

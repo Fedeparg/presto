@@ -416,6 +416,50 @@ extension ArtworkPipelineTests {
         #expect(previews == 1 && downloads == [larger])
     }
 
+    /// La biblioteca entera en el disco: lo que se mira después no pide nada, mida lo que mida.
+    @Test("Las carátulas de la biblioteca se bajan una vez, no se desalojan y no se vuelven a pedir")
+    func keepsTheLibraryOnDisk() async throws {
+        let root = temporary(), directory = root.appending(path: "Artwork"), library = root.appending(path: "LibraryArtwork")
+        defer { ArtworkPipeline.configure(); try? FileManager.default.removeItem(at: root) }
+        let server = FakeUploads(image: noise(640, 640, type: .jpeg))
+        var configuration = ArtworkPipeline.Configuration(directory: directory, libraryDirectory: library)
+        configuration.download = server.download
+        ArtworkPipeline.configure(configuration)
+        var downloads = 0
+        ArtworkPipeline.onDownload = { if $0.host() == "biblioteca.invalid" { downloads += 1 } }
+        defer { ArtworkPipeline.onDownload = nil }
+
+        let albums = (0..<12).map { ArtworkSpec(urlTemplate: "https://biblioteca.invalid/\($0)/{w}x{h}bb.jpg", width: 3000, height: 3000) }
+        let uploaded = ArtworkSpec(urlTemplate: signed("a")), again = ArtworkSpec(urlTemplate: signed("b"))
+        func keep(_ artworks: [ArtworkSpec]) async {
+            ArtworkPipeline.keeper?.keep({ artworks }, isBusy: { false }, delay: .zero)
+            await ArtworkPipeline.keeper?.finished()
+        }
+        func files() -> Int { (try? FileManager.default.contentsOfDirectory(atPath: library.path))?.count ?? 0 }
+        await keep(albums + [uploaded])
+        #expect(server.requests.count == 13 && files() == 13)
+        await keep(albums + [again])
+        #expect(server.requests.count == 13, "la misma con otra firma tampoco se repite")
+
+        let disk = try #require(ArtworkPipeline.pipeline.configuration.dataCache as? ArtworkDisk)
+        disk.recent.removeAll()
+        for side in [40, 180, 200, 320] as [CGFloat] {
+            for artwork in albums + [again] {
+                let request = try #require(ArtworkRequest(artwork, size: CGSize(width: side, height: side), scale: 2))
+                #expect(width(try await request.load()) == Int(side * 2))
+            }
+        }
+        #expect(downloads == 0 && server.requests.count == 13)
+
+        // Una ha cambiado de carátula: se baja la nueva y se va la vieja.
+        await keep(Array(albums.dropFirst()) + [again, ArtworkSpec(urlTemplate: "https://biblioteca.invalid/nueva/{w}x{h}bb.jpg")])
+        #expect(server.requests.count == 14 && files() == 13)
+        await keep([])
+        #expect(files() == 13, "vacía puede ser que no se haya podido leer")
+        await ArtworkPipeline.removeAll()
+        #expect(files() == 0)
+    }
+
     @Test("Si la nueva admite tamaño, se pide al del hueco")
     func fillsTheSizeOfARenewedTemplate() async throws {
         let directory = temporary()
