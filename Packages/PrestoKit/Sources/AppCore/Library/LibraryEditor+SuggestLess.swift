@@ -15,22 +15,23 @@ extension LibraryEditor {
         let rated = Favorite(kind: kind, item: item)
         let batch = current?.batch ?? UUID()
         let first = isLess && (try? store.isFavorite(kind, item)) == true ? clearFavorite(rated, batch: batch) : nil
-        rate(rated, isLess, after: first, spoken: .suggestLessChanged(isLess), batch: batch, failure: "edit.suggestLess")
+        let earlier = isLess && first == nil ? clearing(rated, isLess: false) : nil
+        rate(rated, isLess, after: first, behind: earlier, spoken: .suggestLessChanged(isLess), batch: batch, failure: "edit.suggestLess")
     }
 
     /// Lo primero de dos órdenes. Si Apple no lo acepta, la segunda ni se envía.
     @MainActor
     final class FirstHalf {
         private(set) var isAccepted = false
-        private let isLess: Bool
+        let isLess: Bool
         private let rated: Favorite
 
         struct Refused: Error {}
 
         /// - Parameter isLess: lo que quita: «Sugerir menos» o el favorito.
-        fileprivate init(_ rated: Favorite, isLess: Bool) { (self.rated, self.isLess) = (rated, isLess) }
+        init(_ rated: Favorite, isLess: Bool) { (self.rated, self.isLess) = (rated, isLess) }
 
-        fileprivate func accept() { isAccepted = true }
+        func accept() { isAccepted = true }
 
         func check() throws { if !isAccepted { throw Refused() } }
 
@@ -68,6 +69,8 @@ extension LibraryEditor {
     private func clearFavorite(_ rated: Favorite, batch: UUID) -> FirstHalf? {
         guard let catalogID = rated.item.catalogID else { return nil }
         let half = FirstHalf(rated, isLess: false), type = rated.kind.itemType
+        var rated = rated
+        rated.clears = half
         enqueue(
             [.setFavorite(rated.kind, rated.item, false)], subject: rated.subject, changes: [], failure: "edit.suggestLess", favorite: rated, batch: batch
         ) { editor in
@@ -78,15 +81,20 @@ extension LibraryEditor {
         return half
     }
 
+    /// - Parameters:
+    ///   - first: la orden que va delante por esta, y que se deshace si esta no sale.
+    ///   - earlier: la que ya se había pedido por su cuenta. Sin ella, esta no sale, pero no se deshace.
     @discardableResult
-    private func rate(_ rated: Favorite, _ isLess: Bool, after first: FirstHalf? = nil, spoken: LibraryNotice?, batch: UUID, failure: String) -> FirstHalf? {
+    private func rate(_ rated: Favorite, _ isLess: Bool, after first: FirstHalf? = nil, behind earlier: FirstHalf? = nil, spoken: LibraryNotice?, batch: UUID, failure: String) -> FirstHalf? {
         guard let catalogID = rated.item.catalogID else { return nil }
         let half = FirstHalf(rated, isLess: true), type = rated.kind.itemType
+        var rated = rated
+        if !isLess { rated.clears = half }
         enqueue(
             [.suggestLess(rated.kind, rated.item, isLess)], subject: rated.subject, changes: [], failure: failure, favorite: rated, after: first, spoken: spoken,
             batch: batch
         ) { editor in
-            try first?.check()
+            try (first ?? earlier)?.check()
             if isLess {
                 try await editor.write(.suggestLess(type, id: catalogID))
             } else {

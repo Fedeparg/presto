@@ -126,6 +126,8 @@ final class LibraryEditor {
     struct Favorite {
         var kind: LibraryFavoriteKind
         var item: LibraryItemKey
+        /// La propia orden, si lo que hace es quitar una de las dos marcas.
+        var clears: FirstHalf?
 
         var subject: String { "favorite:\(kind.rawValue):\(item.catalogID ?? item.id)" }
     }
@@ -197,6 +199,8 @@ final class LibraryEditor {
     private(set) var current: (batch: UUID, changes: Set<LibraryChange>)?
     /// Lo que ya se ha dicho de cada una.
     private var told: [UUID: Set<String>] = [:]
+    /// Lo último que se ha pedido quitar de cada cosa, «Sugerir menos» o el favorito, hasta que se sepa si Apple lo acepta.
+    private var clearings: [String: (half: FirstHalf, epoch: Int)] = [:]
     /// Identificadores de biblioteca que Apple ha dado al añadir, por `tipo:catálogo`.
     private var added: [String: String] = [:]
     let hub = NoticeHub()
@@ -395,21 +399,42 @@ final class LibraryEditor {
 
     func setFavorite(_ kind: LibraryFavoriteKind, _ item: LibraryItemKey, _ isFavorite: Bool) {
         guard isEnabled, (try? store.isFavorite(kind, item)) != isFavorite else { return }
-        let type = kind.itemType, batch = current?.batch ?? UUID(), rated = Favorite(kind: kind, item: item)
+        let type = kind.itemType, batch = current?.batch ?? UUID()
+        var rated = Favorite(kind: kind, item: item)
         let first = isFavorite ? clearSuggestLess(kind, item, batch: batch, failure: "edit.favorite") : nil
+        let earlier = isFavorite && first == nil ? clearing(rated, isLess: true) : nil
+        let half = isFavorite ? nil : FirstHalf(rated, isLess: false)
+        rated.clears = half
         enqueue(
             [.setFavorite(kind, item, isFavorite)], subject: rated.subject, changes: [], failure: "edit.favorite",
             favorite: rated, after: first, spoken: .favoriteChanged(isFavorite), batch: batch
         ) { editor in
-            try first?.check()
+            try (first ?? earlier)?.check()
             let id = item.catalogID ?? editor.store.canonicalPlaylistID(item.id)
             guard !id.hasPrefix(MusicID.local) else { throw NotYetInLibrary() }
             let isLibraryID = item.catalogID == nil
             try await editor.write(isFavorite
                 ? .addFavorite(type, id: id, isLibraryID: isLibraryID)
                 : .removeFavorite(type, id: id, isLibraryID: isLibraryID))
+            half?.accept()
             return nil
         }
+    }
+
+    /// Lo que ya se había pedido quitar y Apple aún no ha aceptado, o acaba de rechazar. La marca contraria va detrás: si eso
+    /// no sale, tampoco ella, que en Apple quedarían las dos.
+    func clearing(_ rated: Favorite, isLess: Bool) -> FirstHalf? {
+        guard let found = clearings[Self.clearingKey(rated, isLess: isLess)], found.epoch == (try? store.epoch()) else { return nil }
+        return found.half
+    }
+
+    private static func clearingKey(_ rated: Favorite, isLess: Bool) -> String { "\(isLess):\(rated.subject)" }
+
+    /// Ya se sabe cómo ha quedado, y la base local lo dice.
+    private func settled(_ favorite: Favorite) {
+        guard let half = favorite.clears else { return }
+        let key = Self.clearingKey(favorite, isLess: half.isLess)
+        if clearings[key]?.half === half { clearings[key] = nil }
     }
 
     // MARK: Playlists
@@ -547,6 +572,7 @@ final class LibraryEditor {
             ) { [unowned self] in
                 try await send(self)
             })
+            if let favorite, let half = favorite.clears { clearings[Self.clearingKey(favorite, isLess: half.isLess)] = (half, epoch) }
         } catch {
             Self.logger.error("No se ha podido aplicar un cambio en la base local: \(error)")
             if !tokens.isEmpty, (try? store.revertEdits(tokens)) == nil { answer { $0.reverted.formUnion(tokens) } }
@@ -697,7 +723,10 @@ final class LibraryEditor {
                 }
             }
             if order.changes.contains(.pins) { onAnswer?([.pins]) }
-            if let favorite = order.favorite { onFavoriteChange?(favorite.kind, favorite.item) }
+            if let favorite = order.favorite {
+                settled(favorite)
+                onFavoriteChange?(favorite.kind, favorite.item)
+            }
             // Hasta ahora podía deshacerse: decirlo al pulsar era mentir si Apple no lo aceptaba.
             if let spoken = order.spoken { tell(spoken, batch: order.batch) }
             return .accepted
@@ -809,6 +838,7 @@ final class LibraryEditor {
             answers = pending
             return
         }
+        ready.favorites.forEach(settled)
         if !ready.changes.isEmpty {
             library.revision.bump()
             onAnswer?(ready.changes)
