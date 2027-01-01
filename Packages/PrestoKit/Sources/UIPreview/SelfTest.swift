@@ -8,7 +8,7 @@ import Synchronization
 /// y los tiempos medidos, y termina con código 1 si algo falla. Con
 /// `PRESTO_SELFTEST_ONLY=player` solo se prueba el reproductor y con `lyrics`, la letra (`lyrics-full`, solo a pantalla completa);
 /// con `motion`, las carátulas animadas; con `drag`, arrastrar y los menús de la barra lateral, y con `queue-drag`, arrastrar a la cola;
-/// con `drag-region`, que pasar de canción no deje la ventana esperando al servidor de ventanas.
+/// con `drag-region`, que pasar de canción no deje la ventana esperando al servidor de ventanas, y con `song-paint`, cuánto se pinta al cambiar de canción.
 @MainActor
 enum SelfTest {
     private static var failures = 0
@@ -31,7 +31,7 @@ enum SelfTest {
     /// Las partes que se pueden probar solas, con `PRESTO_SELFTEST_ONLY`.
     private enum Part: String, CaseIterable {
         case shift, nav, memory, lyrics, lyricsFull = "lyrics-full", motion, motionCount = "motion-count", reposo, fluidez
-        case sidebar, drag, queueDrag = "queue-drag", video, player, panel, keys, mini, settings, text, pages, artists, front, menubar, menu, firstrun, selection, lists, search, info, cards, dragRegion = "drag-region"
+        case sidebar, drag, queueDrag = "queue-drag", video, player, panel, keys, mini, settings, text, pages, artists, front, menubar, menu, firstrun, selection, lists, search, info, cards, dragRegion = "drag-region", songPaint = "song-paint"
 
         /// Las demás empiezan antes de que las carátulas hayan tenido tiempo de cargarse.
         var waitsForArtwork: Bool { ![.shift, .nav, .memory, .lyrics, .lyricsFull, .motion, .motionCount, .reposo, .fluidez].contains(self) }
@@ -80,6 +80,7 @@ enum SelfTest {
         case .info: await InfoSelfTest.run(source: source)
         case .cards: await CardsSelfTest.run()
         case .dragRegion: await DragRegionSelfTest.run()
+        case .songPaint: await SongPaintSelfTest.run()
         }
     }
 
