@@ -75,3 +75,8 @@ Lo comprueba `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=drag-region swift run -c re
 ## Cómo deshacerlo
 
 Quitar `steadyDragRegion()` de los tres sitios. No hay nada más que dependa de ello.
+
+## Comprobado
+
+- El autotest de `UIPreview`, sin fallos en las partes `drag-region`, `player`, `sidebar`, `mini`, `queue-drag`, `lyrics` y `panel`.
+- `swift test` entero, dos veces: solo falla «La línea de tiempo solo avanza si la ventana se ve», que no tiene que ver con esto. Ya está corregida en `c8e303e`, posterior a la base de esta rama; con ese archivo de pruebas, aquí también pasa.
