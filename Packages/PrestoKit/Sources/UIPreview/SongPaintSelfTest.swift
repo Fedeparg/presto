@@ -29,6 +29,11 @@ enum SongPaintSelfTest {
         UIAutomation.toggleLyrics()
         // La canción nueva coloca su letra, y a veces la recorre.
         await change("con la letra abierta, «siguiente»", atMost: songLimit, player.model.actions.next!)
+        await change("la letra por sílabas, sola", atMost: lyricsLimit) {}
+        player.lyrics.forced = .line
+        player.model.actions.next?()
+        await SelfTest.pause(4500)
+        await change("la letra por líneas, sola", atMost: lyricsLimit) {}
         UIAutomation.toggleLyrics()
         player.lyrics.forced = nil
         UIAutomation.open(.album(id: "3", library: false))
@@ -75,6 +80,8 @@ enum SongPaintSelfTest {
 
     /// En los dos segundos entran cuatro pasos de la línea de progreso, que no son del cambio.
     private static let songLimit = 9
+    /// Más un cambio de línea o dos, con lo que tarda en asentarse cada uno.
+    private static let lyricsLimit = 16
     /// Lo que se mueve en el botón pulsado lo lleva el servidor: con una animación de SwiftUI eran unos 40.
     private static let buttonLimit = 9
 
