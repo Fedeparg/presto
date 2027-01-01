@@ -47,10 +47,12 @@ public struct PlayableTrack: Sendable, Hashable, Codable, Identifiable {
     public var artworkTemplate: String?
     /// Si tiene letra. `nil` si no se sabe, como en las canciones de la biblioteca.
     public var hasLyrics: Bool?
+    /// Solo en las emisoras: se emite en directo, sin canciones entre las que moverse. `nil` si no se sabe.
+    public var isLive: Bool?
 
     public init(
         id: String, kind: Kind, playParams: PlayParams?, title: String, artist: String = "", album: String = "",
-        duration: TimeInterval? = nil, artworkTemplate: String? = nil, hasLyrics: Bool? = nil
+        duration: TimeInterval? = nil, artworkTemplate: String? = nil, hasLyrics: Bool? = nil, isLive: Bool? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -61,6 +63,7 @@ public struct PlayableTrack: Sendable, Hashable, Codable, Identifiable {
         self.duration = duration
         self.artworkTemplate = artworkTemplate
         self.hasLyrics = hasLyrics
+        self.isLive = isLive
     }
 
     /// Los vídeos no se reproducen: `MusicVideo` no es `PlayableMusicItem` en macOS.

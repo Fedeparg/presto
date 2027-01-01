@@ -31,8 +31,10 @@ protocol PlayerBackend: AnyObject {
     /// las de antes, o las de Presto sin aceptar todavía. Cambiar la cola entonces cierra el servicio, que aborta si se le
     /// pide poner algo detrás de una entrada que no tiene (visto: 380 ms después de una cola nueva).
     var hasConfirmedQueue: Bool { get }
-    /// Título y subtítulo de lo que suena según el sistema. En una emisora es lo único que hay.
+    /// Título y subtítulo de lo que suena según el sistema. En una emisora en directo es lo único que hay.
     var currentTitle: (title: String, subtitle: String?)? { get }
+    /// Lo que suena y lo que viene en una emisora, con sus canciones si se saben.
+    var stationEntries: StationEntries { get }
     var repeatsCurrent: Bool { get set }
 
     func setQueue(_ tracks: [PlayableTrack], startingAt index: Int) throws
@@ -72,6 +74,9 @@ protocol PlayerBackend: AnyObject {
 
 extension PlayerBackend {
     func loadLibrary() {}
+    var stationEntries: StationEntries {
+        StationEntries(current: currentTitle.map { StationEntry(id: $0.title, title: $0.title, subtitle: $0.subtitle) })
+    }
 }
 
 /// Un reproductor del que solo se sabe la posición cuando el servicio de audio la manda. Pone alrededor de cada orden lo
@@ -209,6 +214,13 @@ final class MusicKitBackend: PositionedPlayer {
         player.queue.currentEntry.map { ($0.title, $0.subtitle) }
     }
 
+    var stationEntries: StationEntries {
+        guard let now = player.queue.currentEntry else { return StationEntries() }
+        let entries = player.queue.entries, index = entries.firstIndex { $0.id == now.id }
+        let next = index.map { entries[($0 + 1)...].first } ?? nil
+        return StationEntries(current: StationEntry(now), next: next.map { StationEntry($0) }, hasPrevious: index.map { $0 > 0 } ?? false)
+    }
+
     var repeatsCurrent: Bool {
         get { player.state.repeatMode == .one }
         set { player.state.repeatMode = newValue ? .one : MusicPlayer.RepeatMode.none }
@@ -280,5 +292,29 @@ final class MusicKitBackend: PositionedPlayer {
         case .station:
             return .init(try decoder.decode(Station.self, from: json))
         }
+    }
+}
+
+extension StationEntry {
+    init(_ entry: MusicPlayer.Queue.Entry) {
+        self.init(id: entry.id, title: entry.title, subtitle: entry.subtitle)
+        guard case .song(let song) = entry.item else { return }
+        isExplicit = song.contentRating == .explicit
+        let id = song.id.rawValue, isLibrary = !id.allSatisfy(\.isNumber)
+        self.song = PlayableTrack(
+            id: id, kind: isLibrary ? .librarySong : .song, playParams: .init(id: id, kind: "song", isLibrary: isLibrary),
+            title: song.title, artist: song.artistName, album: song.albumTitle ?? "", duration: song.duration,
+            artworkTemplate: (song.artwork ?? entry.artwork)?.url(width: 600, height: 600).flatMap(Self.template),
+            // Un «no» puede ser que la cola no traiga el dato: se averigua al abrir la letra.
+            hasLyrics: song.hasLyrics ? true : nil
+        )
+    }
+
+    /// La plantilla de una carátula a partir de su dirección a un tamaño. `nil` si no es de la web: el sistema tiene otras, que
+    /// solo sabe abrir él.
+    static func template(_ url: URL) -> String? {
+        let text = url.absoluteString
+        guard url.scheme == "https", let size = text.range(of: #"/\d+x\d+(?=[^/]*$)"#, options: .regularExpression) else { return nil }
+        return text.replacingCharacters(in: size, with: "/{w}x{h}")
     }
 }
