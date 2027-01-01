@@ -186,6 +186,7 @@ final class MusicKitBackend: PositionedPlayer {
         player.queue = ApplicationMusicPlayer.Queue(entries, startingAt: entries[index])
         // `queue` es un objeto nuevo en cada cambio: hay que volver a suscribirse.
         queueObserver = player.queue.objectWillChange.sink { @Sendable [weak self] in self?.notify() }
+        SystemLibrary.load()
     }
 
     func apply(_ edits: [QueueWindow.Edit]) throws {
