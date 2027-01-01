@@ -93,6 +93,23 @@ struct NowPlayingMotionTests {
         #expect(await stage.mounted.until { stage.mounted.window.titlebarAccessoryViewControllers.contains { $0.view.frame.width > 40 } }, "y al llegar pasan a la barra de título, que es donde se pueden pulsar")
     }
 
+    /// El hueco que deja el panel en la barra correría el volumen: se va y vuelve en el mismo instante, sin esperar a SwiftUI.
+    @Test func theRoomOfThePanelGoesAtOnce() async throws {
+        let stage = try #require(await Stage()), root = stage.root
+        defer { stage.mounted.close() }
+        func room() -> CGFloat? { stage.mounted.window.titlebarAccessoryViewControllers.first { $0 is PanelTitlebarRoom.Accessory }?.view.frame.width }
+        root.toggleQueue()
+        #expect(await stage.mounted.until { room() ?? 0 > 200 })
+        let width = room()
+        root.openNowPlaying()
+        #expect(await stage.deliver { stage.motion.sheet?.window != nil })
+        #expect(room() == width, "la página sigue a la vista")
+        stage.endings[0]()
+        #expect(room() == 0)
+        root.toggleLyricsFullScreen()
+        #expect(room() == width)
+    }
+
     @Test func leavesTheWayItCame() async throws {
         let stage = try #require(await Stage()), root = stage.root
         defer { stage.mounted.close() }

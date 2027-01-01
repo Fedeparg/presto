@@ -30,7 +30,7 @@ Con «Reducir movimiento», el fundido de siempre.
 
 ## La etapa se avisa ya puesta
 
-`@Observable` avisa antes de guardar el valor. SwiftUI suele repintar más tarde, pero si tiene otra transacción pendiente la vuelca en ese mismo aviso, y pinta con lo de antes. Pasaba en unos arranques y en otros no: al llegar la hoja, el hueco que el panel deja en la barra de título no se enteraba, y el volumen quedaba corrido 270 puntos. `NowPlayingMotion.stage` guarda primero y avisa después.
+`@Observable` avisa antes de guardar el valor. SwiftUI suele repintar más tarde, pero si tiene otra transacción pendiente la vuelca en ese mismo aviso, y pinta con lo de antes. Pasaba en unos arranques y en otros no: al llegar la hoja, el hueco que el panel deja en la barra de título no se enteraba, y el volumen quedaba corrido 270 puntos. `NowPlayingMotion.stage` guarda primero y avisa después. El hueco, además, lo quita y lo pone ella misma a la vez que esconde la barra: el volumen y el hueco los pintan dos árboles de SwiftUI distintos, y podían no ir en el mismo fotograma.
 
 ## Con ⌘, en su propia ventana
 
