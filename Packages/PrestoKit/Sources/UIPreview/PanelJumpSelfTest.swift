@@ -19,14 +19,16 @@ enum PanelJumpSelfTest {
         UIAutomation.disablesAnimations = false
         UIAutomation.isWindowVisible = true
         UIAutomation.isAppActive = true
-        PreviewPlayer.shared.prepare(environment: ["PRESTO_PLAYER": "paused"])
+        PreviewPlayer.shared.prepare(environment: ["PRESTO_PLAYER": "playing"])
         PreviewPlayer.shared.lyrics.forced = .line
         PreviewPlayer.shared.fillQueue(60)
         MotionSettings.shared.lowPowerOverride = true
         defer { MotionSettings.shared.lowPowerOverride = nil }
-        // Con historial, para que esté el botón de volver.
+        // Con historial, para que esté el botón de volver, y con la página bajada: lo que pasa por debajo de la barra cambia su cristal.
         UIAutomation.open(.album(id: "3", library: false))
-        await SelfTest.pause(3000)
+        await SelfTest.pause(2000)
+        SelfTest.scrollPage(to: 120)
+        await SelfTest.pause(1000)
         for round in 0..<3 {
             for (name, toggle) in [("letra-abrir", UIAutomation.toggleLyrics), ("letra-cerrar", UIAutomation.toggleLyrics), ("cola-abrir", UIAutomation.toggleQueue), ("cola-cerrar", UIAutomation.toggleQueue)] {
                 await measure("\(name)-\(round)", toggle)
