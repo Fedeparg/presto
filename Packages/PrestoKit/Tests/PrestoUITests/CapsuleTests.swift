@@ -161,11 +161,11 @@ extension MountedTests {
             #expect(await mounted.until { root.sidebarWidth > 0 && isPlaced(sidebar: true) })
             let sidebar = try #require(mounted.views(NSSplitView.self).lazy.compactMap { $0.delegate as? NSSplitViewController }.first { $0.splitViewItems.first?.behavior == .sidebar })
             root.toggleQueue()
-            #expect(await mounted.until { isCentered(in: mounted, between: 0, and: 760 - QueuePanel.width) })
-            // Lo que tarda el sistema en contestar que la ha ocultado.
-            try? await Task.sleep(for: .milliseconds(300))
+            // Hasta que el sistema contesta que la ha ocultado, y después que ha vuelto: antes, no es una orden. Con un
+            // plazo fijo, a veces aún no había contestado.
+            #expect(await mounted.until { isCentered(in: mounted, between: 0, and: 760 - QueuePanel.width) && !root.panelRoom.isUnanswered })
             root.toggleQueue()
-            #expect(await mounted.until { isPlaced(sidebar: true) })
+            #expect(await mounted.until { isPlaced(sidebar: true) && !root.panelRoom.isUnanswered })
             sidebar.toggleSidebar(nil)
             #expect(await mounted.until { isPlaced(sidebar: false) }, "\(String(describing: capsule(in: mounted)))")
         }

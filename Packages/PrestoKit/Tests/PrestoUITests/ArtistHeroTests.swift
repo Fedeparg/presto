@@ -5,7 +5,7 @@ import Testing
 
 /// La foto del artista solo se oscurece por abajo, detrás del nombre y de los botones.
 @MainActor
-@Suite("Foto del artista", .serialized)
+@Suite("Foto del artista", .alone)
 struct ArtistHeroTests {
     /// Claridad de cada punto de arriba abajo, cerca del borde izquierdo, donde no hay letras. La foto es blanca.
     private func brightness(_ scheme: ColorScheme) async throws -> [CGFloat] {

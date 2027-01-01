@@ -47,15 +47,13 @@ public final class NavigationModel {
     @discardableResult
     public func select(section route: Route) -> Bool {
         guard route != section || index > 0 else { return false }
-        entries = [makeEntry(route)]
-        index = 0
+        begin(in: route)
         return true
     }
 
     /// Olvida el historial y empieza en esa sección, aunque ya se estuviera en ella: es una visita nueva.
     public func restart(section route: Route) {
-        entries = [makeEntry(route)]
-        index = 0
+        begin(in: route)
     }
 
     @discardableResult
@@ -70,6 +68,13 @@ public final class NavigationModel {
         guard canGoForward else { return false }
         index += 1
         return true
+    }
+
+    /// Primero la posición: entre un cambio y otro SwiftUI puede ponerse al día y pedir `current`, y con la pila ya corta
+    /// y la posición de antes, la app se cerraba.
+    private func begin(in section: Route) {
+        index = 0
+        entries = [makeEntry(section)]
     }
 
     private func makeEntry(_ route: Route) -> Entry {

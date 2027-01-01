@@ -3,10 +3,10 @@ import Foundation
 /// De dónde saca la interfaz sus datos. AppCore lo implementa con la API y la caché;
 /// UIPreview, con datos de mentira.
 ///
-/// Son cuatro encargos que no se necesitan entre sí. Ninguno trae nada hecho: si a una fuente le falta una
+/// Son cinco encargos que no se necesitan entre sí. Ninguno trae nada hecho: si a una fuente le falta una
 /// orden, no compila, en vez de no hacer nada al pulsarla. Los dobles de las pruebas sí la traen vacía
 /// (`EmptyPageSource.swift`).
-public protocol PageSource: PageFeed, PlaybackOrders, LibraryOrders, FavoriteOrders {}
+public protocol PageSource: PageFeed, PlaybackOrders, LibraryOrders, FavoriteOrders, SongFactOrders {}
 
 /// Las páginas y la barra lateral.
 @MainActor
@@ -151,6 +151,17 @@ public protocol FavoriteOrders: AnyObject {
     /// Lo mismo para lo que representa una tarjeta.
     /// - Parameter cards: las que van con ella en su fila o en su rejilla: se preguntan juntas.
     func loadFavorite(of card: MediaCard, at index: Int, among cards: [MediaCard])
+}
+
+/// Lo que la tabla de canciones enseña y no llega con ellas.
+@MainActor
+public protocol SongFactOrders: AnyObject {
+    /// Cuántas veces ha sonado cada una. `nil` si esta fuente no lo sabe: no hay columna.
+    var plays: PlayCounts? { get }
+    /// Se ve la tabla: conviene tener `plays` al día. Vuelve en el acto.
+    func loadPlays()
+    /// Con qué ordenar estas canciones: primero lo que ya se sepa y, si cambia al preguntarlo todo, otra vez.
+    func songFacts(_ kind: SongFacts.Kind, of tracks: [TrackRow]) -> AsyncStream<SongFacts>
 }
 
 extension FavoriteOrders {

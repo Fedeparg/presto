@@ -165,6 +165,28 @@ final class FavoriteFeed {
         marks.removeAll()
     }
 
+    /// Cuáles de estas canciones son favoritas: primero las que ya se saben y, cuando Apple haya contestado por las demás,
+    /// otra vez.
+    func favorites(among tracks: [TrackRow]) -> AsyncStream<Set<String>> {
+        AsyncStream { continuation in
+            let task = Task { [weak self, store] in
+                continuation.yield(await Self.favoriteSongs(in: store))
+                let asked = tracks.compactMap { $0.isVideo ? nil : Row(kind: .song, id: $0.id) }
+                if let self {
+                    pending.formUnion(asked.filter(isStale))
+                    if !pending.isEmpty { work() }
+                    await idle()
+                }
+                if !Task.isCancelled { continuation.yield(await Self.favoriteSongs(in: store)) }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    @concurrent
+    private static func favoriteSongs(in store: LibraryStore) async -> Set<String> { (try? store.favoriteSongIDs()) ?? [] }
+
     /// Espera a que no quede nada por preguntar.
     func idle() async {
         while let worker { await worker.value }

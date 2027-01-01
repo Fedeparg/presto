@@ -56,8 +56,8 @@ final class LyricsFollower {
     @ObservationIgnored let lyrics: Lyrics
     /// Lo que trae además del original.
     @ObservationIgnored let extras: LyricsExtras
-    /// Líneas precedidas por una pausa que merece enseñarse.
-    @ObservationIgnored let interludes: Set<Int>
+    /// Las pausas que merece enseñar, en milisegundos, por la línea a la que preceden.
+    @ObservationIgnored let interludes: [Int: Range<Int>]
     /// Cuántas veces se ha consultado la letra: cada una es un despertar.
     @ObservationIgnored private(set) var refreshCount = 0
 
@@ -305,12 +305,12 @@ final class LyricsFollower {
         }
     }
 
-    private static func interludes(in lyrics: Lyrics) -> Set<Int> {
-        guard lyrics.timing != .unsynced else { return [] }
-        var result: Set<Int> = []
+    private static func interludes(in lyrics: Lyrics) -> [Int: Range<Int>] {
+        guard lyrics.timing != .unsynced else { return [:] }
+        var result: [Int: Range<Int>] = [:]
         var latestEnd = 0
         for line in lyrics.lines {
-            if line.start - latestEnd >= interludeLength { result.insert(line.index) }
+            if line.start - latestEnd >= interludeLength { result[line.index] = latestEnd..<line.start }
             latestEnd = max(latestEnd, line.end)
         }
         return result

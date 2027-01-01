@@ -234,6 +234,7 @@ Cada excepción nueva explica su porqué en el código.
 | --- | --- |
 | Una pantalla o una ruta nueva | `Route` en `PrestoUI/DisplayModels.swift`, `AppCore/Pages/Recipes.swift` o `AppCore/Library/LibraryPage.swift`, `PrestoUI/Pages/` |
 | Las filas de canciones | `PrestoUI/Components/TrackRowView.swift` |
+| La tabla de Canciones: sus filas dibujadas, la cabecera y las columnas | `PrestoUI/Pages/SongsPage.swift`, `PrestoUI/Pages/SongColumns.swift` |
 | La barra del reproductor o la cola | `PrestoUI/Player/`, `PrestoUI/Queue/`, `AppCore/Player/PlayerCoordinator.swift` |
 | El comportamiento al reproducir | `Engine/PlayerEngine.swift`, `Engine/PlaybackQueue.swift`, `Engine/QueueWindow.swift` |
 | Una petición o un campo de la API | `MusicAPI/Endpoints.swift`, `MusicAPI/Models.swift` |

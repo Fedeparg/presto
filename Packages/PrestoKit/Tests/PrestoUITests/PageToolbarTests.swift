@@ -5,7 +5,7 @@ import Testing
 
 /// Lo que cada página pone en la barra de herramientas y en la de menús.
 @MainActor
-@Suite("Barra de herramientas de la página", .serialized)
+@Suite("Barra de herramientas de la página", .alone)
 struct PageToolbarTests {
     private let source = RecordingSource()
 
@@ -211,7 +211,8 @@ struct PageToolbarTests {
     @Test func ordenarPorEstáEnElMenú() throws {
         _ = NSApplication.shared
         let root = root(.librarySongs, songs), menu = NSHostingMenu(rootView: PageMenu(root: root))
-        #expect(items(menu).map(\.title) == [L10n.sortBy, .columnTitle, .columnArtist, .columnAlbum, .columnTime, .sortAscending, .sortDescending].map(\.text))
+        // Sin reproducciones, que aquí no se saben.
+        #expect(items(menu).map(\.title) == [L10n.sortBy, .columnTitle, .columnArtist, .columnAlbum, .columnGenre, .columnTime, .columnFavorite, .sortAscending, .sortDescending].map(\.text))
         #expect(items(menu).filter { $0.state == .on }.map(\.title) == [L10n.columnTitle, .sortAscending].map(\.text))
         let artist = try #require(items(menu).first { $0.title == L10n.columnArtist.text }), owner = try #require(artist.menu)
         owner.performActionForItem(at: owner.index(of: artist))

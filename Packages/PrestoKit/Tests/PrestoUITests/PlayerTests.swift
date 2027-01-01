@@ -186,7 +186,7 @@ struct TrackMarksTests {
 }
 
 @MainActor
-struct PlayerBarModelTests {
+@Suite(.alone) struct PlayerBarModelTests {
     private final class Log { var calls: [String] = [] }
 
     private func player(_ log: Log, isLive: Bool = false) -> PlayerBarModel {
@@ -846,7 +846,7 @@ struct PlayerAccessibilityTests {
 
 /// Con «Reducir movimiento» hay fundidos, no desplazamientos; el autotest las quita del todo.
 @MainActor
-@Suite(.serialized)
+@Suite(.alone)
 struct PlayerMotionTests {
     @Test func theSelfTestTurnsThemOff() {
         #expect([PlayerMotion.panel, PlayerMotion.control, PlayerMotion.volume].allSatisfy { $0 != nil })

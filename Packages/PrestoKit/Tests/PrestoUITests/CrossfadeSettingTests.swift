@@ -109,7 +109,7 @@ struct CrossfadeSettingTests {
 
 /// La pantalla de Ajustes de verdad, montada en una ventana que no se enseña, leída como la leería VoiceOver.
 @MainActor
-@Suite("Ajustes: sección «Reproducción»")
+@Suite("Ajustes: sección «Reproducción»", .alone)
 struct CrossfadeSectionTests {
     @MainActor private final class Rig {
         let defaults = UserDefaults.temporary()

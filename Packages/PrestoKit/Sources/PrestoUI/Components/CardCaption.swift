@@ -1,3 +1,4 @@
+import Accelerate
 import AppKit
 import SwiftUI
 
@@ -20,7 +21,8 @@ struct CardCaption: View {
     var body: some View {
         // Sin nada que pulsar, VoiceOver lee los textos mismos.
         if textScale == 1, direction == .leftToRight, card.opensSomething, let image = CaptionPainter.shared.image(of: card, width: size.width, scale: displayScale, ink: ink) {
-            Image(decorative: image, scale: displayScale).frame(width: size.width, height: size.height, alignment: isCentered ? .top : .topLeading)
+            Image(decorative: image, scale: displayScale).renderingMode(.template).foregroundStyle(ink.isDark ? Color.white : .black)
+                .frame(width: size.width, height: size.height, alignment: isCentered ? .top : .topLeading)
         } else {
             texts
         }
@@ -83,6 +85,10 @@ struct CaptionInk: Hashable, Sendable {
 
 /// Pinta los textos de las tarjetas y guarda los últimos. Los de la fila siguiente se pintan antes de que entre, fuera del
 /// hilo principal; si aun así falta alguno, se pinta en el momento, que cuesta menos que montar dos `Text`.
+///
+/// De cada uno se guarda solo la opacidad, un byte por píxel: el título y el subtítulo son del mismo blanco o del mismo
+/// negro, uno más transparente que el otro, y el color lo pone la vista. En color eran cuatro, y otros cuatro de la copia
+/// que hace CoreAnimation de cada imagen: 28 MB tras recorrer los álbumes.
 @MainActor
 final class CaptionPainter {
     static let shared = CaptionPainter()
@@ -117,7 +123,8 @@ final class CaptionPainter {
     private var style: (width: CGFloat, scale: CGFloat, ink: CaptionInk)?
     private var underway: Set<Key> = []
 
-    init() { cache.totalCostLimit = 16 << 20 }
+    /// Los mismos que cabían en color, que necesitaban cuatro veces más.
+    init() { cache.totalCostLimit = 4 << 20 }
 
     func image(of card: MediaCard, width: CGFloat, scale: CGFloat, ink: CaptionInk) -> CGImage? {
         style = (width, scale, ink)
@@ -128,6 +135,9 @@ final class CaptionPainter {
         keep(image, for: key)
         return image
     }
+
+    /// Suelta los que no se están viendo. Si hacen falta, se vuelven a pintar.
+    func purge() { cache.removeAllObjects() }
 
     /// Las que van a entrar.
     func prepare(_ cards: some Sequence<MediaCard>) {
@@ -199,7 +209,21 @@ final class CaptionPainter {
             context.textPosition = CGPoint(x: x, y: CGFloat(pixels.high) / scale - baseline)
             CTLineDraw(line, context)
         }
-        return context.makeImage()
+        return opacity(of: context)
+    }
+
+    /// Se pinta en color y luego se queda solo con esto: el sistema dibuja más gruesas las letras claras, y pintando
+    /// directamente la opacidad no sabe de qué color van a ser.
+    nonisolated private static func opacity(of context: CGContext) -> CGImage? {
+        guard let mask = CGContext(
+            data: nil, width: context.width, height: context.height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue
+        ) else { return nil }
+        context.flush()
+        var source = vImage_Buffer(data: context.data, height: vImagePixelCount(context.height), width: vImagePixelCount(context.width), rowBytes: context.bytesPerRow)
+        var target = vImage_Buffer(data: mask.data, height: source.height, width: source.width, rowBytes: mask.bytesPerRow)
+        // Azul, verde, rojo y opacidad.
+        guard source.data != nil, target.data != nil, vImageExtractChannel_ARGB8888(&source, &target, 3, vImage_Flags(kvImageNoFlags)) == kvImageNoError else { return nil }
+        return mask.makeImage()
     }
 }
 

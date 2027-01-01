@@ -95,7 +95,8 @@ Comprobaciones que ya no están, y por qué: las de arrastrar y quitar en la col
 | `Support/WindowVisibility.swift` | Saber si la ventana se ve, para no trabajar tapada |
 | `Support/DoubleTap.swift` | El plazo del doble clic elegido por el usuario, la hora del clic y las teclas que lleva (⌘ y ⇧, para elegir varias canciones) |
 | `Support/ListFocus.swift` (`onSelectAll`) | El nombre de la orden «Seleccionar todo» del menú Edición: SwiftUI no tiene otro |
-| `Support/SelectionInk.swift` | Los colores de lo elegido en una lista, con el teclado en ella o sin él: SwiftUI solo los da dentro de `List`. Desde la [fase 9](fase-9-paginas.md) |
+| `Support/SelectionInk.swift` | Los colores de lo elegido en una lista, con el teclado en ella o sin él: SwiftUI solo los da dentro de `List`. Desde la [fase 9](fase-9-paginas.md). Y el de las filas alternas de Canciones, que solo da dentro de `List` y `Table` |
+| `Pages/SongsPage.swift` (`SongPlace`) | Saber qué fila de Canciones se aprieta antes de que el clic llegue a la ventana. Desde la [fase 10](fase-10-tabla-canciones.md) |
 | `Support/DockMenu.swift` y `PrestoAppDelegate.applicationDockMenu` | El menú del icono en el Dock: SwiftUI no tiene con qué ponerlo |
 | `Support/TextSize.swift` (`TextSizeAlternateKey`) | ⇧⌘0 en cualquier distribución de teclado |
 | `Components/MenuCommand.swift` e `Info/InfoModel.swift` | «Copiar enlace»: el portapapeles |
@@ -156,7 +157,7 @@ Rama `trabajo/fase-8-arreglos-verificacion-2`, desde `b83ceab`. Los del vídeo, 
 | Colores de AppKit donde SwiftUI tiene los suyos | `.windowBackground` y `Color.accentColor` | `d3bc7ed` |
 | La migración a la v4 solo se probaba desde una base sin biblioteca | Prueba desde la v3 con datos | `0fb9170` |
 | Al 200 %, la estrella de una fila se quedaba en 10 puntos | Crece hasta una vez y media: ver «Tamaño del texto» | `36919c9` |
-| «Añadido recientemente» salía cortado en la barra lateral | La columna mide 238 puntos, y 260 con los iconos grandes del sistema: cabe marcada y con las barras de desplazamiento siempre a la vista. A 760 quedan 522 para la página, y 252 con la cola abierta | `728dc77` |
+| «Añadido recientemente» salía cortado en la barra lateral | La columna mide 238 puntos, y 260 con los iconos grandes del sistema: cabe marcada y con las barras de desplazamiento siempre a la vista. Desde la fase 10 mide 208, como la de Música, y el final se corta. A 760 quedan 522 para la página, y 252 con la cola abierta | `728dc77` |
 | Un vídeo de una lista se editaba como si fuera una canción | Va a las playlists como vídeo. Añadirlo a la biblioteca, quitarlo y marcarlo ni se ofrecen ni se envían | `d11e3fa` |
 | Un diálogo de edición abierto seguía ahí al cambiar de cuenta | Se cierra y se descarta lo escrito | `520e4dd` |
 

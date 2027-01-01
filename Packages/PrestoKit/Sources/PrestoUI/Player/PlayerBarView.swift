@@ -96,7 +96,7 @@ struct PlayerButton: View {
                     Image(systemName: symbol).font(.system(size: size, weight: .medium))
                 }
             }
-                .foregroundStyle(isOn ? AnyShapeStyle(Color.accentColor) : isDimmed && contrast == .standard ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+                .foregroundStyle(isOn ? AnyShapeStyle(GlassInk()) : isDimmed && contrast == .standard ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
                 .frame(width: Self.width, height: 34)
                 .background {
                     // Como en Música, encendido solo cambia de color. Con esos dos ajustes, el color no puede ser la única señal.

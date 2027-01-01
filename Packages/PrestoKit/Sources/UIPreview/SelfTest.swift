@@ -8,7 +8,7 @@ import Synchronization
 /// y los tiempos medidos, y termina con código 1 si algo falla. Con
 /// `PRESTO_SELFTEST_ONLY=player` solo se prueba el reproductor y con `lyrics`, la letra (`lyrics-full`, solo a pantalla completa);
 /// con `motion`, las carátulas animadas; con `drag`, arrastrar y los menús de la barra lateral, y con `queue-drag`, arrastrar a la cola;
-/// con `drag-region`, que pasar de canción no deje la ventana esperando al servidor de ventanas, y con `song-paint`, cuánto se pinta al cambiar de canción.
+/// con `songs`, la tabla de Canciones; con `drag-region`, que pasar de canción no deje la ventana esperando al servidor de ventanas, y con `song-paint`, cuánto se pinta al cambiar de canción.
 @MainActor
 enum SelfTest {
     private static var failures = 0
@@ -30,11 +30,11 @@ enum SelfTest {
 
     /// Las partes que se pueden probar solas, con `PRESTO_SELFTEST_ONLY`.
     private enum Part: String, CaseIterable {
-        case shift, nav, memory, lyrics, lyricsFull = "lyrics-full", motion, motionCount = "motion-count", reposo, fluidez
-        case sidebar, drag, queueDrag = "queue-drag", video, player, panel, keys, mini, miniRoom = "mini-room", settings, text, pages, artists, front, menubar, menu, firstrun, selection, lists, search, searchCost = "search-cost", info, cards, dragRegion = "drag-region", songPaint = "song-paint", panelPaint = "panel-paint"
+        case shift, nav, memory, lyrics, lyricsFull = "lyrics-full", motion, motionCount = "motion-count", reposo, fluidez, memoria
+        case sidebar, drag, queueDrag = "queue-drag", video, player, panel, keys, mini, miniRoom = "mini-room", settings, text, pages, artists, front, menubar, menu, firstrun, selection, lists, songs, search, searchCost = "search-cost", info, cards, dragRegion = "drag-region", songPaint = "song-paint", panelPaint = "panel-paint", interlude, toolbar
 
         /// Las demás empiezan antes de que las carátulas hayan tenido tiempo de cargarse.
-        var waitsForArtwork: Bool { ![.shift, .nav, .memory, .lyrics, .lyricsFull, .motion, .motionCount, .reposo, .fluidez].contains(self) }
+        var waitsForArtwork: Bool { ![.shift, .nav, .memory, .lyrics, .lyricsFull, .motion, .motionCount, .reposo, .fluidez, .memoria].contains(self) }
     }
 
     private static func run(_ part: Part, source: PreviewSource, isActive: Bool) async {
@@ -48,6 +48,7 @@ enum SelfTest {
         case .motionCount: await MotionSelfTest.count()
         case .reposo: await IdleCostSelfTest.run()
         case .fluidez: await FluiditySelfTest.run(source: source)
+        case .memoria: await MemorySelfTest.run(source: source)
         case .sidebar:
             await SidebarSelfTest.run(source: source, isActive: isActive)
             await SidebarSelfTest.accessibility(source: source)
@@ -77,6 +78,7 @@ enum SelfTest {
         case .firstrun: await FirstRunSelfTest.run(source: source)
         case .selection: await SelectionSelfTest.run(source: source)
         case .lists: await ListSelfTest.run(source: source)
+        case .songs: await SongsSelfTest.run(source: source)
         case .search: await SearchSelfTest.run(source: source)
         case .searchCost: await SearchCostSelfTest.run()
         case .info: await InfoSelfTest.run(source: source)
@@ -84,7 +86,23 @@ enum SelfTest {
         case .dragRegion: await DragRegionSelfTest.run()
         case .songPaint: await SongPaintSelfTest.run()
         case .panelPaint: await PanelPaintSelfTest.run()
+        case .interlude: await InterludeSelfTest.run()
+        case .toolbar: await ToolbarSelfTest.run()
         }
+    }
+
+    /// Si no hay otra prueba con las mismas preferencias, que van con el nombre de la app. El cerrojo se suelta solo al acabar el
+    /// proceso.
+    private static func hasItsOwnSettings() -> Bool {
+        let name = Bundle.main.bundleIdentifier ?? ProcessInfo.processInfo.processName
+        let lock = open(FileManager.default.temporaryDirectory.appending(path: "\(name).autotest.lock").path, O_CREAT | O_RDWR | O_CLOEXEC | O_EXLOCK | O_NONBLOCK, 0o600)
+        return lock >= 0 || errno != EWOULDBLOCK
+    }
+
+    /// Los clics de la página y de la barra del reproductor están medidos con la barra lateral a 238 puntos. Sale a 208,
+    /// y sin esto caerían al lado de los botones.
+    private static func widenSidebar() {
+        window.contentView!.descendants(of: NSSplitView.self).first { $0.isVertical && $0.delegate is NSSplitViewController }?.setPosition(238, ofDividerAt: 0)
     }
 
     static func run(source: PreviewSource) async {
@@ -94,6 +112,10 @@ enum SelfTest {
         let part = Part(rawValue: only)
         if part == nil, !only.isEmpty {
             print("✗ FALLO: PRESTO_SELFTEST_ONLY=\(only) no es ninguna parte. Valen: \(Part.allCases.map(\.rawValue).joined(separator: ", ")). No se ha probado nada.")
+            exit(1)
+        }
+        guard hasItsOwnSettings() else {
+            print("✗ FALLO: hay otra prueba en marcha con el mismo nombre de app. Comparten las preferencias, y el tamaño de texto que pone una se lo encuentra la otra: fallaría sin motivo. Hay que darle otro nombre, o esperar. No se ha probado nada.")
             exit(1)
         }
         IdleCostSelfTest.noteOtherDecoders()
@@ -107,6 +129,7 @@ enum SelfTest {
         // verdad a media medida pisaría lo que se está simulando.
         UIAutomation.ignoresOcclusion = !wantsFront
         window.setContentSize(CGSize(width: 1326, height: 826))
+        widenSidebar()
         switch ProcessInfo.processInfo.environment["PRESTO_APPEARANCE"] {
         case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
         case "light": NSApp.appearance = NSAppearance(named: .aqua)

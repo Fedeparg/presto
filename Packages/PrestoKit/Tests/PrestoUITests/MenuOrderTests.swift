@@ -10,7 +10,7 @@ private let mix = Route.playlist(id: "pl.x", library: false), own = Route.playli
 
 /// La lista exacta de cada menú: cada fila es un grupo, y entre dos grupos hay un separador.
 @MainActor
-@Suite("El orden de los menús, el de Música")
+@Suite("El orden de los menús, el de Música", .alone)
 struct MenuOrderTests {
     private func menu(_ target: LibraryTarget, on page: Route = .home, _ links: MusicLinks, _ library: LibraryMenuState?, folder: FolderMove? = nil, isPinRow: Bool = false) -> [[L10n]] {
         MenuCommand.groups(for: target, on: page, links: links, library: library, folder: folder, isPinRow: isPinRow).map { $0.map(\.title) }

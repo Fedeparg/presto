@@ -4,7 +4,7 @@ import Testing
 
 /// La biblioteca de quien aún no ha añadido nada: cada página lo dice en vez de quedarse en blanco.
 @MainActor
-@Suite("Páginas sin nada dentro")
+@Suite("Páginas sin nada dentro", .alone)
 struct EmptyPageTests {
     nonisolated static let empty: [(Route, PageContent)] = [
         (.home, .shelves(title: "Inicio", [])), (.libraryAlbums, .grid(title: "Álbumes", [])), (.librarySongs, .tracks(title: "Canciones", [])),

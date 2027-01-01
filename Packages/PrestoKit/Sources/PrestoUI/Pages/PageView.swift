@@ -75,6 +75,7 @@ private struct PageContentView: View {
             case .shelves(let title, let shelves): ShelvesPage(title: title, shelves: shelves, page: page)
             case .grid(let title, let cards) where page.route == .libraryArtists: LibraryArtistsPage(title: title, cards: cards, page: page)
             case .grid(let title, let cards): GridPage(title: title, cards: cards, page: page)
+            case .tracks(let title, let tracks) where page.route == .librarySongs: SongsPage(title: title, tracks: tracks, page: page)
             case .tracks(let title, let tracks): TracksPage(title: title, tracks: tracks, page: page)
             case .detail(let header, let tracks, let more): DetailPage(header: header, tracks: tracks, more: more, page: page)
             case .artist(let header, let shelves): ArtistPage(header: header, shelves: shelves, page: page)
@@ -132,6 +133,8 @@ enum ArtworkForecast {
             let side = gridSide(of: route, layout: layout, textScale: textScale)
             let isOfVideos = cards.areVideos
             for card in cards.prefix(limit) { add(card.artwork, (isOfVideos ? card : card.inMixedRow).shape.size(width: side)) }
+        // Canciones no las enseña.
+        case .tracks where route == .librarySongs: break
         case .tracks(_, let tracks): for track in tracks.prefix(limit) { add(track.artwork, TrackColumns.artwork) }
         case .detail(_, let tracks, let more):
             for track in tracks.prefix(limit / 2) { add(track.artwork, TrackColumns.artwork) }

@@ -144,7 +144,7 @@ final class PanelMotion {
         guard case .panel(let reducesMotion) = kind else { return }
         withoutActions {
             for column in changed { slide(column.view, isLeaving: column.view.isHidden, reducesMotion: reducesMotion) }
-            if !reducesMotion { move(layer, without: changed) }
+            if !reducesMotion { move(layer, without: changed.flatMap { [$0.view] + Self.edges(of: $0.view) }) }
         }
         until = CACurrentMediaTime() + Self.duration
     }
@@ -167,12 +167,19 @@ final class PanelMotion {
         let now = isMoving ? layer.presentation()?.value(forKeyPath: path) as? CGFloat : nil
         layer.removeAnimation(forKey: "hidden")
         add(path, from: now ?? (isLeaving ? there : away), to: isLeaving ? away : there, on: layer)
+        if !isLeaving { for edge in Self.edges(of: column) { if let layer = edge.layer { add(path, from: now ?? away, to: there, on: layer) } } }
         // Ya está escondida: se ve hasta que acaba de irse.
         if isLeaving { add("hidden", from: false, to: false, on: layer) }
     }
 
-    private func move(_ root: CALayer, without changed: [Column]) {
-        let panels = Set(changed.compactMap { $0.view.layer.map(ObjectIdentifier.init) })
+    /// La raya y la sombra que la separan de la página, que el sistema pone aparte.
+    private static func edges(of column: NSView) -> [NSView] {
+        guard let split = column.superview as? NSSplitView else { return [] }
+        return split.subviews.filter { !split.arrangedSubviews.contains($0) && !$0.isHidden && $0.frame.width <= 12 && $0.frame.insetBy(dx: -2, dy: 0).intersects(column.frame) }
+    }
+
+    private func move(_ root: CALayer, without changed: [NSView]) {
+        let panels = Set(changed.compactMap { $0.layer.map(ObjectIdentifier.init) })
         Self.walk(root) { layer in
             // La columna va entera.
             if panels.contains(ObjectIdentifier(layer)) { return false }

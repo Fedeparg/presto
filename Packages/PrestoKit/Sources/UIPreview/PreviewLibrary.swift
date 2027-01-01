@@ -9,6 +9,7 @@ final class PreviewLibrary {
     var favorites: Set<String> = []
     var suggestedLess: Set<String> = []
     let marks = FavoriteMarks()
+    let plays = PlayCounts()
     let revision = LibraryRevision()
     /// El interruptor de Ajustes. `PRESTO_LIBRARY_READONLY=1` lo deja apagado y sin poder cambiarse.
     let editing = SwitchSetting(
@@ -163,6 +164,41 @@ final class PreviewLibrary {
 }
 
 extension PreviewSource {
+    var plays: PlayCounts? { library.plays }
+
+    /// Llegan algo después que las canciones, todas a la vez, como las de verdad.
+    func loadPlays() {
+        guard !library.plays.isKnown else { return }
+        Task {
+            try? await Task.sleep(for: .milliseconds(300))
+            library.plays.set(Dictionary(uniqueKeysWithValues: (0..<max(3_000, FluidityData.songCount)).map { ("track-\($0)", PreviewData.plays($0)) }))
+        }
+    }
+
+    func songFacts(_ kind: SongFacts.Kind, of tracks: [TrackRow]) -> AsyncStream<SongFacts> {
+        AsyncStream { continuation in
+            switch kind {
+            case .favorites:
+                for track in tracks { library.load(track.id) }
+                continuation.yield(SongFacts(favorites: library.favorites))
+                let task = Task {
+                    try? await Task.sleep(for: .milliseconds(250))
+                    continuation.yield(SongFacts(favorites: library.favorites))
+                    continuation.finish()
+                }
+                continuation.onTermination = { _ in task.cancel() }
+            case .plays:
+                let task = Task {
+                    loadPlays()
+                    while !library.plays.isKnown, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
+                    continuation.yield(SongFacts(plays: library.plays.counts))
+                    continuation.finish()
+                }
+                continuation.onTermination = { _ in task.cancel() }
+            }
+        }
+    }
+
     var canEditLibrary: Bool { library.canEdit }
     var favorites: FavoriteMarks? { library.marks }
     var libraryRevision: LibraryRevision? { library.revision }

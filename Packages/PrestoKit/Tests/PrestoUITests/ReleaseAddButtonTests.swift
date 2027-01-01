@@ -3,7 +3,7 @@ import Testing
 @testable import PrestoUI
 
 @MainActor
-@Suite("Botón de añadir el lanzamiento", .serialized)
+@Suite("Botón de añadir el lanzamiento", .alone)
 struct ReleaseAddButtonTests {
     /// Al pulsarlo es el mismo botón con otro nombre: si fuera otro, VoiceOver perdería el cursor.
     @Test func alPulsarloSigueSiendoElMismo() async throws {

@@ -57,7 +57,7 @@ final class RootModel {
     /// «Reducir movimiento» del sistema. Lo dice la ventana.
     @ObservationIgnored var reducesMotion = false
     private(set) var sidebarVisibility = NavigationSplitViewVisibility.automatic
-    @ObservationIgnored private var panelRoom = PanelRoom()
+    @ObservationIgnored private(set) var panelRoom = PanelRoom()
     @ObservationIgnored private var lyricsPaint: Metrics.Interval?
     /// Con la ventana tapada, minimizada o la pantalla bloqueada, nada avanza solo.
     var isWindowVisible = true

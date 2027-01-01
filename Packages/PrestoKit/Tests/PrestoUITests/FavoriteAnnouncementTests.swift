@@ -2,7 +2,7 @@ import SwiftUI
 import Testing
 @testable import PrestoUI
 
-extension MountedTests.AnnouncementTests {
+extension AnnouncementTests {
     private func root(_ source: RecordingSource) -> RootModel { RootModel(source: source, initialRoute: .search, isDebugPanelVisible: false, defaults: .temporary()) }
 
     /// Pulsarlo no es que esté hecho: Apple puede no aceptarlo.

@@ -1,0 +1,162 @@
+import AppKit
+import SwiftUI
+import Testing
+@testable import PrestoUI
+
+/// La tabla de Canciones: sus filas son un dibujo, así que todo lo que se hace con ellas se mira aparte.
+@MainActor
+@Suite("La tabla de Canciones", .serialized)
+struct SongsPageTests {
+    private let source = RecordingSource(), tracks = (0..<200).map { TrackRow(id: "\($0)", title: "Tema \($0)", artist: "Ana", album: "Costa", durationMs: 61_000) }
+
+    private func mount(isAccessible: Bool = false) -> (mounted: Mounted, root: RootModel, page: PageModel) {
+        source.page = .tracks(title: "Canciones", tracks)
+        let root = RootModel(source: source, initialRoute: .librarySongs, isDebugPanelVisible: false, defaults: .temporary()), page = root.page(for: root.navigation.current)
+        return (Mounted(SongsPage(title: "Canciones", tracks: tracks, page: page).environment(root), isAccessible: isAccessible), root, page)
+    }
+
+    /// Centro de una fila con la tabla al principio, desde arriba.
+    private func middle(_ row: Int) -> CGFloat { SongColumns.headerHeight(1) + (CGFloat(row) + 0.5) * SongColumns.rowHeight(1) }
+
+    private func quiet() async { #expect(await eventually { !MotionSettings.shared.hasScrolled(within: HoverGate.pause) }) }
+
+    @Test func conElRatónEncimaSePreparaLaSuyaYTieneSuMenú() async {
+        let (mounted, _, _) = mount()
+        defer { mounted.close() }
+        #expect(await mounted.until { !source.askedTracks.isEmpty })
+        await quiet()
+        mounted.point(at: CGPoint(x: 300, y: 600 - middle(5)))
+        #expect(await mounted.until { source.prepared == ["5"] })
+        #expect(await mounted.until { !mounted.menu(x: 300, y: middle(5)).isEmpty })
+        mounted.point(at: CGPoint(x: 300, y: 600 - middle(9)))
+        #expect(await mounted.until { source.prepared == ["5", "9"] })
+        #expect(BodyCount.counts["SongHands", default: 0] > 0)
+    }
+
+    @Test func mientrasSeMueveNoSePreparaNada() async {
+        let (mounted, _, _) = mount()
+        defer { mounted.close() }
+        #expect(await mounted.until { !source.askedTracks.isEmpty })
+        MotionSettings.shared.scrolled(at: .now + .seconds(3600))
+        mounted.point(at: CGPoint(x: 300, y: 600 - middle(5)))
+        mounted.window.contentView?.layoutSubtreeIfNeeded()
+        #expect(source.prepared.isEmpty)
+        MotionSettings.shared.scrolled()
+        #expect(await mounted.until { source.prepared == ["5"] }, "al pararse, la que haya quedado debajo")
+    }
+
+    /// Elegir repinta los trozos que cambian, y elegirlas todas, los que se ven. Como el contador es de todas las pruebas, se
+    /// repite hasta que sale.
+    @Test func elegirSoloRepintaLoQueCambia() async {
+        let (mounted, _, page) = mount()
+        defer { mounted.close() }
+        page.say = { _ in }
+        #expect(await mounted.until { !source.askedTracks.isEmpty })
+        func drawn(by act: () -> Void, _ isRight: (Int) -> Bool) async -> Int {
+            var count = 0
+            for _ in 0..<10 {
+                page.clearSelection()
+                page.click(1)
+                await mounted.settle(3)
+                let before = BodyCount.counts["SongDrawing", default: 0]
+                act()
+                await mounted.settle(5)
+                count = BodyCount.counts["SongDrawing", default: 0] - before
+                if isRight(count) { break }
+            }
+            return count
+        }
+        let one = await drawn(by: { page.click(9) }) { $0 == 2 }, all = await drawn(by: { page.selectAll(count: 200) }) { (5..<15).contains($0) }
+        #expect(one == 2 && (5..<15).contains(all), "\(one), \(all)")
+    }
+
+    /// Solo se monta lo que se ve, tenga la biblioteca lo que tenga.
+    @Test func soloSePidenLasQueSeVen() async {
+        let (mounted, _, _) = mount()
+        defer { mounted.close() }
+        #expect(await mounted.until { !source.askedTracks.isEmpty })
+        await mounted.settle()
+        #expect(source.askedTracks.count < 60, "\(source.askedTracks.count)")
+    }
+
+    @Test func voiceOverLeeCadaFilaYLasCabecerasOrdenan() async throws {
+        let (mounted, _, page) = mount(isAccessible: true)
+        defer { mounted.close() }
+        #expect(await mounted.until { mounted.elements.contains { $0.label.contains("Tema 3") && $0.label.contains("Ana") } })
+        let row = try #require(mounted.elements.first { $0.label.contains("Tema 3") })
+        #expect(!row.actions.isEmpty, "lo que se hace con ella, sin el ratón")
+        #expect(row.frame.height == SongColumns.rowHeight(1))
+        #expect(row.perform(L10n.selectionAdd.text))
+        #expect(page.selection.rows == [3])
+        let artist = try #require(mounted.element("\(L10n.sortBy.text) \(L10n.columnArtist.text)"))
+        artist.press()
+        #expect(await mounted.until { page.request.sort == ListSort(.artist) })
+        mounted.element("\(L10n.sortBy.text) \(L10n.columnArtist.text)")?.press()
+        #expect(await mounted.until { page.request.sort == ListSort(.artist, reversed: true) })
+    }
+
+    // MARK: Dónde está cada cosa
+
+    private func place(offset: CGFloat = 0) -> SongPlace {
+        let place = SongPlace()
+        place.measure(count: 1000, rowHeight: 24)
+        place.look(.init(offset: offset, height: 480), hasMoved: false)
+        place.origin = CGPoint(x: 200, y: 80 - offset)
+        return place
+    }
+
+    @Test func deUnPuntoSeSabeLaFila() {
+        #expect(place().row(at: CGPoint(x: 300, y: 80)) == 0)
+        #expect(place().row(at: CGPoint(x: 300, y: 80 + 24 * 7 + 1)) == 7)
+        #expect(place(offset: 2400).row(at: CGPoint(x: 300, y: 81)) == 100)
+        #expect(place(offset: 2400).row(at: CGPoint(x: 300, y: 79)) == nil, "eso es la cabecera")
+        #expect(place().row(at: CGPoint(x: 100, y: 90)) == nil, "eso es la barra lateral")
+        #expect(place(offset: 23_600).row(at: CGPoint(x: 300, y: 481)) == nil, "detrás de la última")
+    }
+
+    @Test func soloSeMueveLoJustoParaVerla() {
+        let place = place(offset: 2400)
+        #expect(place.offset(toSee: 105, centered: false) == nil)
+        #expect(place.offset(toSee: 99, centered: false) == CGFloat(99 * 24))
+        #expect(place.offset(toSee: 120, centered: false) == CGFloat(121 * 24 - 480))
+        #expect(place.offset(toSee: 500, centered: true) == CGFloat(500 * 24 + 12 - 240))
+        #expect(place.offset(toSee: 0, centered: true) == 0)
+        #expect(place.offset(toSee: 999, centered: true) == CGFloat(24_000 - 480))
+    }
+
+    /// Los dibujos puestos son siempre los mismos y cubren lo que se ve, con algo de margen.
+    @Test func losDibujosSeReutilizan() {
+        let place = place()
+        #expect(place.slots.count == 6, "al abrir, solo los que se ven")
+        place.track()
+        let slots = place.slots
+        for offset in stride(from: CGFloat(0), through: 23_520, by: 208) {
+            let before = slots.map(\.block)
+            place.look(.init(offset: offset, height: 480), hasMoved: false)
+            let shown = Set(slots.map(\.block)), needed = Int(offset / 96)...Int(min(23_999, offset + 479) / 96)
+            #expect(place.slots.elementsEqual(slots) { $0 === $1 } && shown.count == slots.count && needed.allSatisfy(shown.contains), "\(offset)")
+            #expect(zip(before, slots).count { $0 != $1.block } <= 3, "solo cambian los que salen")
+        }
+        #expect(slots.count <= 10)
+        place.measure(count: 3, rowHeight: 24)
+        #expect(place.slots.map(\.block) == [0])
+        place.measure(count: 0, rowHeight: 24)
+        #expect(place.slots.isEmpty)
+    }
+
+    /// Al saltar, lo que hay que ver está puesto en la misma pasada: si no, se vería un hueco.
+    @Test func alSaltarNoQuedaHueco() async throws {
+        let (mounted, _, _) = mount()
+        defer { mounted.close() }
+        #expect(await mounted.until { !source.askedTracks.isEmpty })
+        let scroll = try #require(mounted.views(NSScrollView.self).first), asked = source.askedTracks.count
+        scroll.contentView.scroll(to: CGPoint(x: 0, y: 3000 - scroll.contentInsets.top))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        mounted.window.contentView?.layoutSubtreeIfNeeded()
+        #expect(Set(source.askedTracks.dropFirst(asked)).isSuperset(of: (126..<145).map(String.init)))
+    }
+
+    @Test func losTrozosTienenTodasLasFilas() {
+        for count in [0, 1, 4, 5, 3001] { #expect((0..<SongBlock.count(count)).flatMap { SongBlock.rows($0, of: count) } == Array(0..<count)) }
+    }
+}

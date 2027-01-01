@@ -55,6 +55,12 @@ extension LibraryOrders {
     func libraryNotices() -> AsyncStream<LibraryNotice> { AsyncStream { $0.finish() } }
 }
 
+extension SongFactOrders {
+    var plays: PlayCounts? { nil }
+    func loadPlays() {}
+    func songFacts(_ kind: SongFacts.Kind, of tracks: [TrackRow]) -> AsyncStream<SongFacts> { AsyncStream { $0.finish() } }
+}
+
 extension FavoriteOrders {
     var favorites: FavoriteMarks? { nil }
     func loadFavorite(of track: TrackRow, at index: Int, in route: Route) {}

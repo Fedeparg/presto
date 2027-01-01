@@ -5,7 +5,7 @@ import Testing
 
 /// La ventana entera: lo que va encima de la página tiene que ser de la que se ve.
 @MainActor
-@Suite("La ventana sobre la página", .serialized)
+@Suite("La ventana sobre la página", .alone)
 struct WindowOverPageTests {
     private let source = RecordingSource()
 

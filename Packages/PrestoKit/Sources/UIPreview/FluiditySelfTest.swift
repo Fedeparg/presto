@@ -9,10 +9,10 @@ import Synchronization
 /// playlist de mil canciones, y abrir un álbum y volver. `PRESTO_SELFTEST_ONLY=fluidez`; mejor con `Scripts/fluidez.sh`,
 /// que lo pasa también sin carátulas, con ellas quietas y sin cristal.
 ///
-/// `PRESTO_FLUID_CASES=inicio,albumes,playlist,abrir` elige qué, `PRESTO_FLUID_ROUNDS` (3) cuántas veces, y
-/// `PRESTO_FLUID_MOTION=0` y `PRESTO_FLUID_COVERS=0` quitan los vídeos y las carátulas. `PRESTO_FLUID_JSON=/ruta`
-/// guarda las cifras. `PRESTO_FLUID_SPEED` (5000) son los puntos por segundo de cada impulso: una biblioteca larga se recorre a
-/// 20.000 o más. No falla por lento: solo si algo no se ha podido medir.
+/// `PRESTO_FLUID_CASES=inicio,albumes,playlist,canciones,abrir` elige qué, `PRESTO_FLUID_ROUNDS` (3) cuántas veces,
+/// `PRESTO_FLUID_SONGS` cuántas hay en Canciones, y `PRESTO_FLUID_MOTION=0` y `PRESTO_FLUID_COVERS=0` quitan los vídeos y las
+/// carátulas. `PRESTO_FLUID_JSON=/ruta` guarda las cifras. `PRESTO_FLUID_SPEED` (5000) son los puntos por segundo de cada
+/// impulso: una biblioteca larga se recorre a 20.000 o más. No falla por lento: solo si algo no se ha podido medir.
 ///
 /// Los eventos son los de un trackpad, pero el puntero no se mueve: no se ve lo que cueste pasar por encima de cada
 /// tarjeta. El método y sus límites, en `docs/fases/fase-10-fluidez.md`.
@@ -45,6 +45,7 @@ enum FluiditySelfTest {
         if wants("inicio") { await scroll("Inicio", .home, flicks: 2) }
         if wants("albumes") { await scroll("Álbumes", .libraryAlbums, flicks: 3) }
         if wants("playlist") { await scroll("Playlist", FluidityData.playlist, flicks: 3) }
+        if wants("canciones") { await songs() }
         if wants("abrir") { await open(source: source) }
         // Con `PRESTO_PROFILE`.
         MainThreadProfiler.writeReport()
@@ -78,7 +79,7 @@ enum FluiditySelfTest {
         UIAutomation.select(section: .pins)
         await SelfTest.pause(500)
         ArtworkPipeline.purgeMemoryCache()
-        if route == .home || route == .libraryAlbums { UIAutomation.select(section: route) } else { UIAutomation.open(route) }
+        if [.home, .libraryAlbums, .librarySongs].contains(route) { UIAutomation.select(section: route) } else { UIAutomation.open(route) }
         await SelfTest.pause(2500)
     }
 
@@ -187,6 +188,54 @@ enum FluiditySelfTest {
             "responde": middle(\.response), "principal": main, "ocupado": busy, "app": middle(\.system.app), "decodificador": middle(\.system.decoder), "servidor": middle(\.system.server),
             "grafica": middle(\.system.gpu), "memoria": MemoryProbe.footprintMB(), "fallos": middle(\.system.faults),
         ])
+    }
+
+    // MARK: Canciones
+
+    /// A lo que se recorre de punta a punta una biblioteca: unos 25.000 puntos por segundo.
+    private static let rush = ScrollDriver.Gesture.drag(speed: 25_000, seconds: 2)
+
+    /// La página Canciones: lo que tarda en verse, de primeras y al volver, y recorrerla despacio, con impulso y deprisa.
+    private static func songs() async {
+        UIAutomation.forgetSorts()
+        let name = "Canciones (\(FluidityData.songCount))"
+        await fillSongCovers()
+        var openings: [Opening] = []
+        for _ in 0..<max(3, rounds) {
+            UIAutomation.select(section: .pins)
+            await SelfTest.pause(600)
+            openings.append(await opening { UIAutomation.select(section: .librarySongs) })
+        }
+        show(name + ", abrir la primera vez", Array(openings.prefix(1)))
+        show(name + ", volver a abrirla", Array(openings.dropFirst()))
+        await scroll(name, .librarySongs, flicks: 3)
+        var down: [Reading] = [], up: [Reading] = []
+        for _ in 0..<rounds {
+            await fresh(.librarySongs)
+            down.append(await measure { await ScrollDriver.run(rush, at: place, in: SelfTest.window) })
+            await SelfTest.pause(700)
+            up.append(await measure { await ScrollDriver.run(rush, at: place, in: SelfTest.window, isUp: true) })
+        }
+        show(name + ", a 25.000 pt/s, bajar", down)
+        show(name + ", a 25.000 pt/s, volver", up)
+        await SelfTest.pause(3000)
+        print("      tres segundos después, \(text(MemoryProbe.footprintMB())) MB")
+    }
+
+    /// Como `fillCovers`, con las de toda la lista.
+    private static func fillSongCovers() async {
+        guard FluidityData.hasCovers else { return }
+        let mark = URL.cachesDirectory.appending(components: "app.presto.UIPreview", "Fluidez", "canciones-\(FluidityData.songCount)")
+        guard !FileManager.default.fileExists(atPath: mark.path) else { return }
+        UIAutomation.select(section: .librarySongs)
+        await SelfTest.pause(1500)
+        var offset = 0.0
+        while offset < (SelfTest.pageClipView?.documentRect.height ?? 0) {
+            SelfTest.scrollPage(to: offset)
+            await SelfTest.pause(250)
+            offset += 650
+        }
+        try? Data().write(to: mark)
     }
 
     // MARK: Abrir

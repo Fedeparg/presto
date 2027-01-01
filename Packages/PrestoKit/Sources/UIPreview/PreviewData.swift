@@ -80,9 +80,13 @@ enum PreviewData {
             artwork: hasArtwork ? artwork(index / 9) : nil, isExplicit: index % 6 == 1, isPlayable: index % 17 != 11,
             // De una de cada siete no se sabe hasta que se pregunta (ver `PreviewSource.findLinks`).
             albumRoute: index % 7 == 3 && album == nil ? nil : .album(id: album ?? "\(index / 9)", library: false),
-            artists: index % 7 == 3 && album == nil ? [] : (artists ?? [index]).map { ArtistLink(name: self.artist($0), route: .artist(id: "\($0)", library: false)) }
+            artists: index % 7 == 3 && album == nil ? [] : (artists ?? [index]).map { ArtistLink(name: self.artist($0), route: .artist(id: "\($0)", library: false)) },
+            genre: index % 23 == 5 ? nil : genres[index / 9 % genres.count]
         )
     }
+
+    /// Alguna no ha sonado nunca.
+    static func plays(_ index: Int) -> Int { index * 7_919 % 163 }
 
     static func songs(_ count: Int) -> PageContent { .tracks(title: PreviewText.songs, (0..<count).map { track($0) }) }
 

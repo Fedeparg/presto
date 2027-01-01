@@ -48,8 +48,9 @@ final class MotionPlayer {
     @ObservationIgnored private var isWaiting = false
     @ObservationIgnored private var interval: Metrics.Interval?
 
-    /// Si en este tiempo no ha dado ni un fotograma (sin red, vídeo retirado), se suelta.
-    private let patience: Duration
+    /// Lo que se espera al primer fotograma: si no llega (sin red, vídeo retirado), se suelta. Termina antes si se
+    /// cancela la tarea.
+    private let patience: @MainActor () async -> Void
     static let ramp = MotionRamp()
     /// Si el vídeo admite velocidades intermedias. Los de Apple, sí (comprobado con uno de álbum,
     /// uno de artista y uno de playlist); si alguno no, se funde con la carátula fija.
@@ -57,7 +58,7 @@ final class MotionPlayer {
     /// Espera hasta el siguiente paso de un cambio de velocidad. Para poder pararlo a medias al probarlo.
     private let pace: @MainActor (ContinuousClock.Instant) async -> Void
 
-    init(spot: MotionSpot = MotionSpot(), patience: Duration = .seconds(15), canChangeSpeed: @escaping @MainActor (AVPlayerItem) -> Bool = { $0.canPlaySlowForward }, pace: @escaping @MainActor (ContinuousClock.Instant) async -> Void = MotionPlayer.pace) {
+    init(spot: MotionSpot = MotionSpot(), patience: @escaping @MainActor () async -> Void = { try? await Task.sleep(for: .seconds(15)) }, canChangeSpeed: @escaping @MainActor (AVPlayerItem) -> Bool = { $0.canPlaySlowForward }, pace: @escaping @MainActor (ContinuousClock.Instant) async -> Void = MotionPlayer.pace) {
         self.spot = spot
         self.patience = patience
         self.canChangeSpeed = canChangeSpeed
@@ -185,7 +186,7 @@ final class MotionPlayer {
 
     private func giveUpIfBlank() async {
         let current = generation
-        try? await Task.sleep(for: patience)
+        await patience()
         if current == generation, !hasFrame, !Task.isCancelled { release() }
     }
 

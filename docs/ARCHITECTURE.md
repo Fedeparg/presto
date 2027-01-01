@@ -234,6 +234,7 @@ Any new exception states its reason in the code.
 | --- | --- |
 | A screen or a new route | `Route` in `PrestoUI/DisplayModels.swift`, `AppCore/Pages/Recipes.swift` or `AppCore/Library/LibraryPage.swift`, `PrestoUI/Pages/` |
 | Song rows | `PrestoUI/Components/TrackRowView.swift` |
+| The Songs table: its drawn rows, header and columns | `PrestoUI/Pages/SongsPage.swift`, `PrestoUI/Pages/SongColumns.swift` |
 | The player bar or queue panel | `PrestoUI/Player/`, `PrestoUI/Queue/`, `AppCore/Player/PlayerCoordinator.swift` |
 | Playback behavior | `Engine/PlayerEngine.swift`, `Engine/PlaybackQueue.swift`, `Engine/QueueWindow.swift` |
 | An API endpoint or field | `MusicAPI/Endpoints.swift`, `MusicAPI/Models.swift` |

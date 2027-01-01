@@ -30,7 +30,7 @@ struct MarqueeRunTests {
 
 /// Montadas, y con las esperas en manos de la prueba.
 @MainActor
-@Suite("Una línea que se desplaza")
+@Suite("Una línea que se desplaza", .alone)
 struct MarqueeTextTests {
     @MainActor private final class Gate {
         private var waiting: [CheckedContinuation<Void, Never>] = []

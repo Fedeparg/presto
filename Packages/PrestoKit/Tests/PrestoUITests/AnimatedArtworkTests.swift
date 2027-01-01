@@ -409,8 +409,14 @@ struct MotionPlayerTests {
         return file
     }
 
-    private func wait(_ condition: () -> Bool) async throws {
-        await eventually(condition)
+    /// Para lo que no se debe soltar mientras se mira. Treinta segundos no bastaban: con el Mac muy cargado se acababan
+    /// antes de que la prueba llegara a mirar.
+    private static let never = Duration.seconds(3600)
+    /// Sin una vista que avise del primer fotograma, la app lo suelta a los quince segundos, y tampoco bastaban.
+    private static let patience: @MainActor () async -> Void = { try? await Task.sleep(for: never) }
+
+    private func wait(at place: SourceLocation = #_sourceLocation, _ condition: () -> Bool) async throws {
+        #expect(await eventually(condition), "no ha llegado a pasar", sourceLocation: place)
     }
 
     @Test("Sin vídeo no crea nada")
@@ -424,7 +430,7 @@ struct MotionPlayerTests {
     func playsAndLoops() async throws {
         let file = try await Self.movie()
         defer { try? FileManager.default.removeItem(at: file) }
-        let motion = MotionPlayer(), settings = MotionSettings(environment: [:])
+        let motion = MotionPlayer(patience: Self.patience), settings = MotionSettings(environment: [:])
         let task = Task { await motion.start(target: CGSize(width: 64, height: 64), settings: settings) { file } }
         try await wait { (motion.status?.seconds ?? 0) > 0.1 }
         #expect(motion.player?.isMuted == true)
@@ -437,10 +443,14 @@ struct MotionPlayerTests {
             return wraps >= 2
         }
         #expect(wraps >= 2)
-        let hidden = Task { await motion.pause(releaseAfter: .milliseconds(200)) }
+        // Parado y soltado, cada uno con su plazo: con uno corto, el Mac ocupado ya lo había soltado al ir a mirarlo.
+        let hidden = Task { await motion.pause(releaseAfter: Self.never) }
         try await wait { motion.status?.rate == 0 }
         #expect(motion.status?.isPlaying == false && motion.player != nil)
+        hidden.cancel()
         await hidden.value
+        #expect(motion.player != nil, "quien vuelve antes lo encuentra")
+        await motion.pause(releaseAfter: .zero)
         #expect(motion.player == nil && motion.status == nil && settings.videos.isEmpty)
         task.cancel()
     }
@@ -450,7 +460,7 @@ struct MotionPlayerTests {
     func fadesOut() async throws {
         let file = try await Self.movie()
         defer { try? FileManager.default.removeItem(at: file) }
-        let motion = MotionPlayer(), settings = MotionSettings(environment: [:])
+        let motion = MotionPlayer(patience: Self.patience), settings = MotionSettings(environment: [:])
         let task = Task { await motion.start(target: CGSize(width: 64, height: 64), settings: settings) { file } }
         try await wait { motion.player != nil }
         #expect(!motion.isShowing, "sin fotograma no tapa la carátula fija")
@@ -466,7 +476,7 @@ struct MotionPlayerTests {
     func several() async throws {
         let file = try await Self.movie()
         defer { try? FileManager.default.removeItem(at: file) }
-        let settings = MotionSettings(environment: [:]), players = [MotionPlayer(), MotionPlayer(), MotionPlayer()]
+        let settings = MotionSettings(environment: [:]), players = (0..<3).map { _ in MotionPlayer(patience: Self.patience) }
         let tasks = players.map { player in Task { await player.start(target: CGSize(width: 64, height: 64), settings: settings) { file } } }
         try await wait { players.allSatisfy { $0.status?.isPlaying == true } }
         #expect(settings.videos.count == 3)
@@ -480,7 +490,14 @@ struct MotionPlayerTests {
     func patienceSurvivesAnInterruption() async throws {
         let file = try await Self.movie()
         defer { try? FileManager.default.removeItem(at: file) }
-        let motion = MotionPlayer(patience: .milliseconds(300)), settings = MotionSettings(environment: [:]), size = CGSize(width: 64, height: 64)
+        // La primera espera dura hasta que la interrumpan, y la segunda se acaba ya: con un plazo de verdad, el Mac
+        // ocupado lo dejaba pasar antes de interrumpir.
+        var waits = 0
+        let motion = MotionPlayer(patience: {
+            waits += 1
+            if waits == 1 { try? await Task.sleep(for: .seconds(3600)) }
+        })
+        let settings = MotionSettings(environment: [:]), size = CGSize(width: 64, height: 64)
         // Sin vista, nadie avisa de que haya un fotograma.
         let first = Task { await motion.start(target: size, settings: settings) { file } }
         try await wait { motion.player != nil }
@@ -488,7 +505,7 @@ struct MotionPlayerTests {
         await first.value
         #expect(motion.player != nil)
         await motion.start(target: size, settings: settings) { Issue.record("ya lo tenía"); return nil }
-        #expect(motion.player == nil && settings.videos.isEmpty)
+        #expect(waits == 2 && motion.player == nil && settings.videos.isEmpty)
     }
 
     @MainActor private final class Pace {
@@ -504,7 +521,7 @@ struct MotionPlayerTests {
         // Se apunta la velocidad de cada paso, y el frenado se queda esperando a medias: buscarlo ahí a
         // tiempo real dependía de lo ocupado que estuviera el Mac.
         let pace = Pace()
-        let motion = MotionPlayer(canChangeSpeed: { _ in true }, pace: { next in
+        let motion = MotionPlayer(patience: Self.patience, canChangeSpeed: { _ in true }, pace: { next in
             let speed = pace.motion?.status?.rate ?? 0
             pace.speeds.append(speed)
             await MotionPlayer.pace(until: next)
@@ -517,7 +534,7 @@ struct MotionPlayerTests {
         motion.becameReady()
         start.cancel()
 
-        let brake = Task { await motion.brake(releaseAfter: .seconds(30)) }
+        let brake = Task { await motion.brake(releaseAfter: Self.never) }
         try await wait { (motion.status?.rate ?? 1) < 0.6 }
         let halfway = try #require(motion.status?.rate)
         #expect(halfway > 0, "no se corta de golpe")
@@ -541,21 +558,23 @@ struct MotionPlayerTests {
     func fadesWhenItCannotBrake() async throws {
         let file = try await Self.movie()
         defer { try? FileManager.default.removeItem(at: file) }
-        let motion = MotionPlayer(canChangeSpeed: { _ in false }), settings = MotionSettings(environment: [:])
+        let motion = MotionPlayer(patience: Self.patience, canChangeSpeed: { _ in false }), settings = MotionSettings(environment: [:])
         let start = Task { await motion.start(target: CGSize(width: 64, height: 64), settings: settings) { file } }
         try await wait { motion.status?.isPlaying == true }
         motion.becameReady()
-        let brake = Task { await motion.brake(releaseAfter: .seconds(MotionPlayer.fadeDuration * 2)) }
+        let brake = Task { await motion.brake(releaseAfter: Self.never) }
         try await wait { motion.status?.rate == 0 }
         #expect(!motion.isShowing && motion.player != nil)
+        brake.cancel()
         await brake.value
+        await motion.brake(releaseAfter: .zero)
         #expect(motion.player == nil)
         start.cancel()
     }
 
     /// Un vídeo en marcha y a la vista.
     private func moving(_ file: URL, _ settings: MotionSettings) async throws -> MotionPlayer {
-        let motion = MotionPlayer(canChangeSpeed: { _ in true })
+        let motion = MotionPlayer(patience: Self.patience, canChangeSpeed: { _ in true })
         let start = Task { await motion.start(target: Self.size, settings: settings) { file } }
         try await wait { (motion.status?.seconds ?? 0) > 0.1 }
         motion.becameReady()
@@ -568,7 +587,7 @@ struct MotionPlayerTests {
         let file = try await Self.movie(seconds: 4)
         defer { try? FileManager.default.removeItem(at: file) }
         let settings = Self.settings(.fade), motion = try await moving(file, settings)
-        let brake = Task { await motion.brake(releaseAfter: .seconds(30)) }
+        let brake = Task { await motion.brake(releaseAfter: Self.never) }
         try await wait { motion.status?.rate == 0 }
         let point = try #require(motion.status?.seconds)
         #expect(!motion.isShowing && settings.videos.count == 1)
@@ -579,7 +598,8 @@ struct MotionPlayerTests {
         #expect(motion.isShowing && motion.status?.rate == 1)
         #expect(abs((motion.status?.seconds ?? 0) - point) < 0.2)
         // Y si no se vuelve, se suelta.
-        await motion.brake(releaseAfter: .seconds(MotionPlayer.fadeDuration * 2))
+        await motion.brake(releaseAfter: .zero)
+        try await wait { motion.player == nil }
         #expect(motion.player == nil && settings.places == 0)
     }
 
@@ -588,7 +608,7 @@ struct MotionPlayerTests {
         let file = try await Self.movie(seconds: 4)
         defer { try? FileManager.default.removeItem(at: file) }
         let settings = Self.settings(.fade), motion = try await moving(file, settings)
-        let brake = Task { await motion.brake(releaseAfter: .seconds(30)) }
+        let brake = Task { await motion.brake(releaseAfter: Self.never) }
         try await wait { motion.status?.rate == 0 }
         brake.cancel()
         motion.fadeOut()
@@ -600,7 +620,7 @@ struct MotionPlayerTests {
         let file = try await Self.movie(seconds: 4)
         defer { try? FileManager.default.removeItem(at: file) }
         let settings = Self.settings(.cut), motion = try await moving(file, settings)
-        let brake = Task { await motion.brake(releaseAfter: .seconds(30)) }
+        let brake = Task { await motion.brake(releaseAfter: Self.never) }
         await Task.yield()
         #expect(motion.status?.rate == 0 && motion.isShowing)
         brake.cancel()
@@ -636,7 +656,7 @@ struct MotionPlayerTests {
     /// Uno que ya se ha visto y ha frenado del todo, como tras un rato con otra app delante.
     private func stopped(_ file: URL, _ settings: MotionSettings) async throws -> MotionPlayer {
         let motion = try await moving(file, settings)
-        let brake = Task { await motion.brake(releaseAfter: .seconds(30)) }
+        let brake = Task { await motion.brake(releaseAfter: Self.never) }
         try await wait { motion.status?.rate == 0 }
         brake.cancel()
         await brake.value
@@ -650,7 +670,7 @@ struct MotionPlayerTests {
         defer { try? FileManager.default.removeItem(at: file) }
         let settings = Self.settings(mode), motion = try await stopped(file, settings)
         let back = Task { await motion.start(target: Self.size, settings: settings) { nil } }
-        let away = Task { isHidden ? await motion.pause(releaseAfter: .seconds(30)) : await motion.brake(releaseAfter: .seconds(30)) }
+        let away = Task { isHidden ? await motion.pause(releaseAfter: Self.never) : await motion.brake(releaseAfter: Self.never) }
         await back.value
         try await Task.sleep(for: .seconds(MotionPlayer.ramp.duration * 1.5))
         #expect(motion.status?.rate == 0)
@@ -827,7 +847,7 @@ struct MotionDownloadTests {
         let video = try await SegmentedVideo(seconds: 54)
         defer { video.stop() }
         // No se monta ninguna vista: sin fotograma en pantalla lo soltaría a los quince segundos.
-        let settings = MotionSettings(environment: [:]), motion = MotionPlayer(patience: .seconds(300))
+        let settings = MotionSettings(environment: [:]), motion = MotionPlayer(patience: { try? await Task.sleep(for: .seconds(3600)) })
         let task = Task { await motion.start(target: CGSize(width: 64, height: 64), settings: settings) { video.url } }
         defer { task.cancel(); motion.release() }
         for _ in 0..<500 where motion.player?.currentItem?.status != .readyToPlay { try await Task.sleep(for: .milliseconds(10)) }

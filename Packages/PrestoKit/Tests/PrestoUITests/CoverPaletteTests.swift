@@ -6,8 +6,12 @@ import Testing
 struct CoverPaletteTests {
     /// Colores que da Apple con carátulas de verdad: oscuros, medios, claros y casi grises.
     static let covers = ["673e0f", "2f0d16", "8e211d", "5e3530", "1a68c1", "2f2369", "c28145", "436989", "f16e70", "eda8b0", "5b3c75", "497894", "ffe14d", "00ff66", "e0f0ff"]
+    /// Los que no llegan a parecer un color.
+    static let grays = ["000000", "ffffff", "808080", "31332d", "484e4e", "242630", "928f84", "c8b3b1"]
 
-    @Test(arguments: covers)
+    private func vividness(_ color: HexColor) -> Double { hypot(color.oklab.a, color.oklab.b) }
+
+    @Test(arguments: covers + grays)
     func siempreSeLee(_ hex: String) throws {
         let cover = try #require(HexColor(hex))
         for window in [ColorScheme.dark, .light] {
@@ -17,13 +21,13 @@ struct CoverPaletteTests {
             #expect(text.contrast(with: palette.background) >= 5, "el principal")
             // Se sigue reconociendo: conserva la mayor parte de su color. En oscuro, un verde o un amarillo muy vivos
             // no caben enteros en la pantalla.
-            #expect(palette.background.distanceFromGray >= cover.distanceFromGray * (window == .light ? 0.6 : 0.4), "\(palette)")
+            #expect(vividness(palette.background) >= vividness(cover) * (window == .light ? 0.6 : 0.4), "\(palette)")
         }
     }
 
-    /// Lo que da Apple con la carátula y lo que pinta Música en modo oscuro, medido en dos capturas suyas. La pantalla
+    /// Lo que da Apple con la carátula y lo que pinta Música en modo oscuro, medido en tres capturas suyas. La pantalla
     /// de la captura puede mover cada canal un punto.
-    @Test(arguments: [("fba28e", "5a0c00"), ("3a3b55", "2a2b44")])
+    @Test(arguments: [("fba28e", "5a0c00"), ("3a3b55", "2a2b44"), ("0f1116", "101216")])
     func enOscuroEsElDeMúsica(cover: String, music: String) throws {
         let shown = try #require(CoverPalette(HexColor(cover), in: .dark)).background, wanted = try #require(HexColor(music))
         for (one, other) in [(shown.red, wanted.red), (shown.green, wanted.green), (shown.blue, wanted.blue)] { #expect(abs(one - other) <= 1.6 / 255, "\(shown)") }
@@ -32,7 +36,6 @@ struct CoverPaletteTests {
     @Test func enOscuroLaPáginaSiempreEsOscura() throws {
         for cover in Self.covers { #expect(CoverPalette(HexColor(cover), in: .dark)?.scheme == .dark) }
         #expect(CoverPalette(HexColor("2f0d16"), in: .dark)?.background == HexColor("2f0d16"), "la que ya lo es no se aclara")
-        #expect(CoverPalette(HexColor("1b1123"), in: .dark) != nil, "un morado casi negro es un color")
     }
 
     @Test func enClaroElTextoVaConElColor() throws {
@@ -64,13 +67,25 @@ struct CoverPaletteTests {
         #expect(PageMark.favorite.color(in: environment) == HexColor.black.color && PageMark.playing.color(in: environment) == HexColor.black.color)
     }
 
-    @Test(arguments: ["000000", "ffffff", "808080", "31332d", "484e4e", "242630", "928f84", "c8b3b1"])
-    func enBlancoYNegroNoSeTiñe(_ hex: String) { #expect(CoverPalette(HexColor(hex), in: .dark) == nil && CoverPalette(HexColor(hex), in: .light) == nil) }
-
     @Test func sinColorNoHayPágina() { #expect(CoverPalette(HexColor(nil), in: .dark) == nil && CoverPalette(HexColor("nada"), in: .dark) == nil) }
 
     @Test func elContrasteEsElDeLaWCAG() {
         #expect(HexColor.white.contrast(with: .black) == 21)
         #expect(abs((HexColor("777777")?.contrast(with: .white) ?? 0) - 4.48) < 0.01)
+    }
+
+    /// Lo que mide la barra lateral en claro sobre una página oscura, con el cristal a la mitad.
+    @Test func losColoresVivosSeLeenEnElCristalTeñido() throws {
+        var environment = EnvironmentValues()
+        environment.isOnTintedGlass = true
+        for glass in ["8694c3", "b689a7", "88a2ab", "829db1", "919090"] {
+            let behind = try #require(HexColor(glass))
+            for color in [Color.blue, .purple, .pink, .red, .orange, .yellow, .green, .gray] {
+                #expect(HexColor(GlassInk(color: color).resolve(in: environment), in: environment).contrast(with: behind) >= 3, "\(color) en \(glass)")
+            }
+            #expect(HexColor(GlassInk(color: .red, brightest: 0.018).resolve(in: environment), in: environment).contrast(with: behind) >= 4.5, "«Borrar» en \(glass)")
+        }
+        environment.isOnTintedGlass = false
+        #expect(GlassInk(color: .red).resolve(in: environment) == .red)
     }
 }

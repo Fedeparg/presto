@@ -1,3 +1,4 @@
+import Foundation
 import Metrics
 import MusicKit
 
@@ -18,5 +19,40 @@ enum SystemLibrary {
         request.limit = 1
         _ = try? await request.response()
         Metrics.event("player.systemLibrary", "\(Int((ContinuousClock.now - start).seconds * 1000)) ms")
+    }
+}
+
+/// Una canción de la biblioteca del Mac que ha sonado alguna vez.
+public struct PlayedSong: Sendable, Equatable {
+    /// Todos con los que se la conoce: el de la biblioteca y el de catálogo.
+    public let ids: [String]
+    public let title: String
+    public let artist: String
+    public let album: String?
+    public let plays: Int
+
+    public init(ids: [String], title: String, artist: String, album: String?, plays: Int) {
+        (self.ids, self.title, self.artist, self.album, self.plays) = (ids, title, artist, album, plays)
+    }
+
+    /// Las de todo el Mac. Con el permiso de siempre; sin él, `nil`.
+    @concurrent
+    public static func inSystemLibrary() async -> [PlayedSong]? {
+        guard MusicSession().access == .authorized, var songs = try? await MusicLibraryRequest<Song>().response().items else { return nil }
+        var played: [PlayedSong] = []
+        while true {
+            played += songs.lazy.compactMap(PlayedSong.init)
+            guard !Task.isCancelled else { return nil }
+            guard songs.hasNextBatch, let next = try? await songs.nextBatch() else { return played }
+            songs = next
+        }
+    }
+
+    private init?(_ song: Song) {
+        guard let plays = song.playCount, plays > 0 else { return nil }
+        // Los de reproducir solo se pueden leer codificándolos.
+        let parameters = song.playParameters.flatMap { try? JSONEncoder().encode($0) }.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        let others = ["id", "catalogId", "musicKit_libraryID"].compactMap { parameters?[$0] as? String }
+        self.init(ids: [song.id.rawValue] + others.filter { $0 != song.id.rawValue }, title: song.title, artist: song.artistName, album: song.albumTitle, plays: plays)
     }
 }
