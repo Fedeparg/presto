@@ -792,7 +792,7 @@ public final class LivePageSource: PageSource {
     }
 
     public func librarySelection(of tracks: [TrackRow], in route: Route) -> LibrarySelection {
-        editor?.selection(of: tracks, in: route) ?? LibrarySelection()
+        MainThreadWait.allow("menú que se abre") { editor?.selection(of: tracks, in: route) } ?? LibrarySelection()
     }
 
     public func editLibrary(_ command: LibraryCommand, on target: LibraryTarget) {
@@ -803,7 +803,14 @@ public final class LivePageSource: PageSource {
         case .track(_, let route): route
         case .card(let card): card.route
         }
-        editor?.perform(command, on: shown(target), content: route.flatMap { loaders[$0]?.cachedState()?.content })
+        let shown = shown(target), content = route.flatMap { loaders[$0]?.cachedState()?.content }
+        guard let editor, editor.isEnabled else { return }
+        var settle: (@MainActor () async -> Void)?
+        if case .setFavorite(let value) = command { settle = favoriteFeed.expect(shown, value) }
+        editor.submit { [settle] in
+            await $0.perform(command, on: shown, content: content)
+            await settle?()
+        }
     }
 
     /// Mete en una playlist todas las canciones de una página. Se esperan todas: a medias, faltarían sin que se notara.
@@ -818,15 +825,16 @@ public final class LivePageSource: PageSource {
             // Con otra cuenta, la playlist ya no es la que se eligió.
             guard let self, pageGeneration == generation else { return }
             guard last?.isPartial == false, !rows.isEmpty else { return notices.send(last?.errorMessage ?? Strings.text("edit.addTracks")) }
-            editor?.perform(command, on: rows, route: route, content: last?.content)
+            editor?.submit { await $0.perform(command, on: rows, route: route, content: last?.content) }
         }
     }
 
     public func editLibrary(_ command: LibraryCommand, on tracks: [TrackRow], in route: Route) {
-        editor?.perform(command, on: tracks, route: route, content: loaders[route]?.cachedState()?.content)
+        let content = loaders[route]?.cachedState()?.content
+        editor?.submit { await $0.perform(command, on: tracks, route: route, content: content) }
     }
 
-    public func organizeSidebar(_ command: SidebarCommand) { editor?.organize(command) }
+    public func organizeSidebar(_ command: SidebarCommand) { editor?.submit { await $0.organize(command) } }
 
     public func canReorderTracks(in route: Route) -> Bool {
         guard case .playlist(let id, true) = route else { return false }
@@ -836,7 +844,7 @@ public final class LivePageSource: PageSource {
     public func moveTracks(at places: IndexSet, to destination: Int, of shown: [TrackRow], in route: Route) -> Bool {
         guard case .playlist(let id, true) = route, let editor, editor.reorderable(playlist: id) != nil else { return false }
         (loaders[route] as? LibraryRouteLoader)?.moveTracks(at: places, to: destination, of: shown.map(\.id))
-        editor.moveTracks(at: places, to: destination, of: shown.map(\.id), inPlaylist: id)
+        editor.submit { await $0.moveTracks(at: places, to: destination, of: shown.map(\.id), inPlaylist: id) }
         return true
     }
 

@@ -193,7 +193,7 @@ extension LibraryEditor {
         return videos.status(of: key, isKnown: route == .pins || (try? store.membership(ofSong: .init(id: row.id, catalogID: key.catalogID))) != nil)
     }
 
-    func addVideo(_ row: TrackRow, _ card: MediaCard?, route: Route? = nil) {
+    func addVideo(_ row: TrackRow, _ card: MediaCard?, route: Route? = nil) async {
         let (key, isMember) = video(row, card, route: route)
         guard isEnabled, let catalogID = key.catalogID, isMember == false else { return }
         let new = MediaCard(
@@ -202,16 +202,16 @@ extension LibraryEditor {
         )
         // El `i.…` que tuviera antes, o el de una playlist, no es el que le va a dar Apple.
         let edit = videos.add(new, VideoKey(catalogID: catalogID))
-        enqueueVideo(edit, "video:\(catalogID)", creates: true, failure: "edit.add", spoken: .libraryChanged(added: true)) { editor in
+        await enqueueVideo(edit, "video:\(catalogID)", creates: true, failure: "edit.add", spoken: .libraryChanged(added: true)) { editor in
             editor.videos.confirm(edit, libraryID: try await editor.addToLibrary(.musicVideos, catalogID: catalogID))
         }
     }
 
-    func removeVideo(_ row: TrackRow, _ card: MediaCard?, route: Route? = nil) {
+    func removeVideo(_ row: TrackRow, _ card: MediaCard?, route: Route? = nil) async {
         let (key, isMember) = video(row, card, route: route)
         guard isEnabled, isMember == true, let anyID = key.catalogID ?? key.libraryID else { return }
         let edit = videos.remove(key)
-        enqueueVideo(edit, "video:\(anyID)", failure: "edit.remove", spoken: .libraryChanged(added: false)) { editor in
+        await enqueueVideo(edit, "video:\(anyID)", failure: "edit.remove", spoken: .libraryChanged(added: false)) { editor in
             let id = try await editor.libraryID(.musicVideos, id: (editor.videos.key(removedBy: edit) ?? key).libraryID, catalogID: key.catalogID, prefix: MusicID.song)
             try await editor.deleteFromLibrary(.musicVideos, id: id)
             editor.forgetAdded(.musicVideos, anyID)
@@ -219,8 +219,8 @@ extension LibraryEditor {
         }
     }
 
-    private func enqueueVideo(_ edit: UUID, _ subject: String, creates: Bool = false, failure: String, spoken: LibraryNotice, send: @escaping @MainActor (LibraryEditor) async throws -> Void) {
-        enqueue([], subject: subject, creates: creates, changes: [], failure: failure, spoken: spoken, undone: { [videos] in videos.revert(edit) }) { editor in
+    private func enqueueVideo(_ edit: UUID, _ subject: String, creates: Bool = false, failure: String, spoken: LibraryNotice, send: @escaping @MainActor (LibraryEditor) async throws -> Void) async {
+        await enqueue([], subject: subject, creates: creates, changes: [], failure: failure, spoken: spoken, undone: { [videos] in videos.revert(edit) }) { editor in
             try await send(editor)
             return nil
         }

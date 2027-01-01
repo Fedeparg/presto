@@ -71,39 +71,60 @@ extension LibraryStore {
     /// Cuánto se sigue imponiendo un cambio confirmado sobre lo que traiga la sincronización.
     public static let confirmedEditLifetime: TimeInterval = 600
 
-    /// Aplica un cambio en el acto. Se ve en la siguiente lectura.
-    public func applyEdit(_ change: LibraryLocalChange) throws -> LibraryEditToken {
-        try editJournal { db, journal in
-            journal.lastNumber += 1
-            let token = LibraryEditToken(number: journal.lastNumber)
-            var entry = LibraryEditJournal.Entry(token: token, change: change, undo: [])
-            var counts = try Self.counts(db)
-            try Self.apply(&entry, in: db, counts: &counts)
-            journal.entries.append(entry)
-            return token
+    /// Aplica unos cambios: todos o ninguno. Al volver, se ven en la siguiente lectura.
+    ///
+    /// Escribir espera a las escrituras en marcha, que pueden ser las de una sincronización: por eso no bloquea.
+    /// - Parameter epoch: el de cuando se decidieron. Si la biblioteca es ya otra, lanza `StoreError.libraryChangedOwner`.
+    public func applyEdits(_ changes: [LibraryLocalChange], ifEpoch epoch: Int) async throws -> [LibraryEditToken] {
+        try await connection.writeAsync { [edits] db in
+            guard try Self.info(db).epoch == epoch else { throw StoreError.libraryChangedOwner }
+            // Mientras esperaba su turno, Apple ha podido dar su identificador a una playlist recién creada.
+            let aliases = edits.aliases.withLock { $0 }
+            let changes = aliases.reduce(changes) { changes, alias in changes.map { $0.retargeted(from: alias.key, to: alias.value) } }
+            return try Self.editJournal(edits, in: db) { journal in try changes.map { try Self.append($0, to: &journal, in: db) } }
         }
     }
 
     /// Apple lo ha aceptado, sin dar identificadores nuevos. Si los da, `settleEdits`.
-    public func confirmEdit(_ token: LibraryEditToken, at date: Date = Date()) throws {
-        try editJournal { _, journal in journal.confirm([token], at: date) }
+    public func confirmEdit(_ token: LibraryEditToken, at date: Date = Date()) async throws {
+        try await connection.writeAsync { [edits] db in Self.editJournal(edits, in: db) { $0.confirm([token], at: date) } }
+    }
+
+    private static func append(_ change: LibraryLocalChange, to journal: inout LibraryEditJournal, in db: Database) throws -> LibraryEditToken {
+        journal.lastNumber += 1
+        let token = LibraryEditToken(number: journal.lastNumber)
+        var entry = LibraryEditJournal.Entry(token: token, change: change, undo: [])
+        var counts = try counts(db)
+        try apply(&entry, in: db, counts: &counts)
+        journal.entries.append(entry)
+        return token
+    }
+
+    // Las de las pruebas: bloquean el hilo que llama.
+
+    package func applyEdit(_ change: LibraryLocalChange) throws -> LibraryEditToken {
+        try connection.write { [edits] db in try Self.editJournal(edits, in: db) { try Self.append(change, to: &$0, in: db) } }
+    }
+
+    package func confirmEdit(_ token: LibraryEditToken, at date: Date = Date()) throws {
+        try connection.write { [edits] db in Self.editJournal(edits, in: db) { $0.confirm([token], at: date) } }
     }
 
     /// Deshace estos cambios y deja los demás como estaban.
-    public func revertEdits(_ tokens: [LibraryEditToken]) throws {
-        try rebase { journal in journal.entries.removeAll { tokens.contains($0.token) } }
+    package func revertEdits(_ tokens: [LibraryEditToken]) throws {
+        try connection.write { [edits] db in try Self.rebase(edits, in: db) { journal in journal.entries.removeAll { tokens.contains($0.token) } } }
     }
 
     /// Deja de imponer el orden de las canciones de una playlist que Apple ya había aceptado: hay otro más nuevo. Los que
     /// están por confirmar siguen. Devuelve si había alguno.
     @discardableResult
-    public func forgetConfirmedOrders(ofPlaylist id: String) throws -> Bool {
-        func isForgotten(_ entry: LibraryEditJournal.Entry) -> Bool {
+    public func forgetConfirmedOrders(ofPlaylist id: String) async throws -> Bool {
+        @Sendable func isForgotten(_ entry: LibraryEditJournal.Entry) -> Bool {
             guard entry.confirmedAt != nil, case .orderTracks(id, _) = entry.change else { return false }
             return true
         }
         guard edits.journal.withLock({ $0.entries.contains(where: isForgotten) }) else { return false }
-        try rebase { $0.entries.removeAll(where: isForgotten) }
+        try await connection.writeAsync { [edits] db in try Self.rebase(edits, in: db) { $0.entries.removeAll(where: isForgotten) } }
         return true
     }
 
@@ -132,10 +153,13 @@ extension LibraryStore {
     }
 
     /// Cambia el identificador de una playlist o de una carpeta recién creada en los cambios que quedan.
-    public func renameEditedPlaylist(from old: String, to new: String) throws {
-        edits.aliases.withLock { $0[old] = new }
-        try rebase { journal in
-            for index in journal.entries.indices { journal.entries[index].change = journal.entries[index].change.retargeted(from: old, to: new) }
+    public func renameEditedPlaylist(from old: String, to new: String) async throws {
+        try await connection.writeAsync { [edits] db in
+            try Self.rebase(edits, in: db) { journal in
+                for index in journal.entries.indices { journal.entries[index].change = journal.entries[index].change.retargeted(from: old, to: new) }
+            }
+            // Con lo guardado: antes, quien buscara el nuevo no encontraría nada.
+            db.afterNextTransaction { _ in edits.aliases.withLock { $0[old] = new } }
         }
     }
 
@@ -162,21 +186,19 @@ extension LibraryStore {
     public var pendingEditCount: Int { edits.journal.withLock { $0.entries.count { $0.confirmedAt == nil } } }
 
     /// Deshace el diario, lo cambia y lo vuelve a aplicar.
-    private func rebase(_ change: (inout LibraryEditJournal) -> Void) throws {
-        try editJournal { db, journal in
-            try Self.unapply(journal, in: db)
+    private static func rebase(_ edits: LibraryEditState, in db: Database, _ change: (inout LibraryEditJournal) -> Void) throws {
+        try editJournal(edits, in: db) { journal in
+            try unapply(journal, in: db)
             change(&journal)
-            try Self.reapply(&journal, in: db)
+            try reapply(&journal, in: db)
         }
     }
 
-    private func editJournal<T>(_ body: (Database, inout LibraryEditJournal) throws -> T) throws -> T {
-        try connection.write { db in
-            var journal = edits.journal.withLock { $0 }
-            let result = try body(db, &journal)
-            Self.keep(journal, in: edits, after: db)
-            return result
-        }
+    private static func editJournal<T>(_ edits: LibraryEditState, in db: Database, _ body: (inout LibraryEditJournal) throws -> T) rethrows -> T {
+        var journal = edits.journal.withLock { $0 }
+        let result = try body(&journal)
+        keep(journal, in: edits, after: db)
+        return result
     }
 
     /// El diario solo cambia si la transacción se guarda.

@@ -74,7 +74,7 @@ import Testing
         #expect(try shown() == ["Ana", "Bea"])
         try library.revertEdits([album])
         #expect(try shown() == ["Ana", "Bea", "Carla", "Diana"])
-        try library.confirmEdit(library.applyEdit(.removeSong(.init(id: "i.1"))))
+        try await library.confirmEdit(library.applyEdit(.removeSong(.init(id: "i.1"))))
         #expect(try shown() == ["Carla", "Diana"])
     }
 

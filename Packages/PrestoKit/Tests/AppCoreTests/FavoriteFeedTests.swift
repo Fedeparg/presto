@@ -212,6 +212,7 @@ struct FavoriteFeedTests {
         app.pages.editLibrary(.suggestLess(true), on: .track(video, route: .search))
         app.pages.editLibrary(.suggestLess(true), on: .card(playlist("p.suya")))
         app.pages.editLibrary(.suggestLess(true), on: artist("7"))
+        await app.editor.applied()
         await app.editor.idle()
         #expect(app.writes.isEmpty)
     }
@@ -223,9 +224,11 @@ struct FavoriteFeedTests {
         let notices = app.pages.libraryNotices()
         func marks() -> [Bool] { [app.marks.isFavorite(track: "i.s1000000"), app.marks.isSuggestedLess(track: "i.s1000000")] }
         app.pages.editLibrary(.suggestLess(true), on: song("i.s1000000"))
+        await app.editor.applied()
         #expect(marks() == [false, true], "se ve al volver")
         await app.editor.idle()
         app.pages.editLibrary(.setFavorite(true), on: song("i.s1000000"))
+        await app.editor.applied()
         #expect(marks() == [true, false])
         await app.editor.idle()
         // Lo que había se quita antes: qué hace Apple con una sobre la otra no está comprobado.
@@ -251,12 +254,15 @@ struct FavoriteFeedTests {
         #expect(app.asked.map(\.path) == ["/v1/me/ratings/\(kind)"] && state() == [false, true, false, true])
 
         app.pages.editLibrary(.suggestLess(false), on: target)
+        await app.editor.applied()
         #expect(state() == [false, false, false, false])
         app.pages.editLibrary(.setFavorite(true), on: target)
         app.pages.editLibrary(.suggestLess(true), on: target)
+        await app.editor.applied()
         #expect(state() == [false, true, false, true], "se ve al volver")
         await app.editor.idle()
         app.pages.editLibrary(.setFavorite(true), on: target)
+        await app.editor.applied()
         #expect(state() == [true, false, true, false])
         await app.editor.idle()
         let id = card.id, rating = "/v1/me/ratings/\(kind)/\(id) =", favorite = "/v1/me/favorites ids[\(kind)]=\(id)"
@@ -295,6 +301,7 @@ struct FavoriteFeedTests {
         ratings.state.withLock { $0.nextWrites = codes }
         let notices = app.pages.libraryNotices()
         app.pages.editLibrary(command, on: song("500"))
+        await app.editor.applied()
         await app.editor.idle()
         #expect(app.writes.map { $0.split(separator: " ")[0] + ($0.contains("/ratings/") ? " ratings" : " favorites") } == orders)
         #expect([app.marks.isFavorite(track: "500"), app.marks.isSuggestedLess(track: "500")] == expected)
@@ -312,6 +319,7 @@ struct FavoriteFeedTests {
         app.ratings.state.withLock { $0.nextWrites = [202, 400] }
         app.pages.editLibrary(.suggestLess(true), on: song("500"))
         app.pages.editLibrary(.suggestLess(false), on: song("500"))
+        await app.editor.applied()
         await app.editor.idle()
         #expect(!app.writes.contains { $0.hasPrefix("POST") })
         #expect(!app.marks.isFavorite(track: "500") && !app.marks.isSuggestedLess(track: "500"))
@@ -327,12 +335,14 @@ struct FavoriteFeedTests {
         app.ratings.state.withLock { $0.nextWrites = [400] }
         app.pages.editLibrary(wasLess ? .suggestLess(false) : .setFavorite(false), on: song("500"))
         app.pages.editLibrary(wasLess ? .setFavorite(true) : .suggestLess(true), on: song("500"))
+        await app.editor.applied()
         await app.editor.idle()
         func state() -> [Bool] { [app.marks.isFavorite(track: "500"), app.marks.isSuggestedLess(track: "500")] }
         #expect(app.writes.count == 1 && state() == [!wasLess, wasLess])
 
         // Lo rechazado no estorba después.
         app.pages.editLibrary(wasLess ? .setFavorite(true) : .suggestLess(true), on: song("500"))
+        await app.editor.applied()
         await app.editor.idle()
         #expect(app.writes.count == 3 && state() == [wasLess, !wasLess])
     }
@@ -347,6 +357,7 @@ struct FavoriteFeedTests {
         app.ratings.state.withLock { $0.nextWrites = [202, 400] }
         app.pages.editLibrary(.suggestLess(false), on: song("500"))
         app.pages.editLibrary(.setFavorite(true), on: song("500"))
+        await app.editor.applied()
         await app.editor.idle()
         #expect(app.writes.count == 2 && !app.marks.isFavorite(track: "500") && !app.marks.isSuggestedLess(track: "500"))
     }
@@ -358,6 +369,7 @@ struct FavoriteFeedTests {
         try await app.claim()
         await app.show("500")
         app.pages.editLibrary(.suggestLess(false), on: song("500"))
+        await app.editor.applied()
         #expect(!app.marks.isSuggestedLess(track: "500"))
         await app.editor.idle()
         #expect(app.writes == ["DELETE /v1/me/ratings/songs/500 ="] && !app.marks.isFavorite(track: "500"))
@@ -401,11 +413,14 @@ struct FavoriteFeedTests {
 
     @Test func marcarYDesmarcarSeVeAlVolver() async throws {
         let app = try await App(FakeRatings(songs: ["91000000"]))
+        try await app.claim()
         await app.show("i.s1000000")
         // Se marcó en otro dispositivo: Presto también puede desmarcarla.
         app.pages.editLibrary(.setFavorite(false), on: song("i.s1000000"))
+        await app.editor.applied()
         #expect(!app.marks.isFavorite(track: "i.s1000000"))
         app.pages.editLibrary(.setFavorite(true), on: song("i.s1000000"))
+        await app.editor.applied()
         #expect(app.marks.isFavorite(track: "i.s1000000"))
         await app.editor.idle()
         #expect(app.writes == ["DELETE /v1/me/favorites ids[songs]=91000000", "POST /v1/me/favorites ids[songs]=91000000"])
@@ -418,6 +433,7 @@ struct FavoriteFeedTests {
         let notices = app.pages.libraryNotices()
         app.pages.editLibrary(.setFavorite(true), on: song("500"))
         app.pages.editLibrary(.setFavorite(true), on: artist("7"))
+        await app.editor.applied()
         #expect(app.marks.isFavorite(track: "500") && app.marks.isFavorite(artist: "7"))
         await app.editor.idle()
         #expect(!app.marks.isFavorite(track: "500") && !app.marks.isFavorite(artist: "7"))
@@ -433,6 +449,7 @@ struct FavoriteFeedTests {
         let listening = Task { @MainActor in for await notice in notices { heard.append(notice) } }
         defer { listening.cancel() }
         app.pages.editLibrary(.setFavorite(true), on: song("500"))
+        await app.editor.applied()
         #expect(await eventually { @MainActor in app.writes.count == 1 })
         await drain()
         #expect(heard.isEmpty, "Apple aún no ha contestado")
@@ -451,6 +468,7 @@ struct FavoriteFeedTests {
         #expect(await eventuallyOnMain { !app.asked.isEmpty })
         // Apple ya ha mirado, y aún no lo era.
         app.pages.editLibrary(.setFavorite(true), on: song("500"))
+        await app.editor.applied()
         await app.editor.idle()
         answer.open()
         await app.feed.idle()
@@ -470,6 +488,7 @@ struct FavoriteFeedTests {
         let isWaiting = await eventually { @MainActor in app.asked.count == 2 }
         #expect(isWaiting)
         app.pages.editLibrary(.setFavorite(true), on: artist("9"))
+        await app.editor.applied()
         await app.editor.idle()
         answer.open()
         await app.feed.idle()
@@ -485,10 +504,12 @@ struct FavoriteFeedTests {
         let app = try await App(FakeRatings()), answer = Gate()
         app.ratings.state.withLock { ($0.nextWrites, $0.writeGate) = (codes, answer) }
         app.pages.editLibrary(.setFavorite(true), on: song("500"))
+        await app.editor.applied()
         #expect(app.marks.isFavorite(track: "500"))
         let isSent = await eventually { @MainActor in app.writes.count == 1 }
         #expect(isSent)
         app.pages.editLibrary(.setFavorite(false), on: song("500"))
+        await app.editor.applied()
         #expect(!app.marks.isFavorite(track: "500"), "lo último pulsado se ve al volver")
         answer.open()
         await app.editor.idle()
@@ -501,6 +522,7 @@ struct FavoriteFeedTests {
         app.ratings.state.withLock { ($0.nextWrites, $0.writeGate) = ([500, 202, 202], answer) }
         for isFavorite in [true, false, true] {
             app.pages.editLibrary(.setFavorite(isFavorite), on: song("500"))
+            await app.editor.applied()
             #expect(app.marks.isFavorite(track: "500") == isFavorite)
         }
         answer.open()
@@ -517,8 +539,10 @@ struct FavoriteFeedTests {
         #expect(app.asked.map(\.path) == ["/v1/me/ratings/artists"])
         #expect(app.marks.isFavorite(artist: "7") && !app.marks.isFavorite(track: "7"))
         app.pages.editLibrary(.setFavorite(false), on: artist("7"))
+        await app.editor.applied()
         #expect(!app.marks.isFavorite(artist: "7"))
         app.pages.editLibrary(.setFavorite(true), on: artist("8"))
+        await app.editor.applied()
         await app.editor.idle()
         #expect(app.writes == ["DELETE /v1/me/favorites ids[artists]=7", "POST /v1/me/favorites ids[artists]=8"])
         // Su tarjeta ofrece lo contrario de lo que es, y nada más: un artista no se añade a la biblioteca.
@@ -582,7 +606,7 @@ struct FavoriteFeedTests {
         #expect(cards.map { app.marks.isFavorite($0) } == [true, true, false])
         app.pages.editLibrary(.setFavorite(false), on: .card(cards[1]))
         app.pages.editLibrary(.setFavorite(true), on: .card(cards[2]))
-        #expect(cards.map { app.marks.isFavorite($0) } == [false, false, true], "se ve al volver")
+        #expect(cards.map { app.marks.isFavorite($0) } == [false, false, true], "se ve al volver, sin esperar a la base")
         await app.editor.idle()
         #expect(cards.map { app.marks.isFavorite($0) } == (status == 202 ? [false, false, true] : [true, true, false]))
         // Un rechazo se vuelve a intentar una vez con otro token.
@@ -593,7 +617,7 @@ struct FavoriteFeedTests {
     @Test func unaPlaylistReciénCreadaSeMarcaConElNombreConElQueSeAbrió() async throws {
         let app = try await App(FakeRatings())
         try await app.claim()
-        app.editor.createPlaylist(name: "Nueva")
+        await app.editor.createPlaylist(name: "Nueva")
         let id = try #require(try app.store.library.editablePlaylists().map(\.id).first { $0.hasPrefix(MusicID.local) })
         app.pages.loadFavorite(of: playlist(id))
         await app.feed.idle()
@@ -601,6 +625,7 @@ struct FavoriteFeedTests {
         await app.editor.idle()
         #expect(app.store.library.canonicalPlaylistID(id) == "p.nueva")
         app.pages.editLibrary(.setFavorite(true), on: .card(playlist(id)))
+        await app.editor.applied()
         #expect(app.marks.isFavorite(playlist(id)) && app.marks.isFavorite(playlist("p.nueva")))
         await app.editor.idle()
         #expect(app.writes.last == "POST /v1/me/favorites ids[library-playlists]=p.nueva")
@@ -613,6 +638,7 @@ struct FavoriteFeedTests {
         #expect(app.marks.isFavorite(track: "500") && app.marks.isFavorite(artist: "7"))
         app.pages.editLibrary(.setFavorite(false), on: song("500"))
         app.pages.editLibrary(.setFavorite(false), on: artist("7"))
+        await app.editor.applied()
         await app.editor.idle()
         #expect(app.marks.isFavorite(track: "500") && app.marks.isFavorite(artist: "7"))
         #expect(app.writes.isEmpty)

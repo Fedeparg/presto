@@ -80,7 +80,7 @@ struct LibraryFolderEditTests {
         _ = try library.applyEdit(.addFolder(id: "local.a", name: "Nueva", parent: nil))
         _ = try library.applyEdit(.movePlaylist(id: "p.2", folder: "local.a"))
         _ = try library.applyEdit(.moveFolder(id: "f.2", folder: "local.a"))
-        try library.renameEditedPlaylist(from: "local.a", to: "p.real")
+        try await library.renameEditedPlaylist(from: "local.a", to: "p.real")
         #expect(try tree(library) == "Viajes(Mar) Nueva(Suelta Norte())")
         #expect(library.canonicalPlaylistID("local.a") == "p.real")
         #expect(try library.playlistTree().map(\.id) == ["f.1", "p.real"])
@@ -123,15 +123,15 @@ struct LibraryFolderEditTests {
     @Test func elOrdenConfirmadoSePuedeOlvidar() async throws {
         let store = try await playlist(["i.1", "i.2", "i.3"]), library = store.library
         let first = try library.applyEdit(.orderTracks(playlist: "p.1", ["i.3", "i.2", "i.1"]))
-        #expect(try !library.forgetConfirmedOrders(ofPlaylist: "p.1"))
-        try library.confirmEdit(first)
-        #expect(try !library.forgetConfirmedOrders(ofPlaylist: "p.2") && tracks(library) == ["i.3", "i.2", "i.1"])
+        #expect(try await !library.forgetConfirmedOrders(ofPlaylist: "p.1"))
+        try await library.confirmEdit(first)
+        #expect(try await !library.forgetConfirmedOrders(ofPlaylist: "p.2") && tracks(library) == ["i.3", "i.2", "i.1"])
         let name = try library.applyEdit(.renamePlaylist(id: "p.1", name: "Otra"))
-        try library.confirmEdit(name)
-        #expect(try library.forgetConfirmedOrders(ofPlaylist: "p.1"))
+        try await library.confirmEdit(name)
+        #expect(try await library.forgetConfirmedOrders(ofPlaylist: "p.1"))
         #expect(try tracks(library) == ["i.1", "i.2", "i.3"] && library.playlist(id: "p.1")?.name == "Otra")
         _ = try library.applyEdit(.orderTracks(playlist: "p.1", ["i.2", "i.1", "i.3"]))
-        #expect(try !library.forgetConfirmedOrders(ofPlaylist: "p.1") && tracks(library) == ["i.2", "i.1", "i.3"])
+        #expect(try await !library.forgetConfirmedOrders(ofPlaylist: "p.1") && tracks(library) == ["i.2", "i.1", "i.3"])
     }
 
     // MARK: - Fijados
@@ -165,7 +165,7 @@ struct LibraryFolderEditTests {
         let library = LocalStore.inMemory().library
         let now = Date(timeIntervalSince1970: 1000)
         let old = try library.applyEdit(.pin(record("c")))
-        try library.confirmEdit(old, at: now)
+        try await library.confirmEdit(old, at: now)
         _ = try library.applyEdit(.unpin(id: "a"))
         library.forgetPinEdits(confirmedBefore: now)
         #expect(pins(library, over: ["a"]) == ["c"])

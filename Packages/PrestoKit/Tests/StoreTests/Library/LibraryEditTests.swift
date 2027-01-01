@@ -199,7 +199,7 @@ struct LibraryEditTests {
         let store = try await seeded()
         let library = store.library
         let token = try library.applyEdit(.addSong(catalogSong("50", "Nueva")))
-        try library.confirmEdit(token)
+        try await library.confirmEdit(token)
         try await library.write { t in
             var real = song("i.50", "Nueva", artist: "Artista Nuevo", added: 9)
             real.catalogID = "50"
@@ -213,8 +213,8 @@ struct LibraryEditTests {
         let library = store.library
         let token = try library.applyEdit(.renamePlaylist(id: "p.1", name: "Cambiada"))
         let favorite = try library.applyEdit(.setFavorite(.song, .init(id: "i.1"), true))
-        try library.confirmEdit(token, at: Date().addingTimeInterval(-LibraryStore.confirmedEditLifetime - 1))
-        try library.confirmEdit(favorite)
+        try await library.confirmEdit(token, at: Date().addingTimeInterval(-LibraryStore.confirmedEditLifetime - 1))
+        try await library.confirmEdit(favorite)
         try await library.write { _ in }
         // Se queda como estaba hasta que el servidor diga otra cosa.
         #expect(try library.playlist(id: "p.1")?.name == "Cambiada")
@@ -229,7 +229,7 @@ struct LibraryEditTests {
         let store = try await seeded()
         let library = store.library
         try await library.write { try $0.updateSyncState(.songs) { $0.isComplete = true } }
-        try library.confirmEdit(library.applyEdit(.addTracks(playlist: "p.1", [.init(song: catalogSong("50", "Nueva"), copies: 1)])))
+        try await library.confirmEdit(library.applyEdit(.addTracks(playlist: "p.1", [.init(song: catalogSong("50", "Nueva"), copies: 1)])))
         #expect(try library.tracks(ofPlaylist: "p.1").last?.song.isInLibrary == false)
         #expect(try library.membership(ofSong: .init(id: "a.50", catalogID: "50")) == nil)
         // La sincronización trae el álbum que Apple ha apuntado, y la canción solo dentro de la playlist.
@@ -251,7 +251,7 @@ struct LibraryEditTests {
         let token = try library.applyEdit(.removeSong(.init(id: "i.2")))
         #expect(try library.count(of: .songs(.title)) == 1)
         #expect(try library.syncState(.songs).storedCount == 2)
-        try library.confirmEdit(token)
+        try await library.confirmEdit(token)
         #expect(try library.syncState(.songs).storedCount == 1)
     }
 

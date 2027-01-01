@@ -42,6 +42,10 @@ final class FavoriteFeed {
     /// Cuándo cambió por última vez desde Presto: lo que Apple contestara antes ya no vale.
     private var edited: [Item: ContinuousClock.Instant] = [:]
 
+    /// Lo que se acaba de pulsar y aún se está guardando: se enseña esto, diga lo que diga el almacén.
+    private var expected: [Item: (isFavorite: Bool, press: Int)] = [:]
+    private var presses = 0
+
     private var pending: Set<Row> = []
     private var worker: Task<Void, Never>?
     /// Cambia al cambiar de cuenta o de tienda: lo que estuviera en marcha se descarta.
@@ -99,6 +103,29 @@ final class FavoriteFeed {
         }
     }
 
+    /// Se acaba de pulsar: la marca cambia ya, sin esperar a que se guarde.
+    /// - Returns: lo que hay que hacer cuando la orden esté atendida, haya cambiado algo o no. `nil` si no se sabe qué es.
+    func expect(_ target: LibraryTarget, _ isFavorite: Bool) -> (@MainActor () async -> Void)? {
+        let row = switch target {
+        case .track(let track, _): track.isVideo ? nil : Row(kind: .song, id: track.id)
+        case .card(let card): Self.row(card)
+        }
+        guard let row, let item = items[row], rows[item]?.contains(row) == true else { return nil }
+        presses += 1
+        let press = presses
+        expected[item] = (isFavorite, press)
+        edited[item] = .now
+        paint(item, isFavorite, isLess: false, keepsLess: !isFavorite)
+        return { [weak self] in
+            guard let self, expected[item]?.press == press else { return }
+            let saved = await Self.saved(in: store)
+            // Si entretanto se ha vuelto a pulsar, manda lo último.
+            guard expected[item]?.press == press else { return }
+            expected[item] = nil
+            paint(item, saved.favorites[item.kind]?.contains(item.id) == true, isLess: saved.less[item.kind]?.contains(item.id) == true)
+        }
+    }
+
     /// El editor ha cambiado esto en el almacén, o Apple lo ha aceptado o rechazado.
     func edited(_ kind: LibraryFavoriteKind, _ key: LibraryItemKey) {
         let item = Item(kind: kind, id: key.catalogID ?? key.id)
@@ -123,6 +150,7 @@ final class FavoriteFeed {
         rows = [:]
         fresh = [:]
         edited = [:]
+        expected = [:]
         pending = []
         marks.removeAll()
     }
@@ -224,18 +252,19 @@ final class FavoriteFeed {
         rows[item, default: []].insert(row)
     }
 
-    private func paint(_ item: Item, _ isFavorite: Bool, isLess: Bool) {
+    private func paint(_ item: Item, _ isFavorite: Bool, isLess: Bool, keepsLess: Bool = false) {
+        let isFavorite = expected[item]?.isFavorite ?? isFavorite, isLess = isLess && expected[item]?.isFavorite != true
         for row in rows[item] ?? [] {
             switch row.kind {
             case .song:
                 marks.set(track: row.id, isFavorite)
-                marks.setSuggestedLess(track: row.id, isLess)
+                if !keepsLess { marks.setSuggestedLess(track: row.id, isLess) }
             case .album:
                 marks.set(album: row.id, isFavorite)
-                marks.setSuggestedLess(album: row.id, isLess)
+                if !keepsLess { marks.setSuggestedLess(album: row.id, isLess) }
             case .playlist:
                 marks.set(playlist: row.id, isFavorite)
-                marks.setSuggestedLess(playlist: row.id, isLess)
+                if !keepsLess { marks.setSuggestedLess(playlist: row.id, isLess) }
             case .artist: marks.set(artist: row.id, isFavorite)
             }
         }
