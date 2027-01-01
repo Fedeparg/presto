@@ -1,5 +1,5 @@
 import AppKit
-import PrestoUI
+@testable import PrestoUI
 import Testing
 @testable import AppCore
 
@@ -13,5 +13,13 @@ struct DockMenuDelegateTests {
         let system: any NSApplicationDelegate = delegate
         let menu = try #require(system.applicationDockMenu?(NSApplication.shared))
         #expect(menu.items.contains { $0.title == "Faro" })
+    }
+
+    /// Desde que se abre la app, haya o no ventana principal (ver `PlayerKeyGuard`).
+    @Test func elTecladoSeVigilaDesdeElPrincipio() {
+        defer { PlayerKeyGuard.shared.stop() }
+        let system: any NSApplicationDelegate = PrestoAppDelegate()
+        system.applicationWillFinishLaunching?(Notification(name: NSApplication.willFinishLaunchingNotification))
+        #expect(PlayerKeyGuard.shared.isWatching)
     }
 }

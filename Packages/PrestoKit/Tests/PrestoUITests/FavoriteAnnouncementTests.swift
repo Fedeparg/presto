@@ -52,6 +52,20 @@ extension AnnouncementTests {
         #expect(texts == ["Añadiendo…", "Añadiendo…", "No se ha podido"])
     }
 
+    /// Con la ventana cerrada no llega el aviso de que ha acabado: al abrirla no puede seguir ahí el de antes.
+    @Test func loQueTardaNoSeQuedaAlCerrarLaVentana() async {
+        let editing = LibraryEditingModel()
+        let (notices, send) = AsyncStream.makeStream(of: LibraryNotice.self)
+        _ = await listening {
+            let following = Task { await editing.follow(notices) }
+            send.yield(.working("Añadiendo…"))
+            #expect(await eventually { editing.notice != nil })
+            following.cancel()
+            #expect(await eventually { !editing.isFollowing })
+        }
+        #expect(editing.notice == nil)
+    }
+
     /// La cola se cambia con el cursor quieto: sin decirlo, no se sabe si ha servido de algo.
     @Test func loQueSeHaceConLaColaSeDice() async throws {
         let entries = (1...3).map { QueueEntry(id: "\($0)", title: "Canción \($0)", artist: "Ana") }

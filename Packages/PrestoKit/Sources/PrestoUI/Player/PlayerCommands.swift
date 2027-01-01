@@ -54,20 +54,32 @@ struct VolumeMenu: View {
 /// cambiaría de canción en vez de ir al principio. Mientras se edita texto, esas teclas van
 /// directas al campo.
 ///
-/// ⌘. es a la vez «Detener» y, en todo el sistema, cancelar: con un diálogo o una hoja encima, o escribiendo, es Escape.
+/// ⌘. es a la vez «Detener» y, en todo el sistema, cancelar: con un diálogo, una hoja o una ventana emergente encima, o
+/// escribiendo, es Escape.
+///
+/// Es de la app y no de una ventana: los menús siguen ahí con la principal cerrada.
 @MainActor
-final class PlayerKeyGuard {
-    private var monitor: Any?
+public final class PlayerKeyGuard {
+    public static let shared = PlayerKeyGuard()
 
-    func start() {
+    private var monitor: Any?
+    private var popoverWatch: (any NSObjectProtocol)?
+    /// Las ventanas emergentes que han salido: desde su ventana no se puede llegar a ellas.
+    private let popovers = NSHashTable<NSPopover>.weakObjects()
+
+    var isWatching: Bool { monitor != nil }
+
+    /// Desde que se abre la app. Se puede llamar más de una vez.
+    public func start() {
         guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+        popoverWatch = NotificationCenter.default.addObserver(forName: NSPopover.willShowNotification, object: nil, queue: nil) { [weak self] notice in
+            // Sale en el hilo principal, que es donde se abren.
+            nonisolated(unsafe) let popover = notice.object as? NSPopover
+            MainActor.assumeIsolated { self?.popovers.add(popover) }
+        }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let isCancelled = MainActor.assumeIsolated {
-                let window = NSApp.modalWindow ?? NSApp.keyWindow ?? UIAutomation.keyWindow
-                guard let cancel = Self.cancelling(event, in: window), let target = cancel.window else { return false }
-                // Como hace el sistema: primero los botones de cancelar y, si no hay, quien tenga el foco.
-                if !target.performKeyEquivalent(with: cancel) { target.sendEvent(cancel) }
-                return true
+                self?.cancel(event, in: NSApp.modalWindow ?? NSApp.keyWindow ?? UIAutomation.keyWindow) == true
             }
             if isCancelled { return nil }
             let isHandled = MainActor.assumeIsolated {
@@ -83,23 +95,56 @@ final class PlayerKeyGuard {
     func stop() {
         monitor.map(NSEvent.removeMonitor)
         monitor = nil
+        popoverWatch.map(NotificationCenter.default.removeObserver)
+        popoverWatch = nil
+    }
+
+    /// Si es ⌘. y hay algo que cancelar, lo cancela. Si no, devuelve `false` y la tecla sigue su camino.
+    func cancel(_ event: NSEvent, in window: NSWindow?) -> Bool {
+        if Self.isCommandPeriod(event), let popover = popover(over: window) {
+            popover.performClose(nil)
+            return true
+        }
+        guard let cancel = Self.cancelling(event, in: window), let target = cancel.window else { return false }
+        // Como hace el sistema: primero los botones de cancelar y, si no hay, quien tenga el foco.
+        if !target.performKeyEquivalent(with: cancel) { target.sendEvent(cancel) }
+        return true
+    }
+
+    /// La ventana emergente que se ve encima de lo que está activo, lo sea ella o la de debajo.
+    private func popover(over window: NSWindow?) -> NSPopover? {
+        guard let top = window.map(Self.top) else { return nil }
+        return popovers.allObjects.first { popover in
+            guard popover.isShown, let shown = popover.contentViewController?.view.window else { return false }
+            return shown === top || shown.parent === top
+        }
     }
 
     /// El Escape que hace las veces de ⌘. si hay algo que cancelar. Por lo que escribe y no por la tecla, que el punto
     /// cambia de sitio con el teclado.
     static func cancelling(_ event: NSEvent, in window: NSWindow?) -> NSEvent? {
-        guard event.charactersIgnoringModifiers == ".", event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command,
-              let target = cancelTarget(from: window) else { return nil }
+        guard isCommandPeriod(event), let target = cancelTarget(from: window) else { return nil }
         return NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: [], timestamp: event.timestamp, windowNumber: target.windowNumber, context: nil,
             characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: event.isARepeat, keyCode: 53
         )
     }
 
+    /// Con Mayúsculas también: es como se escribe el punto en un teclado francés, y el menú lo da por bueno.
+    private static func isCommandPeriod(_ event: NSEvent) -> Bool {
+        event.charactersIgnoringModifiers == "." && event.modifierFlags.intersection([.command, .option, .control]) == .command
+    }
+
+    /// La última hoja de las que tenga encima, o ella misma.
+    private static func top(_ window: NSWindow) -> NSWindow {
+        var top = window
+        while let sheet = top.attachedSheet { top = sheet }
+        return top
+    }
+
     /// El diálogo o la hoja que se ve encima, o la ventana en la que se está escribiendo.
     private static func cancelTarget(from window: NSWindow?) -> NSWindow? {
-        guard var top = window else { return nil }
-        while let sheet = top.attachedSheet { top = sheet }
+        guard let top = window.map(top) else { return nil }
         let isWriting = (top.firstResponder as? NSText)?.isEditable == true
         return top.isSheet || top === NSApp.modalWindow || isWriting ? top : nil
     }

@@ -304,6 +304,40 @@ struct FavoriteFeedTests {
         #expect(!app.marks.isFavorite(track: "500") && !app.marks.isSuggestedLess(track: "500"))
     }
 
+    /// Quitar una marca y poner la contraria sin esperar: si Apple no acepta lo primero, lo segundo no sale, que tendría las dos.
+    @Test(arguments: [true, false]) func siNoSeQuitaUnaMarcaNoSePoneLaContraria(wasLess: Bool) async throws {
+        let ratings = FakeRatings(songs: wasLess ? [] : ["500"])
+        if wasLess { ratings.state.withLock { $0.disliked = ["500"] } }
+        let app = try await App(ratings)
+        try await app.claim()
+        await app.show("500")
+        app.ratings.state.withLock { $0.nextWrites = [400] }
+        app.pages.editLibrary(wasLess ? .suggestLess(false) : .setFavorite(false), on: song("500"))
+        app.pages.editLibrary(wasLess ? .setFavorite(true) : .suggestLess(true), on: song("500"))
+        await app.editor.idle()
+        func state() -> [Bool] { [app.marks.isFavorite(track: "500"), app.marks.isSuggestedLess(track: "500")] }
+        #expect(app.writes.count == 1 && state() == [!wasLess, wasLess])
+
+        // Lo rechazado no estorba después.
+        app.pages.editLibrary(wasLess ? .setFavorite(true) : .suggestLess(true), on: song("500"))
+        await app.editor.idle()
+        #expect(app.writes.count == 3 && state() == [wasLess, !wasLess])
+    }
+
+    /// Si lo segundo es lo que falla, lo primero se queda como se pidió.
+    @Test func loQuitadoAPropósitoNoSeRepone() async throws {
+        let ratings = FakeRatings()
+        ratings.state.withLock { $0.disliked = ["500"] }
+        let app = try await App(ratings)
+        try await app.claim()
+        await app.show("500")
+        app.ratings.state.withLock { $0.nextWrites = [202, 400] }
+        app.pages.editLibrary(.suggestLess(false), on: song("500"))
+        app.pages.editLibrary(.setFavorite(true), on: song("500"))
+        await app.editor.idle()
+        #expect(app.writes.count == 2 && !app.marks.isFavorite(track: "500") && !app.marks.isSuggestedLess(track: "500"))
+    }
+
     @Test func deshacerSugerirMenos() async throws {
         let ratings = FakeRatings()
         ratings.state.withLock { $0.disliked = ["500"] }

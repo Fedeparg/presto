@@ -109,7 +109,11 @@ final class LibraryEditingModel {
     /// Enseña los avisos hasta que se cancele la tarea.
     func follow(_ notices: AsyncStream<LibraryNotice>) async {
         followers += 1
-        defer { followers -= 1 }
+        dropWork()
+        defer {
+            followers -= 1
+            dropWork()
+        }
         for await incoming in notices { show(incoming) }
     }
 
@@ -131,6 +135,11 @@ final class LibraryEditingModel {
             try? await Task.sleep(for: Self.noticeDuration)
             if !Task.isCancelled { self?.notice = nil }
         }
+    }
+
+    /// Quita el de algo que tarda. Cuando nadie sigue los avisos, el de que ha acabado no llega y se quedaría fijo.
+    func dropWork() {
+        if notice?.work != nil { dismissNotice() }
     }
 
     func dismissNotice() {

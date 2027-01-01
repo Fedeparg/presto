@@ -63,6 +63,8 @@ final class MiniPlayerModel {
     /// cerrada es cuando más se usa esta.
     func followNotices() async {
         guard let notices = songs()?.source.libraryNotices() else { return }
+        self.notices.dropWork()
+        defer { self.notices.dropWork() }
         for await notice in notices { show(notice) }
     }
 

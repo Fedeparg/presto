@@ -380,6 +380,41 @@ struct PlayerBarModelTests {
         let cancel = PlayerKeyGuard.cancelling(period, in: window)
         #expect(cancel?.characters == "\u{1b}" && cancel?.windowNumber == sheet.windowNumber && cancel?.modifierFlags.contains(.command) == false)
         #expect(PlayerKeyGuard.cancelling(period, in: sheet) != nil)
+        // En un teclado francés el punto se escribe con Mayúsculas, y el menú lo toma igual.
+        #expect(try PlayerKeyGuard.cancelling(key(".", [.command, .shift]), in: window) != nil && PlayerKeyGuard.cancelling(key(".", [.command, .option]), in: window) == nil)
+    }
+
+    /// Con la ventana principal cerrada siguen los menús y puede haber un diálogo en otra, como el de cerrar sesión en Ajustes.
+    @Test func theKeyboardIsWatchedWithTheMainWindowClosed() {
+        PlayerKeyGuard.shared.start()
+        defer { PlayerKeyGuard.shared.stop() }
+        let root = RootModel(source: EmptySource(), initialRoute: .home, player: PlayerBarModel(), isDebugPanelVisible: false, defaults: .temporary())
+        root.start()
+        root.stop()
+        #expect(PlayerKeyGuard.shared.isWatching)
+    }
+
+    /// La descripción de un álbum sale en una ventana emergente: también es algo que cancelar.
+    @Test func commandPeriodClosesAPopover() async throws {
+        let text = Array(repeating: "Un álbum inventado que cuenta una temporada en un pueblo sin mar.", count: 30).joined(separator: " ")
+        let page = Mounted(DetailDescription(title: "Disco", text: text).frame(width: 300), size: CGSize(width: 400, height: 300), isAccessible: true)
+        let keys = PlayerKeyGuard()
+        keys.start()
+        defer {
+            keys.stop()
+            page.close()
+            page.window.close()
+        }
+        page.window.setFrameOrigin(CGPoint(x: -3000, y: -3000))
+        page.window.orderBack(nil)
+        let period = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: 0, context: nil, characters: ".", charactersIgnoringModifiers: ".", isARepeat: false, keyCode: 47))
+        #expect(!keys.cancel(period, in: page.window), "sin nada abierto, «Detener»")
+        await page.settle(20)
+        try #require(page.element(L10n.descriptionShowAll.text)).press()
+        #expect(await page.until { page.window.childWindows?.isEmpty == false })
+        #expect(keys.cancel(period, in: page.window))
+        #expect(await page.until { page.window.childWindows?.isEmpty != false })
+        #expect(!keys.cancel(period, in: page.window), "cerrada, la tecla vuelve a ser la del menú")
     }
 
     @Test func onlyAlbumsPlaylistsAndStationsPlayFromTheirCard() {

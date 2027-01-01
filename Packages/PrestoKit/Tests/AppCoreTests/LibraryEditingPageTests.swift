@@ -507,8 +507,9 @@ struct LibraryEditingPageTests {
         try await app.store.library.write { _ = try $0.save([LibraryPlaylistRecord(id: "p.1", name: "Corta", canEdit: true, catalogID: "pl.corta")]) }
         let shared = LibraryTarget.card(MediaCard(id: "pl.corta", title: "Corta", route: .playlist(id: "pl.corta", library: false)))
         #expect(app.pages.libraryMenu(for: shared)?.playlists?.map(\.id) == ["p.2", "p.3"], "tampoco si llega por su identificador del catálogo")
+        #expect([ownPlaylist, shared].allSatisfy { app.pages.libraryMenu(for: $0)?.isSuggestedLess == nil }, "lo propio no se sugiere")
         let other = try #require(app.pages.libraryMenu(for: catalogPlaylist))
-        #expect(other.membership == .canAdd && !other.canRename && !other.isOwnPlaylist && other.playlists?.count == 3)
+        #expect(other.membership == .canAdd && !other.canRename && !other.isOwnPlaylist && other.playlists?.count == 3 && other.isSuggestedLess == false)
 
         #expect(app.pages.libraryMenu(for: .card(MediaCard(id: "ra.1", title: "Emisora", route: .station(id: "ra.1")))) == nil)
         #expect(app.pages.libraryMenu(for: .card(MediaCard(id: "1", title: "Artista", route: .artist(id: "1", library: false)))) == LibraryMenuState(isFavorite: false), "un artista solo se marca")
@@ -756,6 +757,24 @@ struct SeveralSongsEditingTests {
         let told = await collect(notices) { $0.message == "fin" }.dropLast()
         let text = String(format: Strings.text(status == 403 ? "edit.addedPartly" : "edit.addedUnconfirmed"), "100", "300")
         #expect(told.count == 1 && told.first?.message.hasPrefix(text) == true && told.first?.isSpokenOnly == false, "\(told.map(\.message))")
+    }
+
+    /// Las que no se pueden añadir no cuentan: ni en el total que se dice, ni para saber si ya están todas.
+    @Test(arguments: [false, true]) func lasQueNoSePuedenAñadirNoCuentan(fails: Bool) async throws {
+        let sent = Shared(0)
+        let app = try await App { _ in
+            sent.withLock { $0 += 1 }
+            return .init(status: fails && sent.withLock { $0 } == 2 ? 403 : 204, body: Data())
+        }
+        let count = fails ? 150 : 100, unknown = (0..<20).map { TrackRow(id: "sin-\($0)", title: "x", artist: "y") }
+        let notices = app.pages.libraryNotices()
+        app.pages.editLibrary(.addToPlaylist(id: "p.3"), on: catalogRows(count) + unknown, in: .librarySongs)
+        await app.editor.idle()
+        #expect(try titles(app, "p.3").count == 100 && app.writes.count == (fails ? 2 : 1))
+        app.editor.hub.send("fin")
+        let told = await collect(notices) { $0.message == "fin" }.dropLast().map(\.message)
+        let text = fails ? String(format: Strings.text("edit.addedPartly"), "100", "150") : LibraryNotice.playlistChanged("Vacía", added: true).message
+        #expect(told.count == 1 && told.first?.hasPrefix(text) == true, "\(told)")
     }
 
     /// Lo mismo con una nueva: se queda con las que han entrado.
