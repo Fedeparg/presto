@@ -144,6 +144,16 @@ struct PageLayoutTests {
         #expect(memory.layout(width: 1205, textScale: 1) == before && memory.layout(width: 1205, textScale: 1) == before)
         #expect(memory.layout(width: 1195, textScale: 1).columns == 6)
     }
+
+    /// Con el panel abierto hay las mismas tarjetas, más pequeñas, mientras quepan: así solo encogen. De golpe, como lo
+    /// hace la ventana, y a pasos.
+    @MainActor @Test(arguments: [1326, 1205, 900] as [CGFloat]) func thePanelKeepsTheColumns(width: CGFloat) {
+        let memory = PageLayoutMemory()
+        let before = memory.layout(width: width, textScale: 1)
+        let now = memory.layout(width: width - 270, textScale: 1, hasPanel: true)
+        #expect(now.columns == before.columns && now.cardSide < before.cardSide && now.cardSide >= 116, "\(before.columns) → \(now.columns), \(now.cardSide)")
+        #expect(memory.layout(width: width, textScale: 1) == before)
+    }
 }
 
 struct UniqueItemsTests {

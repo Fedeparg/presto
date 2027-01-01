@@ -72,15 +72,18 @@ struct PageLayout: Hashable, Sendable {
 
     /// Con el texto ampliado hay menos tarjetas y más anchas, y las columnas de texto se juntan antes.
     ///
-    /// - Parameter previous: dónde estaba la página antes de este ancho. Quien la sigue es `PageLayoutMemory`.
-    init(width: CGFloat, textScale: CGFloat = 1, after previous: Tier? = nil) {
+    /// - Parameters:
+    ///   - previous: dónde estaba la página antes de este ancho. Quien la sigue es `PageLayoutMemory`.
+    ///   - keeping: cómo estaba antes de abrir un panel. Como en Música, siguen siendo las mismas tarjetas, más pequeñas,
+    ///     mientras quepan.
+    init(width: CGFloat, textScale: CGFloat = 1, after previous: Tier? = nil, keeping: Tier? = nil) {
         self.width = width
         // La página más estrecha es la de la ventana mínima con un panel abierto. Más pequeña solo es un
         // momento, mientras se coloca la ventana.
         let full = max(Self.minimumSide, width - 2 * Self.margin)
         let available = max(Self.minimumSide, width - Self.margin - Self.peek)
         // Lo que cambia con el ampliado es cuántas pequeñas caben.
-        let largeCount = Self.count(width: width, after: previous?.largeCount)
+        let largeCount = max(Self.count(width: width, after: previous?.largeCount), keeping?.largeCount ?? 0)
         let gap: CGFloat = largeCount < 5 ? 16 : 20
         // Los lados crecen menos que el texto, o ampliado no cabría más que una.
         let growth = 1 + (textScale - 1) / 4
@@ -92,7 +95,7 @@ struct PageLayout: Hashable, Sendable {
             return pitch(count) - gap >= least + margin
         }
 
-        let count = Self.count(width: width / growth, after: previous?.count)
+        let count = max(Self.count(width: width / growth, after: previous?.count), keeping?.count ?? 0)
         var columns = count
         while columns > 1, !fits(CGFloat(columns), Self.minimumSide * growth, before: previous.map { CGFloat($0.columns) }) { columns -= 1 }
         let cardSide = columns > 1 ? side(CGFloat(columns)) : min(full, Self.singleSide * growth).rounded(.down)
@@ -154,7 +157,7 @@ final class PageLayoutMemory {
         }
         if let last, last.layout.width == width, last.textScale == textScale { return last.layout }
         let isNear = last.map { $0.textScale == textScale && abs($0.layout.width - width) < Self.jump } == true
-        let layout = PageLayout(width: width, textScale: textScale, after: isNear ? last?.layout.tier : nil)
+        let layout = PageLayout(width: width, textScale: textScale, after: isNear ? last?.layout.tier : nil, keeping: hasPanel ? beforePanel?.layout.tier : nil)
         last = (layout, textScale)
         return layout
     }

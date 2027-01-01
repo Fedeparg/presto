@@ -97,10 +97,17 @@ private struct PanelInspector<Panel: View>: ViewModifier {
             .inspector(isPresented: Binding { presentation.isPresented } set: { report($0) }) {
                 panel.onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { [column] in column.minX = $0 }
             }
-            .onChange(of: root.isPanelVisible, initial: true) { presentation.want(root.isPanelVisible) }
+            .onChange(of: root.isPanelVisible, initial: true) { atOnce { presentation.want(root.isPanelVisible) } }
             // Tras una respuesta atrasada. Aquí el sistema ya ha pintado con su valor, así que
             // el nuevo es un cambio; puesto a la vez que el suyo, no se enteraría.
-            .onChange(of: presentation) { presentation.insist() }
+            .onChange(of: presentation) { atOnce { presentation.insist() } }
+    }
+
+    /// El movimiento lo pone `PanelMotion`: animado por el sistema, recolocaba la página en cada fotograma.
+    private func atOnce(_ change: () -> Void) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction, change)
     }
 
     private func report(_ isVisible: Bool) {
