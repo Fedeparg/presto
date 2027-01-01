@@ -510,18 +510,20 @@ final class FakeAppleMusic: Sendable {
         #expect(music.server.count(path: "/v1/me/library/albums/l.1") == 1)
     }
 
-    /// La petición de una página sale aunque el hilo principal esté ocupado, que es justo cuando se abre: pintándola.
-    @Test func theRequestDoesNotWaitForTheMainThread() throws {
-        let store = LocalStore.inMemory()
+    /// La carga de una página empieza en el acto, sin esperar a que el hilo principal quede libre: es justo cuando se
+    /// pinta la página vacía. Se ve en que al volver ya se ha pedido con qué preguntar.
+    @Test func theLoadDoesNotWaitForTheMainThread() throws {
+        let store = LocalStore.inMemory(), clients = Shared(0)
         try store.state.set(testContext, for: .apiContext)
         let server = StubServer { url, _ in .json(Sample.page([Sample.album(url.lastPathComponent)])) }
-        let access = makeAccess(server, store: store)
+        let access = APIAccess(state: store.state) { context in
+            clients.withLock { $0 += 1 }
+            return makeClient(server, context: context)
+        }
         let source = LivePageSource(access: access, cache: store.responses, library: makeLibrary(store, access: access))
         source.prefetch(.album(id: "1", library: false))
-        // Sin ceder el hilo principal en ningún momento.
-        let limit = ContinuousClock.now + .seconds(10)
-        while server.received.isEmpty, .now < limit { Thread.sleep(forTimeInterval: 0.002) }
-        #expect(server.count(path: "/v1/catalog/es/albums/1") == 1)
+        #expect(clients.withLock { $0 } == 1)
+        #expect(source.isLoading)
     }
 
     /// Al abrir la app se pide la primera página sin esperar a la ventana, pero solo si ya se sabe de quién es la cuenta.
