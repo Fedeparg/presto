@@ -125,11 +125,6 @@ extension SidebarRowSize {
         }
     }
 
-    /// Lo justo para la sección más larga, «Añadido recientemente», también marcada, que va en negrita, y con
-    /// las barras de desplazamiento siempre a la vista, que es lo normal con un ratón y quitan 18 puntos. No
-    /// crece con el texto de la app: ampliado, el nombre pasa a la línea siguiente.
-    var columnWidth: CGFloat { self == .large ? 260 : 238 }
-
     /// Lado de las miniaturas según «Tamaño de los iconos de la barra lateral», en Ajustes del Sistema.
     /// La lista ya cambia sola el texto, los símbolos y el alto de las filas. En el mediano, el de Música.
     var thumbnailSide: CGFloat {

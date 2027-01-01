@@ -7,7 +7,6 @@ import SwiftUI
 public struct RootView: View {
     @State private var root: RootModel
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.sidebarRowSize) private var rowSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(TextSize.key) private var textSize = TextSize.standard
     private let player: PlayerBarModel?
@@ -33,7 +32,7 @@ public struct RootView: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { [root] in root.sidebarWidth = $0 }
                 .background { SidebarFoldsInPlace() }
                 // Lo último: con algo por fuera, el sistema no lo encuentra y la columna encoge.
-                .navigationSplitViewColumnWidth(min: rowSize.columnWidth, ideal: rowSize.columnWidth, max: 320)
+                .navigationSplitViewColumnWidth(min: SidebarWidth.standard, ideal: SidebarWidth.standard, max: 320)
         } detail: {
             ContentArea(root: root)
                 // Se repite en cada pieza: la página, el panel y la barra se alojan aparte y no lo heredan.
