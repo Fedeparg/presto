@@ -39,19 +39,22 @@ private final class FakeCities: CitySearching {
     var known: [(name: String, detail: String, zone: ConcertZone)] = [("Puerto Claro", "Costa Inventada", .city), ("Puerto Viejo", "Costa Inventada", .other)]
     var fails = false
     private(set) var asked: [String] = []
-    /// Lo que espera contestación, si no contesta en el acto.
+    /// No contesta hasta `release()`. Como Mapas, solo atiende a la última pregunta: la siguiente cancela la espera,
+    /// aunque sea la misma.
     var waits = false
-    private var waiting: [CheckedContinuation<Void, Never>] = []
+    private var waiting: CheckedContinuation<Void, any Error>?
 
     func release() {
         waits = false
-        waiting.forEach { $0.resume() }
-        waiting = []
+        waiting?.resume()
+        waiting = nil
     }
 
     func suggestions(for text: String) async throws -> [CitySuggestion] {
         asked.append(text)
-        if waits { await withCheckedContinuation { waiting.append($0) } }
+        waiting?.resume(throwing: CancellationError())
+        waiting = nil
+        if waits { try await withCheckedThrowingContinuation { waiting = $0 } }
         if fails { throw CocoaError(.featureUnsupported) }
         return known.enumerated().filter { $1.name.localizedStandardContains(text) }.map { CitySuggestion(id: $0, title: $1.name, detail: $1.detail) }
     }
@@ -371,6 +374,49 @@ struct ConcertLocationTests {
         #expect(rig.cities.asked == ["puerto", "puerto v", "puerto"])
         finder.text = "xqz"
         #expect(await finder.submit() == nil && finder.problem == .nothingFound)
+    }
+
+    /// Con Intro y la pausa de escribir a la vez se pregunta una sola vez, sea cual sea la primera.
+    @Test(arguments: [true, false])
+    func introYLaPausaEsperanLaMismaRespuesta(introFirst: Bool) async {
+        let rig = Rig()
+        defer { rig.close() }
+        let finder = rig.location.finder
+        var heard: [String] = []
+        finder.say = { heard.append($0) }
+        rig.cities.waits = true
+        finder.text = "puerto"
+        let (pause, end) = AsyncStream<Void>.makeStream()
+        let typing = Task { await finder.textChanged { for await _ in pause { break } } }
+        await rig.settle()
+        if !introFirst { end.yield() }
+        await rig.settle()
+        let enter = Task { await finder.submit() }
+        await rig.settle()
+        if introFirst { end.yield() }
+        await rig.settle()
+        rig.cities.release()
+        #expect(await enter.value?.zone == .city, "Intro no elige nada")
+        await typing.value
+        #expect(rig.cities.asked == ["puerto"] && heard == [L10n.concertsCityMany.text("2")])
+    }
+
+    /// Lo escrito es justo el nombre de la ciudad: el campo no cambia al elegirla, y la pausa sigue.
+    @Test func trasElegirConIntroLaPausaNoMandaLaCiudadAMapas() async {
+        let rig = Rig()
+        defer { rig.close() }
+        let finder = rig.location.finder
+        finder.text = "Puerto Claro, Costa Inventada"
+        rig.cities.known[0].name = "Puerto Claro, Costa Inventada"
+        rig.cities.known[0].detail = ""
+        let (pause, end) = AsyncStream<Void>.makeStream()
+        let typing = Task { await finder.textChanged { for await _ in pause { break } } }
+        await rig.settle()
+        rig.location.setCity(await finder.submit())
+        #expect(rig.location.city?.name == finder.text)
+        end.yield()
+        await typing.value
+        #expect(rig.cities.asked.count == 1 && finder.suggestions.isEmpty)
     }
 
     @Test func siSeSigueEscribiendoTrasIntroNoSeEligeNada() async {
