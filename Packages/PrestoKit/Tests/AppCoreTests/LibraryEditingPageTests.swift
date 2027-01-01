@@ -507,8 +507,9 @@ struct LibraryEditingPageTests {
         try await app.store.library.write { _ = try $0.save([LibraryPlaylistRecord(id: "p.1", name: "Corta", canEdit: true, catalogID: "pl.corta")]) }
         let shared = LibraryTarget.card(MediaCard(id: "pl.corta", title: "Corta", route: .playlist(id: "pl.corta", library: false)))
         #expect(app.pages.libraryMenu(for: shared)?.playlists?.map(\.id) == ["p.2", "p.3"], "tampoco si llega por su identificador del catálogo")
+        #expect([ownPlaylist, shared].allSatisfy { app.pages.libraryMenu(for: $0)?.isSuggestedLess == nil }, "lo propio no se sugiere")
         let other = try #require(app.pages.libraryMenu(for: catalogPlaylist))
-        #expect(other.membership == .canAdd && !other.canRename && !other.isOwnPlaylist && other.playlists?.count == 3)
+        #expect(other.membership == .canAdd && !other.canRename && !other.isOwnPlaylist && other.playlists?.count == 3 && other.isSuggestedLess == false)
 
         #expect(app.pages.libraryMenu(for: .card(MediaCard(id: "ra.1", title: "Emisora", route: .station(id: "ra.1")))) == nil)
         #expect(app.pages.libraryMenu(for: .card(MediaCard(id: "1", title: "Artista", route: .artist(id: "1", library: false)))) == LibraryMenuState(isFavorite: false), "un artista solo se marca")

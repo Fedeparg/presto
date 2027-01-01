@@ -96,10 +96,12 @@ extension LibraryEditor {
                 let saved = try? store.playlist(id: key.id)
                 let member = try? store.membership(ofPlaylist: key), isMember = member != nil
                 let isOwn = saved?.canEdit == true
+                // También si la tarjeta la nombra por su identificador del catálogo.
+                let isMine = isOwn || member.flatMap { try? store.playlist(id: $0.id) }?.canEdit == true
                 return LibraryMenuState(
                     membership: isMember ? .canRemove : key.catalogID != nil ? .canAdd : nil,
                     isFavorite: key.catalogID != nil || key.id.hasPrefix(MusicID.playlist) ? (try? store.isFavorite(.playlist, key)) ?? false : nil,
-                    isSuggestedLess: isSuggestedLess(.playlist, key),
+                    isSuggestedLess: isMine ? nil : isSuggestedLess(.playlist, key),
                     // A sí misma, no: tampoco si la tarjeta la nombra por su identificador del catálogo.
                     playlists: choices.filter { $0.id != member?.id ?? key.id }, canRename: isOwn, isOwnPlaylist: isOwn, pin: pinState(member?.id ?? key.id, prefix: MusicID.playlist, canPin: isMember)
                 )
