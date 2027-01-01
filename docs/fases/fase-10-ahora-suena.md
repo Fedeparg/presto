@@ -28,6 +28,10 @@ No sirve `CATransition` de tipo `moveIn` o `reveal` sobre la ventana, que sería
 
 Con «Reducir movimiento», el fundido de siempre.
 
+## La etapa se avisa ya puesta
+
+`@Observable` avisa antes de guardar el valor. SwiftUI suele repintar más tarde, pero si tiene otra transacción pendiente la vuelca en ese mismo aviso, y pinta con lo de antes. Pasaba en unos arranques y en otros no: al llegar la hoja, el hueco que el panel deja en la barra de título no se enteraba, y el volumen quedaba corrido 270 puntos. `NowPlayingMotion.stage` guarda primero y avisa después. El hueco, además, lo quita y lo pone ella misma a la vez que esconde la barra: el volumen y el hueco los pintan dos árboles de SwiftUI distintos, y podían no ir en el mismo fotograma.
+
 ## Con ⌘, en su propia ventana
 
 También lo ha pedido el dueño: es lo que hace Música. Con el ratón encima, al pulsar ⌘ el símbolo pasa a ser un cuadrado con una flecha (`arrow.up.right.square`) y la ayuda dice «Abrir en una ventana nueva». El teclado solo se mira mientras el ratón está encima (`CommandKeyReader`). Para VoiceOver es una acción de la carátula.
@@ -42,7 +46,7 @@ La ventana (`NowPlayingWindow.swift`) enseña lo mismo que la de dentro, y la pr
 
 ## Comprobar
 
-`PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=now-playing swift run -c release UIPreview` abre y cierra con la página sola, con el panel de la letra y con la cola, y mira en capturas seguidas que la hoja va de un borde al otro sin saltos ni nada suelto. También abre, estira, cierra y reabre la ventana aparte. Con `PRESTO_SELFTEST_SHOTS=carpeta` las guarda.
+`PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=now-playing swift run -c release UIPreview` abre y cierra con la página sola, con el panel de la letra y con la cola, y mira en capturas seguidas que la hoja va de un borde al otro sin saltos ni nada suelto. También abre, estira, cierra y reabre la ventana aparte. Y comprueba que los controles de arriba quedan en el mismo sitio con un panel abierto, sin él y con la página recién abierta. Con `PRESTO_SELFTEST_SHOTS=carpeta` las guarda.
 
 De la orden al primer movimiento, en capturas, con el Mac ocupado compilando (release, tres veces cada una):
 

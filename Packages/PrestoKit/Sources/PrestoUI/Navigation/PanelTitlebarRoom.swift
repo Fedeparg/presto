@@ -11,16 +11,13 @@ struct PanelTitlebarRoom: View {
     let root: RootModel
     @Environment(\.textScale) private var textScale
 
-    /// Con la letra a pantalla completa no se ve el panel, y el hueco le correría el volumen hacia dentro.
-    private var hasRoom: Bool { root.isPanelVisible && !root.nowPlaying.covers }
-
-    var body: some View { Room(width: hasRoom ? root.panelWidth(textScale: textScale) : 0) }
+    var body: some View { Room(width: root.isPanelVisible ? root.panelWidth(textScale: textScale) : 0) }
 
     private struct Room: NSViewRepresentable {
         let width: CGFloat
 
         func makeNSView(context: Context) -> Finder { Finder() }
-        func updateNSView(_ view: Finder, context: Context) { view.accessory.width = width }
+        func updateNSView(_ view: Finder, context: Context) { view.accessory.room = width }
         static func dismantleNSView(_ view: Finder, coordinator: ()) { view.accessory.removeFromParent() }
     }
 
@@ -37,9 +34,15 @@ struct PanelTitlebarRoom: View {
     }
 
     final class Accessory: NSTitlebarAccessoryViewController {
-        var width: CGFloat {
-            get { view.frame.width }
-            set { if width != newValue { view.setFrameSize(NSSize(width: newValue, height: view.frame.height)) } }
+        /// Lo que mide el panel.
+        var room: CGFloat = 0 { didSet { resize() } }
+        /// «Ahora suena» tapa el panel, y el hueco le correría el volumen hacia dentro. Lo dice `NowPlayingMotion` en la misma
+        /// vuelta en la que esconde la barra: por SwiftUI podía llegar un fotograma después que el volumen.
+        var isCovered = false { didSet { resize() } }
+
+        private func resize() {
+            let width = isCovered ? 0 : room
+            if view.frame.width != width { view.setFrameSize(NSSize(width: width, height: view.frame.height)) }
         }
 
         init() {

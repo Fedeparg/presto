@@ -39,6 +39,7 @@ enum NowPlayingSelfTest {
             await SelfTest.pause(900)
         }
         for (name, times) in latencies.sorted(by: { $0.key < $1.key }) { print("  de la orden al primer movimiento, \(name): \(times.map { "\(Int($0 * 1000))" }.joined(separator: " ")) ms") }
+        await justOpened()
         await turningAround()
     }
 
@@ -122,6 +123,23 @@ enum NowPlayingSelfTest {
         await SelfTest.pause(900)
     }
 
+    /// Los botones de una página llegan a la barra después que ella: con la hoja subiendo, y con la hoja bajando.
+    private static func justOpened() async {
+        for (round, id) in ["5", "3", "5"].enumerated() {
+            let rising = await record {
+                UIAutomation.open(.album(id: id, library: false))
+                UIAutomation.toggleLyricsFullScreen()
+            }
+            save(rising, "recién abierta, subiendo-\(round)")
+            if let end = rising.last.map({ Rows($0.image) }), let open { SelfTest.check("con la página recién abierta, los controles de arriba quedan en su sitio", end.edge(against: open) > 60) }
+            let falling = await record { UIAutomation.open(.album(id: id == "5" ? "3" : "5", library: false)) }
+            save(falling, "recién abierta, bajando-\(round)")
+            await SelfTest.pause(900)
+            guard let end = falling.last.map({ Rows($0.image) }), let later = WindowSnapshot.quickImage(windowNumber: SelfTest.window.windowNumber).map(Rows.init) else { return SelfTest.skip("abrir una página desde «Ahora suena»", "el sistema no da capturas") }
+            SelfTest.check("abrir una página desde «Ahora suena» lo baja, y la barra queda como va a estar", !UIAutomation.isLyricsFullScreen && end.edge(against: later) > 60)
+        }
+    }
+
     /// A medio camino, otra vez: vuelve desde donde está.
     private static func turningAround() async {
         guard let before = WindowSnapshot.quickImage(windowNumber: SelfTest.window.windowNumber).map(Rows.init) else { return SelfTest.skip("cambiar de idea a medio camino", "el sistema no da capturas") }
@@ -140,6 +158,9 @@ enum NowPlayingSelfTest {
         SelfTest.check("a medio camino vuelve sin llegar arriba ni saltar (\(highest) de \(before.height))", highest > 0 && highest < before.height && isSorted(edges[...turn].reversed()) && isSorted(Array(edges[turn...])) && edges.last == before.height)
     }
 
+    /// Cómo queda abierta la primera vez, sin ningún panel.
+    private static var open: Rows?
+
     private static func check(_ shots: [Shot], isOpening: Bool, _ name: String, _ round: Int) {
         save(shots, "\(name)-\(round)")
         // Lo que había al abrir, y lo que queda al cerrar: por encima del borde de la hoja, nada puede ser distinto.
@@ -149,7 +170,10 @@ enum NowPlayingSelfTest {
         SelfTest.check("\(name): la hoja va de un borde al otro sin saltos ni nada suelto", isSorted(isOpening ? edges.reversed() : edges) && edges.first == starts && edges.last == page.height - starts)
         if edges.last != page.height - starts || !isSorted(isOpening ? edges.reversed() : edges) { print("    \(zip(shots, edges).map { "\(Int($0.at * 1000)):\($1)" }.joined(separator: " "))") }
         if let moved = zip(shots, edges).first(where: { $1 != starts })?.0 { latencies[name, default: []].append(moved.at) }
-        guard isOpening, let arrived = shots.first(where: { $0.at > 0.8 }), let last = shots.last else { return }
+        guard isOpening, let end = shots.last.map({ Rows($0.image) }) else { return }
+        // Con un panel debajo o sin él, arriba queda lo mismo: el volumen no se corre.
+        if let open { SelfTest.check("\(name): los controles de arriba quedan en su sitio", end.edge(against: open) > 60) } else { open = end }
+        guard let arrived = shots.first(where: { $0.at > 0.8 }), let last = shots.last else { return }
         // Al llegar, sus controles pasan de la hoja a la barra de título.
         SelfTest.check("\(name): al llegar no cambia nada de la barra de título", Rows(arrived.image).edge(against: Rows(last.image)) > 60)
     }

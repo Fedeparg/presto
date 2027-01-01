@@ -12,7 +12,19 @@ import SwiftUI
 final class NowPlayingMotion {
     enum Stage { case closed, rising, open, falling }
 
-    private(set) var stage = Stage.closed
+    /// Se avisa con ella ya puesta. `@Observable` avisa antes, y SwiftUI, si tiene otra transacción pendiente, repinta en ese
+    /// momento: lo de debajo se quedaba con la etapa anterior.
+    private(set) var stage: Stage {
+        get {
+            access(keyPath: \.stage)
+            return current
+        }
+        set {
+            current = newValue
+            withMutation(keyPath: \.stage) {}
+        }
+    }
+    @ObservationIgnored private var current = Stage.closed
 
     /// Existe, aunque se esté yendo.
     var isMounted: Bool { stage != .closed }
@@ -152,11 +164,14 @@ final class NowPlayingMotion {
         toolbar.clipsToBounds = true
     }
 
-    /// Escondida no se ve, ni la alcanzan el ratón, el teclado o VoiceOver.
+    /// La barra, y el hueco que le deja el panel. Escondida no se ve, ni la alcanzan el ratón, el teclado o VoiceOver.
     private func hideToolbar(_ isHidden: Bool) {
         if isHidden { hiddenToolbar = toolbar }
         hiddenToolbar?.isHidden = isHidden
         isToolbarHidden = isHidden && hiddenToolbar != nil
+        // Sin barra de título, preguntar por ellos cierra la app.
+        guard let window, window.styleMask.contains(.titled) else { return }
+        for case let accessory as PanelTitlebarRoom.Accessory in window.titlebarAccessoryViewControllers { accessory.isCovered = isHidden }
     }
 
     private func stopAnimating() {
