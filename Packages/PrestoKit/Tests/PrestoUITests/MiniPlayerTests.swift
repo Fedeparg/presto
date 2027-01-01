@@ -348,6 +348,20 @@ extension MountedTests {
         /// El control que tiene el foco del teclado, por su nombre.
         private func focused(in mounted: Mounted) -> String? { mounted.elements.first { $0.isFocused && !$0.label.isEmpty }?.label }
 
+        @Test("Con la ilustración grande la ventana es oscura con cualquier apariencia, y pequeña sigue la del sistema")
+        func theLargeWindowIsDark() async throws {
+            for hidesArtwork in [false, true] {
+                let defaults = UserDefaults.temporary(), model = MiniPlayerModel(player: player, isLyricsShownElsewhere: { false })
+                defaults.set(hidesArtwork, forKey: MiniPlayerSettings.hidesArtworkKey)
+                let mounted = Mounted(MiniPlayerView(model: model).defaultAppStorage(defaults), size: CGSize(width: 320, height: 320))
+                defer { mounted.close() }
+                mounted.window.appearance = NSAppearance(named: .aqua)
+                await mounted.settle(10)
+                let content = try #require(mounted.window.contentView)
+                #expect(content.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == (hidesArtwork ? .aqua : .darkAqua))
+            }
+        }
+
         private func large(_ cover: MiniPlayerCover, _ look: @MainActor (Mounted) async throws -> Void) async throws {
             UIAutomation.simulatesHover = true
             defer { UIAutomation.simulatesHover = false }

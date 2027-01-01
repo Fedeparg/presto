@@ -292,12 +292,19 @@ enum MiniPlayerSelfTest {
     private static func sizes() async {
         UIAutomation.miniPlayerHidesArtwork = true
         await SelfTest.pause(500)
+        func isDark() -> Bool { mini?.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
+        let appearance = NSApp.appearance
+        NSApp.appearance = NSAppearance(named: .aqua)
+        await SelfTest.pause(200)
+        check("la fila pequeña sigue la apariencia del sistema", !isDark())
         check("sin la ilustración grande queda la fila pequeña (\(size))", size.width == 320 && size.height < 110)
         check("con el transporte a la vista", transportButtons().count == 3)
         SelfTest.shot("mini-pequeno", of: mini)
         UIAutomation.miniPlayerHidesArtwork = false
         await SelfTest.pause(500)
         check("y vuelve a crecer (\(size))", size == CGSize(width: 320, height: 320))
+        check("y a ser oscura, aunque el sistema sea claro", isDark())
+        NSApp.appearance = appearance
     }
 
     private static func onTop() async {
