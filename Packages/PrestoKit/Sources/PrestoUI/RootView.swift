@@ -101,15 +101,9 @@ private struct ContentArea: View {
         // El ancho hace falta antes de pintar la primera tarjeta, y así se conoce en la primera pasada.
         let entry = root.navigation.current
         GeometryReader { proxy in
-            let page = root.page(for: entry), width = width(measured: proxy.size.width)
+            let width = width(measured: proxy.size.width)
             if !root.removedPieces.contains(.page) {
-                PageView(page: page)
-                    .id(entry.id)
-                    .environment(\.pageLayout, layouts.layout(width: width, textScale: textScale, hasPanel: root.isPanelVisible))
-                    .environment(\.pageBreakpoints, PageBreakpoints(width: width, textScale: textScale))
-                    // Instantáneo, como hace el sistema al cambiar de sección o de página: la nueva se
-                    // ve entera en el primer fotograma y la anterior se suelta en ese momento.
-                    .transition(.identity)
+                PageStack(root: root, width: width, layout: layouts.layout(width: width, textScale: textScale, hasPanel: root.isPanelVisible), breakpoints: PageBreakpoints(width: width, textScale: textScale))
                     .onChange(of: proxy.size.width) { PageResizing.shared.changed() }
                     .steadyDragRegion()
                     // Un fijado que se saca de la barra lateral deja de estarlo.
@@ -117,8 +111,6 @@ private struct ContentArea: View {
             }
         }
         .background { PageFindField(root: root) }
-        // Cuando la página ya se ha entregado a la pantalla.
-        .onChange(of: entry.id, initial: true) { AfterCommit.run { [root] in root.updateToolbar() } }
     }
 
     /// La primera vez que se abre la columna del panel, el sistema coloca antes la página descontándole dos veces la barra
@@ -170,18 +162,20 @@ private struct PlayerOverlay: View {
     }
 }
 
+/// Lo lee todo de la página de la barra, que llega después de verse la nueva (`PageStack`): si algo saliera de
+/// `navigation`, la barra se colocaría en el mismo fotograma que la página, y cuesta tanto como ella.
 private struct HistoryToolbar: ToolbarContent {
     let root: RootModel
 
     var body: some ToolbarContent {
-        if root.navigation.canGoBack, !root.nowPlaying.removesPageButtons {
+        if let page = root.toolbarPage, page.hasPageBehind, !root.nowPlaying.removesPageButtons {
             ToolbarItem(placement: .navigation) {
                 Button { root.goBack() } label: { Label(L10n.back.text, systemImage: "chevron.left") }
                     .help(L10n.back.text)
             }
         }
         // En Canciones el título va aquí y no en la página, como en Música: la tabla la ocupa entera.
-        if root.navigation.current.route == .librarySongs, !root.nowPlaying.removesPageButtons {
+        if root.toolbarPage?.route == .librarySongs, !root.nowPlaying.removesPageButtons {
             ToolbarItem(placement: .navigation) {
                 Text(verbatim: L10n.songs.text).prestoFont(.title3.weight(.semibold)).foregroundStyle(.secondary).fixedSize().accessibilityAddTraits(.isHeader)
             }

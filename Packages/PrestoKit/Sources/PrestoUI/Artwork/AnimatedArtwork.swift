@@ -24,6 +24,7 @@ private struct AnimatedArtwork: ViewModifier {
     @Environment(\.displayScale) private var displayScale
     @Environment(\.motionAccessibility) private var accessibility
     @Environment(\.appearsActive) private var appearsActive
+    @Environment(\.isPageShown) private var isPageShown
     @State private var motion = MotionPlayer(spot: .unseen)
     @State private var isOnScreen = false
 
@@ -31,7 +32,7 @@ private struct AnimatedArtwork: ViewModifier {
         MotionConditions(
             hasVideo: source != nil, isEnabled: settings.isEnabled, accessibility: accessibility,
             isLowPower: settings.isLowPower, isMemoryShort: settings.isMemoryShort,
-            isOnScreen: isOnScreen, isWindowVisible: (root.isWindowVisible || settings.treatsWindowAsVisible) && !root.isLyricsFullScreen, isAppActive: appearsActive || settings.treatsAppAsActive
+            isOnScreen: isOnScreen && isPageShown, isWindowVisible: (root.isWindowVisible || settings.treatsWindowAsVisible) && !root.isLyricsFullScreen, isAppActive: appearsActive || settings.treatsAppAsActive
         ).plan
     }
 
@@ -68,7 +69,7 @@ private struct AnimatedArtwork: ViewModifier {
                     .frame(width: size.width, height: size.height + PageLayout.playerClearance)
                     .onScrollVisibilityChange(threshold: 0.1) { isVisible in
                         isOnScreen = isVisible
-                        move { $0.isOnScreen = isVisible }
+                        move { $0.isOnScreen = isVisible && isPageShown }
                     }
                     .onScrollVisibilityChange(threshold: 0.5) { isMostly in move { $0.isMostlyOnScreen = isMostly } }
                     .onGeometryChange(for: CGPoint.self) { $0.frame(in: .named(PageSpace.name)).origin } action: { origin in
@@ -78,6 +79,7 @@ private struct AnimatedArtwork: ViewModifier {
                     .accessibilityHidden(true)
             }
             .onChange(of: source) { motion.reset() }
+            .onChange(of: isPageShown) { move { $0.isOnScreen = isOnScreen && isPageShown } }
             .task(id: Trigger(source: source, plan: plan, turn: motion.turn)) { await follow(plan) }
             .onDisappear { motion.reset() }
     }
