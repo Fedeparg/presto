@@ -280,6 +280,7 @@ final class RootModel {
             updateLyricsPresentation()
             // Con movimiento propio las columnas se colocan de una vez: la que vuelve no espera a que se vaya la otra.
             makeRoomForPanel(isPanelGone: !isPanelVisible && panelMotion.canAnimate)
+            tellPanels()
         }
         panelMotion.settle()
         guard leavingPanel != nil else { return }
@@ -322,7 +323,19 @@ final class RootModel {
         panelMotion.panel(reducesMotion: reducesMotion) {
             sidebarVisibility = isShown ? .automatic : .detailOnly
             panelMotion.awaits(.sidebar, isShown: isShown)
+            tellPanels()
         }
+    }
+
+    /// Lo avisa otra vez, ya cambiado. `@Observable` avisa antes de guardar y SwiftUI, si tiene otra transacción pendiente, repinta
+    /// en ese mismo aviso: quien lo hace se queda con lo de antes, como el hueco de la barra con el panel ya cerrado. Lo que aún
+    /// no se ha repintado no lo hace dos veces.
+    private func tellPanels() {
+        withMutation(keyPath: \.isQueueVisible) {}
+        withMutation(keyPath: \.isLyricsVisible) {}
+        withMutation(keyPath: \.leavingPanel) {}
+        withMutation(keyPath: \.sidebarVisibility) {}
+        withMutation(keyPath: \.isLyricsFullScreen) {}
     }
 
     /// La columna del panel ha acabado de irse.
@@ -391,6 +404,7 @@ final class RootModel {
         nowPlaying.show(!isLyricsFullScreen, reducesMotion: reducesMotion) {
             isLyricsFullScreen.toggle()
             updateLyricsPresentation()
+            tellPanels()
         }
     }
 
