@@ -540,6 +540,19 @@ struct AudioServiceTests {
         expect("X", 61...64, playing: true)
     }
 
+    @Test("«Siguiente» que no ha vuelto, otra lista y «siguiente» desde fuera: se recoge, que ese salto era de la cola de antes")
+    func outsideChangeWithANextStillOut() async {
+        await start()
+        service.nextTime = .seconds(20)
+        engine.skipToNext()
+        await clock.advance(milliseconds: 50)
+        engine.play(tracks("XYZ"))
+        await clock.advance(by: .seconds(5))
+        service.changeOutside(by: 1)
+        await clock.advance(milliseconds: 100)
+        expect("Y", 0...1, playing: true)
+    }
+
     @Test("Mover la barra casi al final mientras carga: se da por buena sin esperar a una confirmación que no cabe")
     func seekToTheEndWhileLoading() async {
         engine.play(tracks("ABCDE"))
@@ -1065,6 +1078,22 @@ struct AudioServiceTests {
             #expect(engine.position >= 80 && engine.position < 81)
         }
         #expect(engine.status == .paused)
+    }
+
+    @Test("Mover, pausar y que se cierre el servicio antes de que diga por dónde va: recuerda el sitio pedido")
+    func crashAfterSeekingAndPausing() async {
+        await start()
+        (service.staleTime, service.pushTime) = (.milliseconds(400), .milliseconds(300))
+        engine.seek(to: 80)
+        await clock.advance(milliseconds: 50)
+        engine.pause()
+        await clock.advance(milliseconds: 50)
+        service.crash()
+        await clock.advance(by: .seconds(2))
+        #expect(engine.position >= 80 && engine.position < 81 && engine.status == .paused)
+        engine.resume()
+        await clock.advance(by: .seconds(5))
+        expect("A", 80...86, playing: true)
     }
 
     @Test("El servicio se cierra con la canción recién movida: sigue desde el sitio pedido", arguments: [150, 400], [nil, 5, 60, 200])
