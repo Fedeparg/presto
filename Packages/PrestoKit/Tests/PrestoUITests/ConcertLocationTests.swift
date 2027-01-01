@@ -198,6 +198,39 @@ struct ConcertLocationTests {
         #expect(rig.location.search?.zone == .city)
     }
 
+    /// Ni se queda escrito dónde estaba, ni vale si se devuelve enseguida: pudo irse a otro sitio entretanto.
+    @Test(arguments: [LocationPermission.denied, .undecided])
+    func retiradoConLaAppCerradaSeOlvidaDóndeEstaba(retired: LocationPermission) async {
+        let rig = Rig(.granted)
+        defer { rig.close() }
+        rig.location.usesLocation = true
+        await rig.answer(.here)
+        #expect(rig.defaults.data(forKey: "concerts.lastLocation") != nil)
+        rig.system.permission = retired
+        rig.open()
+        #expect(rig.location.search == nil)
+        rig.location.refresh()
+        #expect(rig.defaults.data(forKey: "concerts.lastLocation") == nil)
+        rig.system.set(.granted)
+        #expect(rig.location.search == nil, "no se usa la de antes")
+        await rig.answer(.there)
+        #expect(rig.system.reads == 2 && rig.location.search?.zone == .there)
+    }
+
+    /// macOS puede tardar un momento en decir que el permiso ya estaba dado.
+    @Test func siElPermisoTardaEnSaberseNoSePierdeLaÚltima() async {
+        let rig = Rig(.granted)
+        defer { rig.close() }
+        rig.location.usesLocation = true
+        await rig.answer(.here)
+        rig.system.permission = .undecided
+        rig.open()
+        rig.system.set(.granted)
+        rig.location.refresh()
+        await rig.settle()
+        #expect(rig.location.search?.zone == .here && rig.system.reads == 1)
+    }
+
     @Test func loQueLlegaDespuésDeApagarNoVale() async {
         for turnsOff in [true, false] {
             let rig = Rig(.granted)
