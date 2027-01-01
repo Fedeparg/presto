@@ -55,11 +55,23 @@ enum PreviewConcerts {
         let defaults = UserDefaults(suiteName: file)!
         defaults.removePersistentDomain(forName: file)
         let zone = ConcertZone(code: "eycs")!
-        let reader = PreviewLocation(zone: zone, permission: state == "negada" ? .denied : state == "sin-preguntar" ? .undecided : .granted, answers: state != "buscando")
+        let reader = PreviewLocation(zone: zone, permission: state == "negada" ? .denied : state == "sin-preguntar" ? .undecided : .granted, answers: state != "buscando", place: place(state))
         let location = ConcertLocation(defaults: defaults, cities: PreviewCities()) { reader }
-        if state != "vacia" { location.setCity(city) }
+        if !["vacia", "sitio", "sitio-largo", "sin-nombre", "buscando-nombre"].contains(state) { location.setCity(city) }
         if let state, state != "vacia" { location.usesLocation = true }
         return location
+    }
+}
+
+private extension PreviewConcerts {
+    /// Cómo se llama el sitio, según `PRESTO_CONCERTS`. Sin valor no contesta nunca.
+    static func place(_ state: String?) -> Result<String, CocoaError>? {
+        switch state {
+        case "sin-nombre": .failure(CocoaError(.featureUnsupported))
+        case "buscando-nombre": nil
+        case "sitio-largo": .success("San Telmo de Arriba de la Ribera Alta, Costa Inventada del Norte")
+        default: .success("Villa Serena, Tierra Adentro")
+        }
     }
 }
 
@@ -69,17 +81,23 @@ private final class PreviewLocation: LocationReading {
     private let zone: ConcertZone
     private let answers: Bool
     private let permission: LocationPermission
+    private let place: Result<String, CocoaError>?
     /// Como macOS, contesta después y no en el acto.
     var onPermissionChange: ((LocationPermission) -> Void)? {
         didSet { Task { [weak self] in if let self { onPermissionChange?(permission) } } }
     }
 
-    init(zone: ConcertZone, permission: LocationPermission, answers: Bool) { (self.zone, self.permission, self.answers) = (zone, permission, answers) }
+    init(zone: ConcertZone, permission: LocationPermission, answers: Bool, place: Result<String, CocoaError>?) {
+        (self.zone, self.permission, self.answers, self.place) = (zone, permission, answers, place)
+    }
 
     func ask() {}
-    func read() async throws -> ConcertZone {
+    func read() async throws -> LocationFix {
         while !answers { try await Task.sleep(for: .seconds(3600)) }
-        return zone
+        return LocationFix(zone: zone) { [place] in
+            guard let place else { try await Task.sleep(for: .seconds(3600)); return nil }
+            return try place.get()
+        }
     }
 }
 

@@ -1,7 +1,8 @@
 import Foundation
 
 /// Un trozo de mapa de unos 39 × 20 km: un geohash de cuatro caracteres, que es lo que admite Apple para buscar
-/// conciertos. Es todo lo que Presto guarda y manda de un sitio; las coordenadas se olvidan al convertirlas.
+/// conciertos. Es todo lo que se le manda a Apple Music de un sitio. Las coordenadas no se guardan: aparte de para esto, solo
+/// valen para preguntarle a Mapas cómo se llama (`LocationFix`).
 public struct ConcertZone: Hashable, Sendable, Codable {
     public let code: String
 

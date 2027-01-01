@@ -105,7 +105,7 @@ struct LocationReaderTests {
         locationd.reply()
         #expect(await eventuallyOnMain { locationd.calls == ["crear", "leer"] })
         #expect(location.permission == .granted && location.search == search && changes.isEmpty)
-        locationd.reports[0](.zone(Self.there))
+        locationd.reports[0](.fix(LocationFix(zone: Self.there) { nil }))
         #expect(await eventuallyOnMain { location.search?.zone == Self.there })
         #expect(changes.map { $0?.zone } == [Self.there] && !locationd.wasCalledOnMain)
     }

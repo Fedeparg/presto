@@ -12,12 +12,13 @@ private final class FakeLocation: LocationReading {
     var onPermissionChange: ((LocationPermission) -> Void)?
     private(set) var asked = 0
     private(set) var reads = 0
-    private var waiting: [CheckedContinuation<ConcertZone, any Error>] = []
+    let places = FakePlaces()
+    private var waiting: [CheckedContinuation<LocationFix, any Error>] = []
 
     init(_ permission: LocationPermission) { self.permission = permission }
 
     func ask() { asked += 1 }
-    func read() async throws -> ConcertZone {
+    func read() async throws -> LocationFix {
         reads += 1
         return try await withCheckedThrowingContinuation { waiting.append($0) }
     }
@@ -34,8 +35,29 @@ private final class FakeLocation: LocationReading {
     func answer(_ zone: ConcertZone?) {
         let waiting = waiting
         self.waiting = []
-        for reader in waiting { if let zone { reader.resume(returning: zone) } else { reader.resume(throwing: CocoaError(.featureUnsupported)) } }
+        for reader in waiting { if let zone { reader.resume(returning: LocationFix(zone: zone) { [places] in try await places.name() }) } else { reader.resume(throwing: CocoaError(.featureUnsupported)) } }
     }
+}
+
+/// Mapas de mentira: cómo se llama el sitio.
+@MainActor
+private final class FakePlaces {
+    enum Answer { case name(String?), fails, waits }
+    var answer = Answer.name(nil)
+    private(set) var asked = 0
+    /// Las que aún no se han contestado, por orden. Como puede pasar de verdad, cancelarlas no las quita.
+    private(set) var waiting: [CheckedContinuation<String?, any Error>] = []
+
+    func name() async throws -> String? {
+        asked += 1
+        switch answer {
+        case .name(let name): return name
+        case .fails: throw CocoaError(.featureUnsupported)
+        case .waits: return try await withCheckedThrowingContinuation { waiting.append($0) }
+        }
+    }
+
+    func reply(_ name: String?) { waiting.removeFirst().resume(returning: name) }
 }
 
 @MainActor
@@ -76,6 +98,7 @@ private extension ConcertZone {
     static let other = ConcertZone(code: "u09t")!
 }
 
+private let sitio = "Villa Serena, Tierra Adentro"
 private let puertoClaro = ConcertCity(name: "Puerto Claro", zone: .city)
 
 @MainActor
@@ -86,6 +109,8 @@ private final class Rig {
     let cities = FakeCities()
     var now = Date(timeIntervalSince1970: 1_800_000_000)
     private(set) var created = 0
+    /// Lo que se espera al nombre no acaba hasta `stopWaiting()`.
+    private var patience: AsyncStream<Void>.Continuation?
     private(set) var changes: [ConcertSearch?] = []
     private(set) var location: ConcertLocation!
 
@@ -98,7 +123,12 @@ private final class Rig {
     /// Cerrar Presto y abrirlo.
     func open() {
         changes = []
-        location = ConcertLocation(defaults: defaults, cities: cities, now: { [unowned self] in now }) { [unowned self] in
+        location = ConcertLocation(defaults: defaults, cities: cities, now: { [unowned self] in now }, waitForName: { [weak self] in
+            let (stream, end) = AsyncStream<Void>.makeStream()
+            self?.patience = end
+            for await _ in stream { return }
+            throw CancellationError()
+        }) { [unowned self] in
             created += 1
             return system
         }
@@ -116,6 +146,12 @@ private final class Rig {
     /// Todo lo que hay escrito de los conciertos.
     var written: [String: Data] {
         ["concerts.search", "concerts.lastLocation", "concerts.city"].reduce(into: [:]) { $0[$1] = defaults.data(forKey: $1) }
+    }
+
+    /// Ha pasado demasiado rato para seguir diciendo que se busca el nombre.
+    func stopWaiting() async {
+        patience?.yield()
+        await settle()
     }
 
     func settle() async { for _ in 0..<20 { await Task.yield() } }
@@ -588,6 +624,178 @@ struct ConcertLocationTests {
         #expect(!finder.isPlacing && rig.location.city == nil)
     }
 
+    // MARK: Cómo se llama el sitio
+
+    /// Se enseña, y nada más: ni es la ciudad elegida, ni se busca en Mapas, ni cambia lo que se pide.
+    @Test func conLaUbicaciónLeídaSeSabeCómoSeLlamaElSitio() async throws {
+        let rig = Rig(.granted)
+        defer { rig.close() }
+        rig.system.places.answer = .waits
+        rig.location.usesLocation = true
+        #expect(rig.location.place == .looking)
+        rig.system.tell()
+        #expect(rig.location.place == .looking)
+        await rig.answer(.here)
+        let search = try #require(rig.location.search)
+        #expect(search.zone == .here && rig.location.place == .looking, "los conciertos no esperan al nombre")
+        rig.system.places.reply(sitio)
+        await rig.settle()
+        #expect(rig.location.place == .named(sitio))
+        #expect(rig.location.city == nil && rig.location.finder.text.isEmpty && rig.location.search == search && rig.changes.count == 1)
+        await rig.location.finder.textChanged {}
+        #expect(rig.cities.asked.isEmpty && rig.defaults.data(forKey: "concerts.city") == nil)
+
+        rig.open()
+        #expect(rig.location.place == .named(sitio), "al abrir, en el acto")
+        rig.system.tell()
+        rig.location.refresh()
+        await rig.settle()
+        #expect(rig.system.places.asked == 1 && rig.system.reads == 1, "una vez por lectura")
+    }
+
+    /// Mapas puede no contestar nunca. Se deja de decir que se busca, y si al final llega, vale.
+    @Test func siElNombreNoLlegaSeDiceQueEsAproximada() async {
+        let rig = Rig(.granted)
+        defer { rig.close() }
+        rig.system.places.answer = .waits
+        rig.turnOn()
+        await rig.answer(.here)
+        #expect(rig.location.place == .looking && ConcertsSection.notice(rig.location)?.text == L10n.locationLooking.text)
+        await rig.stopWaiting()
+        #expect(rig.location.place == .unnamed && ConcertsSection.notice(rig.location)?.text == L10n.locationInUse.text)
+        #expect(rig.location.search?.zone == .here)
+        rig.system.places.reply(sitio)
+        await rig.settle()
+        #expect(rig.location.place == .named(sitio))
+    }
+
+    @Test func siElNombreFallaSeVuelveAIntentarSinEsperarALaSiguienteLectura() async {
+        let rig = Rig(.granted)
+        defer { rig.close() }
+        rig.system.places.answer = .fails
+        rig.turnOn()
+        await rig.answer(.here)
+        #expect(rig.location.place == .unnamed && rig.location.status == .inUse)
+        rig.system.places.answer = .name(sitio)
+        rig.location.refresh()
+        await rig.settle()
+        #expect(rig.system.reads == 1, "enseguida no")
+        rig.now += ConcertLocation.retryInterval
+        rig.location.refresh()
+        await rig.answer(.here)
+        #expect(rig.system.reads == 2 && rig.location.place == .named(sitio) && rig.changes.count == 1)
+    }
+
+    /// En mitad del mar no hay ciudad: eso es una respuesta, y no se insiste.
+    @Test func unSitioSinNombreNoSeVuelveAPreguntar() async {
+        let rig = Rig(.granted)
+        defer { rig.close() }
+        rig.turnOn()
+        await rig.answer(.here)
+        rig.now += ConcertLocation.retryInterval
+        rig.location.refresh()
+        await rig.settle()
+        #expect(rig.location.place == .unnamed && rig.system.reads == 1 && rig.system.places.asked == 1)
+    }
+
+    @Test(arguments: [true, false])
+    func elNombreQueLlegaDespuésDeApagarNoVale(turnsOff: Bool) async {
+        let rig = Rig(.granted)
+        defer { rig.close() }
+        rig.system.places.answer = .waits
+        rig.turnOn()
+        await rig.answer(.here)
+        if turnsOff { rig.location.usesLocation = false } else { rig.system.set(.denied) }
+        #expect(rig.location.place == nil)
+        rig.system.places.reply(sitio)
+        await rig.settle()
+        #expect(rig.location.place == nil && rig.written.isEmpty)
+        // Ni aunque se vuelva a encender.
+        if turnsOff { rig.turnOn() } else { rig.system.set(.granted) }
+        await rig.settle()
+        #expect(rig.location.place == .looking)
+    }
+
+    /// Con el nombre ya sabido, apagarla o perder el permiso lo borra también de las preferencias.
+    @Test(arguments: [true, false])
+    func elNombreSeOlvidaConLaÚltimaLectura(turnsOff: Bool) async {
+        let rig = Rig(.granted)
+        defer { rig.close() }
+        rig.system.places.answer = .name(sitio)
+        rig.turnOn()
+        await rig.answer(.here)
+        #expect(rig.location.place == .named(sitio))
+        if turnsOff { rig.location.usesLocation = false } else { rig.system.set(.denied) }
+        #expect(rig.location.place == nil && rig.written.isEmpty)
+    }
+
+    /// El campo es de la ciudad escrita: el sitio se dice en el aviso.
+    @Test func conCiudadEscritaElSitioSeDiceEnElAviso() async {
+        let rig = Rig(.granted)
+        defer { rig.close() }
+        rig.system.places.answer = .name(sitio)
+        rig.location.setCity(puertoClaro)
+        rig.turnOn()
+        await rig.answer(.here)
+        #expect(rig.location.finder.text == "Puerto Claro" && rig.location.city == puertoClaro)
+        #expect(ConcertsSection.notice(rig.location) == .init(text: L10n.locationOverCityPlace.text(sitio)))
+        rig.location.setCity(nil)
+        #expect(ConcertsSection.notice(rig.location) == .init(text: L10n.locationInUsePlace.text(sitio)))
+    }
+
+    /// Lo que dejó escrito una versión anterior: la zona y la fecha. Las coordenadas no están, así que hay que leer otra vez.
+    @Test func unaLecturaGuardadaSinNombreLoConsigueAlAbrir() async throws {
+        let rig = Rig(.granted)
+        defer { rig.close() }
+        rig.defaults.set(true, forKey: "concerts.location")
+        rig.defaults.set(Data(#"{"zone":"gcpv","date":\#(rig.now.timeIntervalSinceReferenceDate)}"#.utf8), forKey: "concerts.lastLocation")
+        rig.open()
+        #expect(rig.location.choice == .location(.here) && rig.location.place == .unnamed)
+        rig.system.places.answer = .name(sitio)
+        rig.system.tell()
+        rig.location.refresh()
+        #expect(rig.location.place == .looking)
+        let search = rig.location.search
+        await rig.answer(.here)
+        #expect(rig.system.reads == 1 && rig.location.place == .named(sitio) && rig.location.search == search)
+    }
+
+    /// Mientras llega el nuevo, el de antes vale solo si se sigue en la misma zona. El de una lectura anterior ya no vale.
+    @Test func alCambiarDeSitioElNombreDeAntesNoSeQueda() async {
+        let rig = Rig(.granted)
+        defer { rig.close() }
+        rig.system.places.answer = .name(sitio)
+        rig.turnOn()
+        await rig.answer(.here)
+        rig.system.places.answer = .waits
+        for zone in [ConcertZone.here, .there] {
+            rig.now += ConcertLocation.readingInterval
+            rig.location.refresh()
+            await rig.answer(zone)
+            #expect(rig.location.place == (zone == .here ? .named(sitio) : .looking))
+        }
+        rig.system.places.reply("Puerto Viejo")
+        await rig.settle()
+        #expect(rig.location.place == .looking, "es el de la lectura de antes")
+        rig.system.places.reply("San Telmo")
+        await rig.settle()
+        #expect(rig.location.place == .named("San Telmo"))
+    }
+
+    @Test func siFallaLaLecturaNoHaySitioQueEnseñar() async {
+        let rig = Rig(.granted)
+        defer { rig.close() }
+        rig.turnOn()
+        await rig.answer(nil)
+        #expect(rig.location.place == nil && rig.location.status == .failed && rig.system.places.asked == 0)
+    }
+
+    @Test func vozOverLeeQueEsTuUbicaciónYElNombre() {
+        #expect(CityField.label(nil) == L10n.concertsCity.text)
+        #expect(CityField.label(.named(sitio)) == "\(L10n.concertsCity.text), \(L10n.locationPlace.text(sitio))")
+        #expect(CityField.label(.unnamed).hasSuffix(L10n.locationUnnamed.text) && CityField.label(.looking).hasSuffix(L10n.locationLooking.text))
+    }
+
     // MARK: Lo que dice Ajustes
 
     @Test func ajustesDiceQuéMandaYCómoSeArregla() async {
@@ -647,6 +855,36 @@ extension MountedTests {
             #expect(await mounted.until { heard.contains(L10n.locationOverCity.text) })
             rig.system.set(.denied)
             #expect(await mounted.until { heard.contains(L10n.locationDeniedCity.text("Puerto Claro")) })
+        }
+
+        /// El sitio se ve en el campo sin estar escrito en él. Al pulsar se escribe como siempre, y si no se elige nada vuelve.
+        @Test func elCampoEnseñaElSitioYSePuedeEscribirEncima() async throws {
+            let rig = Rig(.granted)
+            defer { rig.close() }
+            rig.system.places.answer = .name(sitio)
+            rig.turnOn()
+            await rig.answer(.here)
+            let mounted = Mounted(Form { ConcertsSection(location: rig.location, say: { _ in }) }.formStyle(.grouped), size: CGSize(width: 500, height: 500), isAccessible: true, isKey: true)
+            defer { mounted.close() }
+            let label = CityField.label(.named(sitio)), forget = L10n.concertsForgetCity.text
+            #expect(await mounted.until { mounted.element(label) != nil })
+            #expect(mounted.element(forget) == nil, "no hay nada que quitar")
+            let field = try #require(mounted.views(NSTextField.self).first { $0.isEditable })
+            #expect(field.stringValue.isEmpty && (field.placeholderString ?? "").isEmpty)
+
+            #expect(mounted.window.makeFirstResponder(field))
+            #expect(await mounted.until { (field.placeholderAttributedString?.string ?? field.placeholderString) == L10n.concertsCityPrompt.text })
+            rig.location.finder.text = "xqz"
+            #expect(await mounted.until { mounted.element(label) == nil && mounted.element(L10n.concertsCity.text) != nil })
+            mounted.window.makeFirstResponder(nil)
+            #expect(await mounted.until { rig.location.finder.text.isEmpty && mounted.element(label) != nil })
+            #expect(rig.location.city == nil && rig.location.search?.zone == .here)
+
+            rig.location.setCity(puertoClaro)
+            #expect(await mounted.until { mounted.element(forget) != nil && field.stringValue == "Puerto Claro" })
+            rig.location.setCity(nil)
+            rig.location.usesLocation = false
+            #expect(await mounted.until { mounted.element(L10n.concertsCity.text) != nil && mounted.element(label) == nil })
         }
     }
 }
