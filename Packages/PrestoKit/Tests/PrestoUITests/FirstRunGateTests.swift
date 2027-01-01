@@ -10,13 +10,17 @@ struct FirstRunGateTests {
     /// Lo que se sabe del permiso, que se pregunta desde otro hilo.
     final class System: Sendable {
         private let state = Mutex((permission: FirstRunPermission.authorized, checks: 0))
+        private let answered = DispatchSemaphore(value: 0)
+        private let isStuck: Bool
+        /// - Parameter isStuck: no contesta hasta `reply()`, salvo en el hilo principal: la prueba se colgaría en vez de fallar.
+        init(isStuck: Bool = false) { self.isStuck = isStuck }
+        func reply() { answered.signal() }
         var checks: Int { state.withLock { $0.checks } }
         func set(_ permission: FirstRunPermission) { state.withLock { $0.permission = permission } }
         func check() -> FirstRunPermission {
-            state.withLock {
-                $0.checks += 1
-                return $0.permission
-            }
+            state.withLock { $0.checks += 1 }
+            if isStuck, !Thread.isMainThread { answered.wait() }
+            return state.withLock { $0.permission }
         }
     }
 
@@ -25,7 +29,7 @@ struct FirstRunGateTests {
     @Observable
     final class Scene {
         var isActive = false
-        @ObservationIgnored let system = System()
+        @ObservationIgnored let system: System
         /// Lo que habría dicho VoiceOver. Se apunta aquí: los avisos de verdad son de todo el proceso, y los
         /// oirían las pruebas que van a la vez.
         @ObservationIgnored var heard: [String] = []
@@ -49,6 +53,8 @@ struct FirstRunGateTests {
                 return self.canSync
             }
         ))
+
+        init(system: System = System()) { self.system = system }
     }
 
     private struct Window: View {
@@ -76,6 +82,28 @@ struct FirstRunGateTests {
         #expect(await mounted.until { scene.system.checks == 1 })
         await scene.model.settle()
         return mounted
+    }
+
+    /// Lo que se lee o se pulsa en la ventana, y la rueda de «Conectando».
+    private func shown(_ window: Mounted) -> [String] {
+        window.elements.filter { ["AXButton", "AXStaticText", "AXHeading", "AXProgressIndicator", "AXBusyIndicator"].contains($0.role) }.map { "\($0.role) \($0.label)" }
+    }
+
+    /// La ventana sale igual, con el fondo y nada más, y la app no se monta. Al contestar sale lo que toca, sin pasar por otra cosa.
+    @Test func mientrasNoSeSabeElPermisoLaVentanaSaleVacía() async {
+        let scene = Scene(system: System(isStuck: true))
+        scene.hasConnected = false
+        scene.system.set(.notDetermined)
+        let window = Mounted(Window(scene: scene), isAccessible: true)
+        defer { window.close() }
+        #expect(await window.until { scene.system.checks == 1 })
+        await window.settle(20)
+        #expect(scene.model.isUndecided && scene.builds == 0 && shown(window).isEmpty && scene.heard.isEmpty, "\(shown(window))")
+
+        scene.system.reply()
+        #expect(await window.until { scene.model.step == .welcome && !shown(window).isEmpty })
+        #expect(await window.until { scene.heard == [FirstRunStep.welcome.title.text] })
+        #expect(scene.builds == 0 && scene.connections == 0)
     }
 
     @Test func alVolverALaVentanaSeCompruebaSolo() async {
