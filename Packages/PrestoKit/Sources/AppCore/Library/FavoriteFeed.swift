@@ -163,14 +163,17 @@ final class FavoriteFeed {
         let stale = all.filter(isStale)
         // El orden no importa a Apple; ordenado, la petición es siempre la misma.
         let kinds: [LibraryFavoriteKind] = [.song, .album, .playlist, .artist]
-        for (kind, isLibrary) in kinds.flatMap({ [($0, false), ($0, true)] }) {
-            let sorted = stale.filter { $0.kind == kind && Self.isLibraryID($0) == isLibrary }.sorted { $0.id < $1.id }
-            for start in stride(from: 0, to: sorted.count, by: APIRequest<Page<Rating>>.maximumRatings) {
-                let batch = Array(sorted[start..<min(start + APIRequest<Page<Rating>>.maximumRatings, sorted.count)])
-                await ask(batch, type: kind.itemType, isLibraryIDs: isLibrary, current)
-                guard generation == current else { return }
+        // A la vez: la estrella de un álbum no espera a la respuesta de sus canciones.
+        await withTaskGroup { group in
+            for (kind, isLibrary) in kinds.flatMap({ [($0, false), ($0, true)] }) {
+                let sorted = stale.filter { $0.kind == kind && Self.isLibraryID($0) == isLibrary }.sorted { $0.id < $1.id }
+                for start in stride(from: 0, to: sorted.count, by: APIRequest<Page<Rating>>.maximumRatings) {
+                    let batch = Array(sorted[start..<min(start + APIRequest<Page<Rating>>.maximumRatings, sorted.count)])
+                    group.addTask { await self.ask(batch, type: kind.itemType, isLibraryIDs: isLibrary, current) }
+                }
             }
         }
+        guard generation == current else { return }
         pending.subtract(asked)
         // Lo que no es nada que Apple conozca no se vuelve a mirar en cada aparición.
         for row in asked where items[row] == nil {

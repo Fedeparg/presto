@@ -510,6 +510,45 @@ final class FakeAppleMusic: Sendable {
         #expect(music.server.count(path: "/v1/me/library/albums/l.1") == 1)
     }
 
+    /// La carga de una página empieza en el acto, sin esperar a que el hilo principal quede libre: es justo cuando se
+    /// pinta la página vacía. Se ve en que al volver ya se ha pedido con qué preguntar.
+    @Test func theLoadDoesNotWaitForTheMainThread() throws {
+        let store = LocalStore.inMemory(), clients = Shared(0)
+        try store.state.set(testContext, for: .apiContext)
+        let server = StubServer { url, _ in .json(Sample.page([Sample.album(url.lastPathComponent)])) }
+        let access = APIAccess(state: store.state) { context in
+            clients.withLock { $0 += 1 }
+            return makeClient(server, context: context)
+        }
+        let source = LivePageSource(access: access, cache: store.responses, library: makeLibrary(store, access: access))
+        source.prefetch(.album(id: "1", library: false))
+        #expect(clients.withLock { $0 } == 1)
+        #expect(source.isLoading)
+    }
+
+    /// Al abrir la app se pide la primera página sin esperar a la ventana, pero solo si ya se sabe de quién es la cuenta.
+    @Test func theFirstPageIsAskedForOnlyWithASession() async throws {
+        let store = LocalStore.inMemory()
+        let server = StubServer { url, _ in .json(Sample.page([Sample.album(url.lastPathComponent)])) }
+        func source() -> LivePageSource {
+            let access = makeAccess(server, store: store)
+            return LivePageSource(access: access, cache: store.responses, library: makeLibrary(store, access: access))
+        }
+        let stranger = source()
+        stranger.prefetchFirst(.album(id: "1", library: false))
+        #expect(!stranger.isLoading)
+        await drain()
+        #expect(server.received.isEmpty)
+
+        try store.state.set(testContext, for: .apiContext)
+        let known = source()
+        known.prefetchFirst(.album(id: "1", library: false))
+        // La ventana llega después y comparte la descarga.
+        let states = await collect(known.states(for: .album(id: "1", library: false))) { $0.content != nil && !$0.isRefreshing }
+        #expect(states.last?.content != nil)
+        #expect(server.count(path: "/v1/catalog/es/albums/1") == 1)
+    }
+
     @Test func sectionsWithoutBackendShowAPlaceholderWithoutNetwork() async throws {
         let music = FakeAppleMusic()
         let store = LocalStore.inMemory()

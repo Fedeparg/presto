@@ -1,4 +1,5 @@
 import Foundation
+import HTTPTestSupport
 import Synchronization
 import Testing
 @testable import MusicAPI
@@ -9,10 +10,10 @@ import Testing
     private let file = FileManager.default.temporaryDirectory.appending(path: "presto-tests-\(UUID().uuidString)/token.json")
 
     /// Web de mentira: la portada apunta a un script distinto en cada descarga, con el token que toque.
-    private func web(delay: TimeInterval = 0, tokens: [String]) -> StubServer {
+    private func web(delay: TimeInterval = 0, gate: Gate? = nil, tokens: [String]) -> StubServer {
         StubServer { request, previous in
             if request.url?.path == "/" || request.url?.path == "" {
-                return .init(body: Data(#"<link href="/assets/index-legacy~zz.js"><script type="module" src="/assets/index~\#(previous).js"></script>"#.utf8), delay: delay)
+                return .init(body: Data(#"<link href="/assets/index-legacy~zz.js"><script type="module" src="/assets/index~\#(previous).js"></script>"#.utf8), delay: delay, gate: gate)
             }
             let number = Int(request.url!.lastPathComponent.dropFirst("index~".count).dropLast(".js".count)) ?? 0
             return .init(body: Data(#"var a="eyJcorto.eyJno.x",b="\#(tokens[min(number, tokens.count - 1)])";"#.utf8))
@@ -44,8 +45,14 @@ import Testing
         let old = fakeJWT(expiresIn: 3 * Self.day, serial: 1), new = fakeJWT(expiresIn: 70 * Self.day, serial: 2)
         let server = web(tokens: [old, new])
         #expect(try await provider(server).developerToken() == old)
-        let later = provider(server, now: { Date().addingTimeInterval(2.5 * Self.day) })
+        let gate = Gate(), slow = web(gate: gate, tokens: [new])
+        let later = provider(slow, now: { Date().addingTimeInterval(2.5 * Self.day) })
+        #expect(try await later.developerToken() == old, "aún vale: no se espera a la descarga")
+        gate.open()
+        // La descarga en marcha se comparte: esperarla no pide otra.
+        #expect(try await later.refresh() == new)
         #expect(try await later.developerToken() == new)
+        #expect(slow.received.count == 2)
     }
 
     @Test func keepsValidTokenIfEarlyRenewalFails() async throws {
@@ -55,6 +62,7 @@ import Testing
         let offline = StubServer { _, _ in .init(failure: .notConnectedToInternet) }
         let provider = provider(offline)
         #expect(try await provider.developerToken() == token)
+        for _ in 0..<200 where offline.received.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
         #expect(try await provider.developerToken() == token)
         #expect(offline.received.count == 1, "no debe insistir en cada petición")
     }

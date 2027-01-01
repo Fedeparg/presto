@@ -165,6 +165,19 @@ struct FavoriteFeedTests {
         #expect(app.pages.libraryMenu(for: song("i.s1000000"))?.isFavorite == true)
     }
 
+    /// La estrella de la cabecera no espera a que Apple conteste por las canciones.
+    @Test func cadaTipoSePreguntaALaVez() async throws {
+        let ratings = FakeRatings(), gate = Gate()
+        ratings.state.withLock { $0.gate = gate }
+        let app = try await App(ratings)
+        app.pages.loadFavorite(of: row("91000000"), at: 0, in: .search)
+        app.feed.show(album("80000000"), at: 0, among: [album("80000000")])
+        #expect(await eventuallyOnMain { Set(app.asked.map(\.path)) == ["/v1/me/ratings/songs", "/v1/me/ratings/albums"] })
+        gate.open()
+        await app.feed.idle()
+        #expect(app.asked.count == 2)
+    }
+
     @Test func loQueNoEstáEnElCatálogoSePreguntaPorLaBiblioteca() async throws {
         let app = try await App(FakeRatings(library: ["i.subida"]))
         await app.show("i.subida")
@@ -447,23 +460,22 @@ struct FavoriteFeedTests {
 
     // MARK: Artistas
 
-    /// Las peticiones de una misma página van una detrás de otra: lo marcado mientras se espera a la
-    /// primera no se pregunta en la segunda, que puede traer lo de antes.
-    @Test func loMarcadoEntreDosPeticionesNoSePregunta() async throws {
+    /// Las peticiones de una misma página van a la vez: lo marcado mientras se espera no lo deshace ninguna de las
+    /// respuestas, que pueden traer lo de antes.
+    @Test func loMarcadoConVariasPeticionesEnMarchaSeQueda() async throws {
         let app = try await App(FakeRatings()), answer = Gate()
         app.ratings.state.withLock { $0.gate = answer }
         app.pages.loadFavorite(of: row("500"), at: 0, in: .search)
         app.pages.loadFavorite(ofArtist: "9")
-        let isWaiting = await eventually { @MainActor in app.asked.count == 1 }
+        let isWaiting = await eventually { @MainActor in app.asked.count == 2 }
         #expect(isWaiting)
         app.pages.editLibrary(.setFavorite(true), on: artist("9"))
         await app.editor.idle()
-        #expect(app.asked.count == 1, "Apple ya ha aceptado la marca y la segunda petición aún no ha salido")
         answer.open()
         await app.feed.idle()
         #expect(app.marks.isFavorite(artist: "9"))
         #expect(try app.store.library.isFavorite(.artist, .init(id: "9", catalogID: "9")))
-        #expect(app.asked.map(\.path) == ["/v1/me/ratings/songs"])
+        #expect(app.asked.count == 2, "lo recién marcado no se vuelve a preguntar")
     }
 
     /// Dos pulsaciones seguidas, la segunda antes de que Apple conteste a la primera: queda lo que
@@ -530,8 +542,11 @@ struct FavoriteFeedTests {
         for index in cards.indices { app.pages.loadFavorite(of: cards[index], at: index, among: cards) }
         #expect(!app.marks.isFavorite(cards[0]), "no retiene el pintado")
         await app.feed.idle()
-        #expect(app.asked.map(\.path) == ["/v1/me/ratings/albums", "/v1/me/ratings/playlists", "/v1/me/ratings/library-playlists"])
-        #expect(app.asked.map(ids) == [["500", "501", "90"], ["pl.1", "pl.u-p.1"], ["p.suya"]])
+        // Van a la vez: el orden en que salen no importa.
+        #expect(app.asked.count == 3)
+        #expect(Dictionary(uniqueKeysWithValues: app.asked.map { ($0.path, ids($0)) }) == [
+            "/v1/me/ratings/albums": ["500", "501", "90"], "/v1/me/ratings/playlists": ["pl.1", "pl.u-p.1"], "/v1/me/ratings/library-playlists": ["p.suya"]
+        ])
         #expect(cards.map { app.marks.isFavorite($0) } == [true, true, true, false, true, true, false, false])
         // El menú dice lo mismo, y se guarda para la próxima vez.
         #expect(app.pages.libraryMenu(for: .card(cards[0]))?.isFavorite == true && app.pages.libraryMenu(for: .card(cards[5]))?.isFavorite == true)

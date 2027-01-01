@@ -1,4 +1,5 @@
 import Foundation
+import Metrics
 
 /// Decide qué redirecciones se siguen. Las peticiones llevan el token de la cuenta, y al cambiar de servidor
 /// URLSession quita `Authorization` pero deja las cabeceras propias, como `Music-User-Token`: sin esto, a quien
@@ -18,4 +19,10 @@ final class RedirectGuard: NSObject, URLSessionTaskDelegate {
         guard let origin = task.originalRequest?.url, let target = request.url, Self.follows(target, from: origin) else { return nil }
         return request
     }
+
+#if !PRESTO_PUBLICA
+    func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+        NetworkLog.record(metrics, of: task)
+    }
+#endif
 }

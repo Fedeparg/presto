@@ -1,4 +1,5 @@
 import AppKit
+import Metrics
 import Nuke
 
 /// Descarga, decodificación y caché de carátulas.
@@ -73,7 +74,11 @@ public enum ArtworkPipeline {
         session.urlCache = nil
         session.timeoutIntervalForRequest = 20
 
-        var configuration = ImagePipeline.Configuration(dataLoader: DataLoader(configuration: session))
+        let loader = DataLoader(configuration: session)
+#if !PRESTO_PUBLICA
+        if NetworkLog.isOn { loader.delegate = NetworkLog.Observer() }
+#endif
+        var configuration = ImagePipeline.Configuration(dataLoader: loader)
         let memory = ImageCache(costLimit: options.memoryLimitMB * 1_048_576)
         // Por defecto una imagen no puede ocupar más del 10 %; las tarjetas grandes se acercan.
         memory.entryCostLimit = 0.25

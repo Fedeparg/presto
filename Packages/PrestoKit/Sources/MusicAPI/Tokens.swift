@@ -85,8 +85,9 @@ public actor WebDeveloperTokenProvider: DeveloperTokenProviding {
         }
         if current.expiration.timeIntervalSince(date) >= renewalMargin || date < earliestEarlyRenewal { return current.token }
         earliestEarlyRenewal = date.addingTimeInterval(3600)
-        // Aún vale: si la renovación falla, se sigue usando.
-        do { return try await refresh() } catch { return current.token }
+        // Aún vale: se usa mientras llega el nuevo, que son dos descargas y casi un segundo. Si falla, se sigue usando.
+        Task { try? await refresh() }
+        return current.token
     }
 
     /// Segundos sin volver a descargar después de un fallo. Que la web haya cambiado no se arregla en un

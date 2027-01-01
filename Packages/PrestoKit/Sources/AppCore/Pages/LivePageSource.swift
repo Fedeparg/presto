@@ -120,6 +120,12 @@ public final class LivePageSource: PageSource {
 
     nonisolated static let maximumPrefetches = 4
 
+    /// La página con la que se abre la app. Mientras el sistema monta la ventana, Apple ya está contestando.
+    /// Sin sesión conocida no se pide nada: preguntaría por la cuenta antes de la pantalla de bienvenida.
+    func prefetchFirst(_ route: Route) {
+        if hasSession { prefetch(route) }
+    }
+
     // MARK: Conciertos
 
     /// Dónde buscar conciertos. Al cambiar, los de antes dejan de verse ya, aunque los nuevos tarden o no lleguen.
