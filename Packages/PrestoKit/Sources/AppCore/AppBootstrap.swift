@@ -22,7 +22,7 @@ public enum AppBootstrap {
         discardArgumentDefaults()
         #endif
         #if !PRESTO_PUBLICA
-        LayerTrace.shared.start()
+        LayerTrace.start()
         #endif
         // Con PRESTO_PROFILE, el muestreador cubre también el arranque.
         MainThreadProfiler.startIfRequested()
