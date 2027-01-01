@@ -1,0 +1,331 @@
+import AppKit
+import Darwin
+import IOKit
+import Metrics
+import PrestoUI
+import Synchronization
+
+/// Si la interfaz va a la velocidad de la pantalla: desplazarse por Inicio, por la rejilla de álbumes y por una
+/// playlist de mil canciones, y abrir un álbum y volver. `PRESTO_SELFTEST_ONLY=fluidez`; mejor con `Scripts/fluidez.sh`,
+/// que lo pasa también sin carátulas, con ellas quietas y sin cristal.
+///
+/// `PRESTO_FLUID_CASES=inicio,albumes,playlist,abrir` elige qué, `PRESTO_FLUID_ROUNDS` (3) cuántas veces, y
+/// `PRESTO_FLUID_MOTION=0` y `PRESTO_FLUID_COVERS=0` quitan los vídeos y las carátulas. `PRESTO_FLUID_JSON=/ruta`
+/// guarda las cifras. No falla por lento: solo si algo no se ha podido medir.
+///
+/// Los eventos son los de un trackpad, pero el puntero no se mueve: no se ve lo que cueste pasar por encima de cada
+/// tarjeta. El método y sus límites, en `docs/fases/fase-10-fluidez.md`.
+@MainActor
+enum FluiditySelfTest {
+    private static let environment = ProcessInfo.processInfo.environment
+    private static let rounds = environment["PRESTO_FLUID_ROUNDS"].flatMap(Int.init) ?? 3
+    private static let monitor = FrameMonitor()
+    /// Donde está el puntero: encima de una tarjeta y lejos de los bordes.
+    private static let place = CGPoint(x: 700, y: 430)
+    private static var report: [[String: Any]] = []
+
+    static func run(source: PreviewSource) async {
+        MotionSettings.shared.treatsAppAsActive = true
+        UIAutomation.isWindowVisible = true
+        UIAutomation.isAppActive = true
+        MotionSettings.shared.lowPowerOverride = environment["PRESTO_FLUID_MOTION"] == "0"
+        for route in [MotionSource(kind: .album, id: PreviewMotion.id), MotionSource(kind: .playlist, id: PreviewMotion.mixPrefix)] { _ = await PreviewMotion.video(for: route) }
+        let screen = SelfTest.window.screen
+        print("\nFluidez: pantalla de \(screen?.maximumFramesPerSecond ?? 0) Hz, ventana \(SelfTest.wantsFront ? "delante" : "aparcada") (visible para el sistema: \(SelfTest.window.occlusionState.contains(.visible))), \(rounds) vueltas")
+        let cases = environment["PRESTO_FLUID_CASES"].map { Set($0.split(separator: ",").map(String.init)) }
+        func wants(_ name: String) -> Bool { cases?.contains(name) ?? true }
+        source.latency = .milliseconds(5)
+        // Con algo sonando, el deslizador del progreso se mueve dos veces por segundo y nada llega a estar quieto.
+        PreviewPlayer.shared.prepare(environment: ["PRESTO_PLAYER": "paused"])
+        await fillCovers()
+        if wants("inicio") { await scroll("Inicio", .home, flicks: 2) }
+        if wants("albumes") { await scroll("Álbumes", .libraryAlbums, flicks: 3) }
+        if wants("playlist") { await scroll("Playlist", FluidityData.playlist, flicks: 3) }
+        if wants("abrir") { await open(source: source) }
+        if let path = environment["PRESTO_FLUID_JSON"], let data = try? JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]) { try? data.write(to: URL(filePath: path)) }
+    }
+
+    // MARK: Preparar
+
+    /// La primera vez dibuja las carátulas y las deja en el disco: lo que se mide es leerlas de ahí, como en la app.
+    private static func fillCovers() async {
+        guard FluidityData.hasCovers else { return }
+        let mark = URL.cachesDirectory.appending(components: "app.presto.UIPreview", "Fluidez", "listas-2")
+        guard !FileManager.default.fileExists(atPath: mark.path) else { return }
+        print("  dibujando las carátulas (solo la primera vez)…")
+        for route in [Route.home, .libraryAlbums, FluidityData.playlist, .album(id: "7", library: false)] {
+            UIAutomation.open(route)
+            await SelfTest.pause(1500)
+            var offset = 0.0
+            while offset < 9000 {
+                SelfTest.scrollPage(to: offset)
+                await SelfTest.pause(350)
+                offset += 500
+            }
+        }
+        await SelfTest.pause(3000)
+        try? Data().write(to: mark)
+    }
+
+    /// Una página recién abierta, con las carátulas en el disco y no en la memoria.
+    private static func fresh(_ route: Route) async {
+        UIAutomation.select(section: .pins)
+        await SelfTest.pause(500)
+        ArtworkPipeline.purgeMemoryCache()
+        if route == .home || route == .libraryAlbums { UIAutomation.select(section: route) } else { UIAutomation.open(route) }
+        await SelfTest.pause(2500)
+    }
+
+    // MARK: Desplazarse
+
+    private static func scroll(_ name: String, _ route: Route, flicks: Int) async {
+        var slow: [Reading] = [], fast: [Reading] = [], back: [Reading] = []
+        for _ in 0..<rounds {
+            await fresh(route)
+            slow.append(await measure { await ScrollDriver.run(.drag(speed: 500, seconds: 2), at: place, in: SelfTest.window) })
+            await SelfTest.pause(700)
+            fast.append(await measure { await self.flicks(flicks, isUp: false) })
+            await SelfTest.pause(700)
+            back.append(await measure { await self.flicks(flicks, isUp: true) })
+            await SelfTest.pause(300)
+        }
+        show(name + ", despacio", slow)
+        show(name + ", con impulso, bajar", fast)
+        show(name + ", con impulso, volver", back)
+    }
+
+    private static func flicks(_ count: Int, isUp: Bool) async -> Double {
+        var first: Double?
+        for _ in 0..<count {
+            let start = await ScrollDriver.run(.flick(speed: 5000), at: place, in: SelfTest.window, isUp: isUp)
+            first = first ?? start
+        }
+        return first ?? FrameMonitor.now
+    }
+
+    private struct Reading {
+        var turns: [FrameMonitor.Turn]
+        /// Refrescos de la pantalla mientras se movía, y los que el hilo principal dejó pasar.
+        var refreshes: Double
+        var missed: Double
+        /// Tiempo de más que se ha visto quieto, por segundo (la «hitch time ratio» de Apple).
+        var hitch: Double
+        /// Del primer evento al primer fotograma movido.
+        var response: Double
+        var seconds: Double
+        var distance: Double
+        var system: SystemUse
+        var bodies: [String: Int]
+    }
+
+    private static func measure(_ gesture: () async -> Double) async -> Reading {
+        let window = SelfTest.window!
+        guard let clip = SelfTest.pageClipView else { fatalError("no hay página que desplazar") }
+        clip.postsBoundsChangedNotifications = true
+        let token = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: nil) { _ in MainActor.assumeIsolated { monitor.moved() } }
+        defer { NotificationCenter.default.removeObserver(token) }
+        let before = SystemMeter.read(), startOffset = clip.bounds.minY
+        let gauge = GPUGauge()
+        BodyCount.reset()
+        // Con `PRESTO_PROFILE` y `PRESTO_PROFILE_METRICS=fluid.scroll`, en qué se va el hilo principal.
+        let profile = Metrics.begin("fluid.scroll")
+        monitor.start(in: window)
+        print("  · midiendo")
+        let first = await gesture()
+        await SelfTest.pause(120)
+        monitor.stop()
+        profile.end()
+        let gpu = gauge.stop(), after = SystemMeter.read()
+        let moved = monitor.turns.filter { $0.isMoved && $0.end >= first }
+        guard let start = moved.first?.start, let end = moved.last?.end, end > start else {
+            SelfTest.check("la página se ha desplazado", false)
+            return Reading(turns: [], refreshes: 1, missed: 0, hitch: 0, response: 0, seconds: 1, distance: 0, system: after.since(before, gpu: gpu), bodies: [:])
+        }
+        let period = monitor.period, turns = monitor.turns.filter { $0.end > start && $0.end <= end }
+        // Un fotograma se pierde por cada refresco entero que pasa con el hilo principal ocupado.
+        let missed = turns.reduce(0) { $0 + ($1.milliseconds / 1000 / period).rounded(.down) }
+        let hitch = turns.reduce(0) { $0 + max(0, $1.end - $1.start - period) } * 1000
+        return Reading(
+            turns: turns, refreshes: (end - start) / period, missed: missed, hitch: hitch / (end - start), response: (moved[0].end - first) * 1000,
+            seconds: end - start, distance: abs(clip.bounds.minY - startOffset), system: after.since(before, gpu: gpu), bodies: BodyCount.counts
+        )
+    }
+
+    private static func show(_ name: String, _ readings: [Reading]) {
+        let turns = readings.flatMap(\.turns).map(\.milliseconds).filter { $0 > 0.05 }.sorted()
+        guard !turns.isEmpty else { return }
+        func percentile(_ part: Double) -> Double { turns[min(turns.count - 1, Int(Double(turns.count) * part))] }
+        let refreshes = readings.reduce(0) { $0 + $1.refreshes }, missed = readings.reduce(0) { $0 + $1.missed }, seconds = readings.reduce(0) { $0 + $1.seconds }
+        let all = readings.flatMap(\.turns)
+        let main = all.reduce(0) { $0 + $1.cpu } * 1000 / seconds, busy = all.reduce(0) { $0 + $1.milliseconds } / seconds
+        func middle(_ value: (Reading) -> Double) -> Double { let sorted = readings.map(value).sorted(); return sorted[sorted.count / 2] }
+        print("  \(name): perdidos \(text(missed / refreshes * 100)) % (\(Int(missed)) de \(Int(refreshes))), tirones \(text(middle(\.hitch))) ms/s; vuelta mediana \(text(percentile(0.5))), p95 \(text(percentile(0.95))), p99 \(text(percentile(0.99))), máx. \(text(turns.last!)) ms; > 8,3 ms: \(turns.count { $0 > 8.33 }), > 16,7: \(turns.count { $0 > 16.7 }), > 33: \(turns.count { $0 > 33 }); responde en \(text(middle(\.response))) ms (peor \(text(readings.map(\.response).max()!)))")
+        print("      hilo principal ocupado \(text(busy)) ms/s (procesador \(text(main))); app entera \(text(middle(\.system.app))), decodificador \(text(middle(\.system.decoder))), servidor de ventanas \(text(middle(\.system.server))) ms/s; gráfica \(text(middle(\.system.gpu))) %; \(text(MemoryProbe.footprintMB())) MB, fallos de página \(Int(middle(\.system.faults)))/s, leídos del disco \(Int(middle(\.system.pageIns)))/s; \(Int(middle(\.distance))) pt")
+        let bodies = readings.reduce(into: [String: Int]()) { $0.merge($1.bodies, uniquingKeysWith: +) }
+        if !bodies.isEmpty { print("      [\(bodies.sorted { $0.value > $1.value }.prefix(12).map { "\($0.key) \($0.value / readings.count)" }.joined(separator: ", "))]") }
+        report.append([
+            "caso": name, "perdidos": missed / refreshes * 100, "tirones": middle(\.hitch), "mediana": percentile(0.5), "p95": percentile(0.95), "p99": percentile(0.99), "max": turns.last!,
+            "responde": middle(\.response), "principal": main, "ocupado": busy, "app": middle(\.system.app), "decodificador": middle(\.system.decoder), "servidor": middle(\.system.server),
+            "grafica": middle(\.system.gpu), "memoria": MemoryProbe.footprintMB(), "fallos": middle(\.system.faults),
+        ])
+    }
+
+    // MARK: Abrir
+
+    private static func open(source: PreviewSource) async {
+        var cold: [Opening] = [], warm: [Opening] = [], back: [Opening] = []
+        // En cada una, otra fila debajo del puntero.
+        let places = [0.0, 520, 780, 1040, 1300, 1560]
+        for place in places {
+            UIAutomation.select(section: .libraryAlbums)
+            await SelfTest.pause(1200)
+            SelfTest.scrollPage(to: place)
+            await SelfTest.pause(900)
+            // Sin caché: no se ha abierto nunca. Con ella: se vuelve a pulsar la misma.
+            cold.append(await opening { clickCard() })
+            await SelfTest.pause(500)
+            back.append(await opening { UIAutomation.goBack() })
+            await SelfTest.pause(500)
+            warm.append(await opening { clickCard() })
+            await SelfTest.pause(500)
+            back.append(await opening { UIAutomation.goBack() })
+            await SelfTest.pause(300)
+        }
+        show("Abrir un álbum sin caché", cold)
+        show("Abrir un álbum con caché", warm)
+        show("Volver a la rejilla", back)
+    }
+
+    private static func clickCard() { SelfTest.click(x: place.x, y: 330) }
+
+    private struct Opening {
+        /// Desde el clic, en milisegundos: el primer fotograma distinto, el contenido, y cuando ya no cambia nada.
+        var first: Double
+        var content: Double
+        var settled: Double
+        /// Trabajo del hilo principal hasta cada momento.
+        var busyToContent: Double
+        var busy: Double
+        var longest: Double
+        var app: Double
+        var faults: Double
+        var detail: String
+        var bodies: [String: Int]
+        /// Las vueltas que no caben en un fotograma: cuánto duran y cuándo acaban, desde el clic.
+        var long: String
+    }
+
+    private static func opening(_ action: () -> Void) async -> Opening {
+        let window = SelfTest.window!, mark = SelfTest.metricsMark, before = SystemMeter.read(), entry = UIAutomation.currentEntry
+        BodyCount.reset()
+        monitor.start(in: window)
+        let profile = Metrics.begin("fluid.open")
+        let start = FrameMonitor.now
+        action()
+        var content: Double?
+        // Hasta que lleve 250 ms sin nada que hacer, que es lo que tarda en llegar lo último (las carátulas de las filas).
+        for _ in 0..<300 {
+            await SelfTest.pause(10)
+            if content == nil, SelfTest.hasPainted(since: mark), UIAutomation.currentEntry != entry { content = FrameMonitor.now }
+            let last = monitor.turns.last { $0.milliseconds > 1.5 }?.end ?? start
+            if content != nil, FrameMonitor.now - max(last, start) > 0.25 { break }
+        }
+        profile.end()
+        monitor.stop()
+        let after = SystemMeter.read(), turns = monitor.turns.filter { $0.end > start }
+        let paint = Metrics.recent.last { $0.id > mark && $0.name == "page.paint" }
+        // La vuelta en la que se pintó: la última que acabó antes de que se apuntara.
+        let painted = turns.last { $0.end <= (content ?? start) && $0.milliseconds > 1.5 }?.end ?? content ?? start
+        let first = turns.first { $0.milliseconds > 1.5 }?.end ?? painted
+        let last = turns.last { $0.milliseconds > 1.5 }?.end ?? painted
+        SelfTest.check("se ha abierto \(paint?.detail ?? "-")", paint != nil)
+        func busy(until end: Double) -> Double { turns.filter { $0.end <= end + 0.0001 }.reduce(0) { $0 + $1.milliseconds } }
+        return Opening(
+            first: (first - start) * 1000, content: (painted - start) * 1000, settled: (last - start) * 1000, busyToContent: busy(until: painted), busy: busy(until: last), longest: turns.map(\.milliseconds).max() ?? 0,
+            app: after.app - before.app, faults: after.faults - before.faults, detail: paint?.detail ?? "", bodies: BodyCount.counts,
+            long: turns.filter { $0.milliseconds > 8.33 }.map { "\(text($0.milliseconds)) a los \(Int(($0.end - start) * 1000))" }.joined(separator: ", ")
+        )
+    }
+
+    private static func show(_ name: String, _ openings: [Opening]) {
+        guard !openings.isEmpty else { return }
+        func middle(_ value: (Opening) -> Double) -> Double { let sorted = openings.map(value).sorted(); return sorted[sorted.count / 2] }
+        print("  \(name): primer cambio \(text(middle(\.first))), contenido \(text(middle(\.content))) (peor \(text(openings.map(\.content).max()!))), estable \(text(middle(\.settled))) ms; hilo principal ocupado \(text(middle(\.busyToContent))) ms hasta el contenido y \(text(middle(\.busy))) en total, la vuelta más larga \(text(middle(\.longest))) ms; app entera \(text(middle(\.app))) ms de procesador; \(Int(middle(\.faults))) fallos de página; \(text(MemoryProbe.footprintMB())) MB  (\(openings.last!.detail))")
+        if let bodies = openings.last?.bodies, !bodies.isEmpty { print("      [\(bodies.sorted { $0.value > $1.value }.prefix(14).map { "\($0.key) \($0.value)" }.joined(separator: ", "))]") }
+        print("      vueltas de más de un fotograma: \(openings.last!.long)")
+        report.append(["caso": name, "primero": middle(\.first), "contenido": middle(\.content), "estable": middle(\.settled), "ocupadoHastaContenido": middle(\.busyToContent), "ocupado": middle(\.busy), "larga": middle(\.longest), "app": middle(\.app), "fallos": middle(\.faults)])
+    }
+
+    private static func text(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(value < 100 ? 1 : 0))) }
+}
+
+/// Lo que gastan la app, los decodificadores de vídeo y el servidor de ventanas.
+private struct SystemUse {
+    /// Milisegundos de procesador por segundo.
+    var app = 0.0, decoder = 0.0, server = 0.0
+    /// Tanto por ciento.
+    var gpu = 0.0
+    var faults = 0.0, pageIns = 0.0
+}
+
+private struct SystemMeter {
+    var date = FrameMonitor.now
+    var app = MemoryProbe.cpuMilliseconds()
+    var decoder = MemoryProbe.pids(named: "VTDecoderXPCService").reduce(0) { $0 + MemoryProbe.cpuMilliseconds(pid: $1) }
+    var server = SystemMeter.windowServer()
+    var faults = 0.0, pageIns = 0.0
+
+    static func read() -> SystemMeter {
+        var meter = SystemMeter(), info = task_events_info(), count = mach_msg_type_number_t(MemoryLayout<task_events_info>.size / MemoryLayout<natural_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_EVENTS_INFO), $0, &count) } }
+        if result == KERN_SUCCESS { (meter.faults, meter.pageIns) = (Double(info.faults), Double(info.pageins)) }
+        return meter
+    }
+
+    func since(_ before: SystemMeter, gpu: Double) -> SystemUse {
+        let seconds = max(0.001, date - before.date)
+        return SystemUse(app: (app - before.app) / seconds, decoder: max(0, decoder - before.decoder) / seconds, server: max(0, server - before.server) / seconds, gpu: gpu, faults: (faults - before.faults) / seconds, pageIns: (pageIns - before.pageIns) / seconds)
+    }
+
+    /// Es de otro usuario y el sistema no se lo dice a la app: se le pregunta a `ps`, que sí puede.
+    private static func windowServer() -> Double {
+        let process = Process(), pipe = Pipe()
+        process.executableURL = URL(filePath: "/bin/ps")
+        process.arguments = ["-axo", "time=,ucomm="]
+        process.standardOutput = pipe
+        guard (try? process.run()) != nil else { return 0 }
+        let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        guard let line = output.split(separator: "\n").first(where: { $0.contains("WindowServer") }), let time = line.split(separator: " ").first else { return 0 }
+        return time.split(separator: ":").reduce(0) { $0 * 60 + (Double($1) ?? 0) } * 1000
+    }
+}
+
+/// Cuánto trabaja la gráfica, de todo el Mac: el sistema lo da como un tanto por ciento.
+private final class GPUGauge: Sendable {
+    private let state = Mutex((samples: [Double](), isRunning: true))
+
+    init() {
+        let thread = Thread { [self] in
+            while state.withLock({ $0.isRunning }) {
+                if let value = Self.read() { state.withLock { $0.samples.append(value) } }
+                usleep(100_000)
+            }
+        }
+        thread.start()
+    }
+
+    func stop() -> Double {
+        state.withLock { state in
+            state.isRunning = false
+            return state.samples.isEmpty ? 0 : state.samples.reduce(0, +) / Double(state.samples.count)
+        }
+    }
+
+    private static func read() -> Double? {
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOAccelerator"))
+        guard service != 0 else { return nil }
+        defer { IOObjectRelease(service) }
+        let statistics = IORegistryEntryCreateCFProperty(service, "PerformanceStatistics" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? [String: Any]
+        return (statistics?["Device Utilization %"] as? NSNumber)?.doubleValue
+    }
+}

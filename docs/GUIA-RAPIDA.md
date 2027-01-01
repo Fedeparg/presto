@@ -53,6 +53,7 @@ Para lanzar dos copias a la vez, dale a cada ejecutable un nombre distinto. Las 
 | Presto frente a Música, desde fuera y con el mismo método | `Scripts/bench/compare.sh --ayuda`. Método y resultados en [COMPARATIVA.md](COMPARATIVA.md) |
 | En qué funciones se va el tiempo | añadir `--env PRESTO_PROFILE=/ruta/informe.txt` a una medición |
 | Lo que gasta delante y en reposo, y que no se repinte nada alrededor | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=reposo swift run -c release UIPreview`, con la pantalla encendida ([detalle](fases/fase-8-dieta-reposo.md)) |
+| Si desplazarse y abrir álbumes va al ritmo de la pantalla | `Scripts/fluidez.sh --delante --corto` (minuto y medio sin tocar el Mac; sin `--delante`, aparcada detrás: no ve lo que hace el ratón). Método y cifras en [fase-10-fluidez.md](fases/fase-10-fluidez.md) |
 | Navegación entre secciones, muchas vueltas | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=nav swift run -c release UIPreview` |
 | Arrastrar y los menús de la barra lateral, sin que salga nada en la pantalla | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=drag swift run -c release UIPreview` ([detalle](fases/fase-9-barra.md)) |
 | Artistas de la biblioteca a dos columnas: clic, teclado y volver donde se estaba | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=artists swift run -c release UIPreview` |

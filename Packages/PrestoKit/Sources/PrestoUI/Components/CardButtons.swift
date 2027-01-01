@@ -29,7 +29,7 @@ struct CardButtons<Buttons: View>: ViewModifier {
                 }
                 .focused($isFocused)
                 // El único sitio que sigue al ratón: de aquí sale todo lo que aparece encima de una tarjeta, también su menú.
-                .onHover { isHovering = $0 }
+                .onRestingHover { isHovering = $0 }
                 .modifier(CardPlayAction(card: card))
         } else {
             content

@@ -71,7 +71,7 @@ struct HorizontalScroller<Content: View>: View {
             }
             .overlay(alignment: .leading) { arrow(.scrollLeft, symbol: "chevron.compact.left", direction: -1, isVisible: edges.canGoLeft) }
             .overlay(alignment: .trailing) { arrow(.scrollRight, symbol: "chevron.compact.right", direction: 1, isVisible: edges.canGoRight) }
-            .onHover { isHovering = $0 }
+            .onRestingHover { isHovering = $0 }
             .onChange(of: revealed) { _, column in
                 guard let column, let first = ScrollSteps.first(toReveal: column, first: first, visible: visible) else { return }
                 scroll(to: first)

@@ -204,7 +204,7 @@ private struct TrackRowContent: View {
                     .padding(.trailing, TrackColumns.inset)
             }
         }
-        .onHover { inside in
+        .onRestingHover { inside in
             isHovering = inside
             guard track.isPlayable else { return }
             // Con el ratón encima se deja lista: si se pulsa, suena casi al instante.

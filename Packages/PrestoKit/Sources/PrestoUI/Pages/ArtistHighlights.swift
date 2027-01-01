@@ -266,7 +266,7 @@ private struct TopSongCell: View {
                 .accessibilityHidden(!isSelected && !isHovering)
                 .padding(.trailing, 6)
         }
-        .onHover { inside in
+        .onRestingHover { inside in
             isHovering = inside
             guard track.isPlayable else { return }
             if inside { root.source.prepare(track, in: page.route) } else { root.source.cancelPreparation(of: track) }

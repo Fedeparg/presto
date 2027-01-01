@@ -63,6 +63,7 @@ Un documento por fase. Cada uno cuenta qué se quería conseguir, qué se decidi
 | 10. Los menús, como los de Música | `trabajo/fase-10-menus` | [fase-10-menus.md](fase-10-menus.md) |
 | 10. El minirreproductor, como el de Música | `trabajo/fase-10-mini` | [fase-10-mini.md](fase-10-mini.md) |
 | 10. El parón al cambiar de canción | `trabajo/fase-10-paron` | [fase-10-paron.md](fase-10-paron.md) |
+| 10. Desplazarse y abrir álbumes al ritmo de la pantalla | `trabajo/fase-10-fluidez` | [fase-10-fluidez.md](fase-10-fluidez.md) |
 | Experimento descartado: páginas vivas | `experimento/fase-6-paginas-vivas` | [experimento-paginas-vivas.md](experimento-paginas-vivas.md) |
 
 Las cifras de velocidad y memoria tras cada cambio están en [../MEDICIONES.md](../MEDICIONES.md).

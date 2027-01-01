@@ -160,12 +160,14 @@ public final class MotionSettings {
     // MARK: Ritmo
 
     /// La página o una de sus filas se ha movido.
-    func scrolled() { lastScroll = .now }
+    func scrolled(at time: ContinuousClock.Instant = .now) { lastScroll = time }
+
+    func hasScrolled(within pause: Duration) -> Bool { lastScroll.map { $0 + pause > .now } ?? false }
 
     /// Espera a que el desplazamiento se calme.
-    func settled() async {
+    func settled(for pause: Duration = MotionSettings.settling) async {
         while let lastScroll, !Task.isCancelled {
-            let end = lastScroll + Self.settling
+            let end = lastScroll + pause
             guard end > .now else { return }
             try? await Task.sleep(until: end)
         }
