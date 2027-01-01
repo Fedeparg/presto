@@ -38,6 +38,19 @@ La primera canción de la sesión tarda unos **2,2 segundos** (M, n=4; peor, 2,4
 
 (M, una vez cada una.) A eso se suman las carátulas: 109 en Radio y 131 en Novedades, unos 5 MB, cien veces más que el texto de la página. **Inicio, si ya se abrió alguna vez, no espera a nadie**: se pinta lo guardado y se pregunta después.
 
+### Las carátulas que se bajaban una y otra vez
+
+Álbumes salía casi siempre vacía, y no porque Presto no guardara las carátulas. Las guardaba **por su dirección, y la dirección lleva el tamaño**. Desde que las tarjetas crecen con la ventana, cada ancho pedía otro tamaño: otra dirección, otra descarga y otra copia en el disco de la misma imagen. Con 780 álbumes, una hora de uso dejó **941 archivos nuevos**, con más de 900 peticiones en un solo minuto (M, n=1).
+
+Ahora cada carátula se pide a uno de tres tamaños, sea cual sea la ventana, y se reduce al pintarla. Y las de la biblioteca se bajan de antemano, cuando nadie está esperando nada. Lo que ya está en el disco tarda esto en estar listo para pintarse:
+
+| Carátulas a la vez | La mitad, en | La última, en |
+| --- | --- | --- |
+| Una pantalla, 30 | 22 y 50 ms | 36 y 56 ms |
+| Una biblioteca entera, 780 | 558 ms | 1,08 s |
+
+(M, dos pasadas con 30 y una con 780, con imágenes de prueba de 167 KB, la versión de desarrollo y el Mac muy cargado. No incluye lo que tarda la página en montar las tarjetas.) Por la red, 62 ms de mediana **cada una**, de seis en seis como mucho.
+
 ### Lo más curioso
 
 1. **El servidor tarda lo mismo te pongas como te pongas.** Pedir una cosa o cuatro a la vez da igual: cada respuesta tarda lo mismo. Canciones de la biblioteca, 791 ms de una en una y 815 de cuatro en cuatro (M, n=3 y n=16). Lo que se pierde, se pierde pidiendo en fila.
@@ -49,6 +62,8 @@ La primera canción de la sesión tarda unos **2,2 segundos** (M, n=4; peor, 2,4
 
 | Mejora | Antes | Después | Commit |
 | --- | --- | --- | --- |
+| **Cada carátula se baja a uno de tres tamaños y vale para cualquier hueco.** Si en el disco hay otra más pequeña, se ve esa mientras llega la buena. Leer del disco no espera turno detrás de las descargas | Una descarga por cada tamaño de tarjeta: 941 archivos nuevos en una hora (M, n=1) | Ninguna si en el disco hay una copia que cubra el hueco (prueba con cinco tamaños) | `7a2143a9` |
+| **Las carátulas de álbumes, playlists y artistas de la biblioteca se bajan de antemano y no se desalojan** | Se bajaban al llegar a ellas, y lo visto en el catálogo podía echarlas | Ninguna petición con la biblioteca ya bajada (prueba con cuatro tamaños). En la app de verdad, sin medir | `c36d0deb` |
 | **La primera página se pide antes de que haya ventana.** Apple contesta mientras macOS la monta. Sin sesión conocida no se pide nada | La petición salía a los 482–530 ms de arrancar (M, n=4) | Sin medir | `eb0809af` |
 | **La petición de una página sale antes de pintar la página vacía.** Antes esperaba a que el hilo principal acabara | Entre abrir la página y pedirla, 192–214 ms en el arranque (M, n=4); en un clic normal, sin medir | Sin medir. Una prueba comprueba que sale con el hilo principal parado | `ec1d007f` |
 | **Las valoraciones se piden a la vez.** La estrella de un álbum o de un artista esperaba a las de sus canciones | Dos peticiones en fila: 611 y 523 ms (M, n=2) | Lo que tarde una, unos 250 ms (D) | `cda5c693` |
@@ -64,6 +79,7 @@ Ordenado por lo que gana quien escucha.
 | *(En marcha, en la rama del motor.)* Preparar la canción al pasar el ratón también en las filas que hoy no lo hacen. El permiso es lo más caro del clic y solo se puede adelantar así | hasta 450 ms por clic | Medio: cada preparación es un permiso pedido a Apple, y solo cabe una a la vez. Es del motor | Medio |
 | *(En marcha, en la rama del motor.)* Arrancar el servicio de audio al abrir la app, sin cargar nada | hasta 1 s, solo en la primera canción | Medio: hay que ver si se puede sin tocar lo que suena en otra app | Medio |
 | Mandar «suena» mientras carga, para ahorrarse el viaje de vuelta | 50–150 ms por clic | Medio: es del motor, y hoy se hace en tres pasos por una buena razón ([fase-10-paron.md](fase-10-paron.md)) | Medio |
+| Adelantar también las carátulas de las canciones cuyo álbum no está en la biblioteca | Canciones sin huecos la primera vez: unas 2.300 imágenes y 23 MB (D) | Bajo | Bajo |
 | Bajar más de seis carátulas a la vez, con las que se ven por delante | Sin medir. La mitad de las 131 de Novedades tarda 1,6 s, pero casi todas están fuera de la pantalla | Bajo si no le quita sitio a la página. Con las estanterías montando solo las filas a la vista se pedirán bastantes menos | Bajo |
 | Pedir la letra de la canción siguiente con el panel abierto | 250 ms en cada cambio de canción | Bajo. Una petición más por canción, solo con el panel a la vista | Bajo |
 | Leer la biblioteca la primera vez con ocho peticiones a la vez en vez de cuatro | unos 15 s de 31, una vez en la vida (D) | Medio: más cerca del límite de Apple, que corta con un 429 | Bajo |
@@ -149,7 +165,22 @@ No se ha escrito nada para este documento. De la [sonda de la API](../API-SIN-DO
 
 ### Imágenes
 
-Servidor `is1-ssl.mzstatic.com`, HTTP/3. Apple las da por buenas 160–190 días, y Presto las guarda en disco hasta 300 MB.
+Servidor `is1-ssl.mzstatic.com`, HTTP/3. Apple las da por buenas 160–190 días, y Presto no las da por caducadas: si una cambia, cambia su dirección.
+
+**Qué se pide.** El menor de 160, 640 o 1.280 píxeles que cubra el hueco; la foto de un artista a lo ancho, de 640 en 640. Nunca más que el original. Las que sube el usuario no admiten tamaño: se guardan reducidas a 1.200.
+
+| Lado | Media | Mediana | |
+| --- | --- | --- | --- |
+| 160 | 10 KB | 10 KB | Filas |
+| 640 | 105 KB | 97 KB | Tarjetas de hasta 320 puntos |
+| 800 | 159 KB | 150 KB | Descartado: la mitad más de disco por cubrir ventanas de más de 2.100 puntos |
+| 1.280 | 373 KB | 364 KB | Tarjetas altas y ventanas muy anchas |
+
+(M, n=24 álbumes, los mismos en cada tamaño.)
+
+**Dónde se guardan.** Las de la biblioteca, en una carpeta sin tope: unos 80 MB para 780 álbumes y unos 130 con playlists y artistas (D). Las demás, en otra de 300 MB, de la que se van las menos usadas. Al cerrar la sesión se borran las dos. De antemano se bajan de cuatro en cuatro, con la prioridad más baja, y nunca con «Modo de datos reducidos» ni con la conexión compartida de un móvil.
+
+Los tiempos de esta tabla son de antes del cambio, con el tamaño ajustado a cada hueco:
 
 | Imagen | n | Total med / peor | Espera | Pesa |
 | --- | --- | --- | --- | --- |
@@ -159,7 +190,7 @@ Servidor `is1-ssl.mzstatic.com`, HTTP/3. Apple las da por buenas 160–190 días
 | Miniatura, 80×80 | 23 | 67 / 164 | 66 | 4 KB |
 | Cabecera de artista, 1600×720 y 2080×520 | 2 | 1.288 y 656 | 1.271 y 603 | 164 y 66 KB |
 
-Los picos de un segundo son imágenes que el servidor cercano no tenía y ha ido a buscar: la espera es de Apple, no de la red. El tamaño se pide ajustado a la pantalla y al hueco. **Animadas:** se pregunta por ellas en lotes de hasta 100, juntando 50 ms de peticiones, y cada vídeo pesa unos 0,4 MB ([fase 8](fase-8-caratulas-animadas.md)); aquí no se ha medido el tiempo.
+Los picos de un segundo son imágenes que el servidor cercano no tenía y ha ido a buscar: la espera es de Apple, no de la red. **Animadas:** se pregunta por ellas en lotes de hasta 100, juntando 50 ms de peticiones, y cada vídeo pesa unos 0,4 MB ([fase 8](fase-8-caratulas-animadas.md)); aquí no se ha medido el tiempo.
 
 ### Videoclips
 
@@ -194,4 +225,4 @@ No son peticiones de Presto: las hace el sistema cuando Presto le dice qué toca
 - **El servicio de audio:** el registro de red de macOS, que da tiempos y tamaños.
 - **Sin reproducir nada ni escribir en la cuenta.** Las cifras del audio salen de pruebas de otras ramas.
 
-**Lo que no se ha podido medir:** si la misma canción vuelve a pedir permiso en la misma sesión, si cambia de una canción a otra, los videoclips, y lo que pone «sin medir» en las tablas. Las páginas se han medido una vez cada una: valen como orden de magnitud.
+**Lo que no se ha podido medir:** lo que ganan en la app de verdad las mejoras que dicen «sin medir», porque el Mac estaba en uso; si la misma canción vuelve a pedir permiso en la misma sesión, si cambia de una canción a otra, los videoclips, y lo que pone «sin medir» en las tablas. Las páginas se han medido una vez cada una: valen como orden de magnitud.
