@@ -48,18 +48,7 @@ Rama `trabajo/fase-9-motor`, desde `3db0822`. Arregla los fallos del motor, del 
 
 Un botón con el infinito en la cabecera de la cola, como en Música. **Apagada de fábrica**; se recuerda entre arranques (`player.autoplay`).
 
-- Al empezar la última canción se pide su emisora: `GET /v1/catalog/{tienda}/songs/{id}/station`. Una petición por cola, no por canción. Las de la biblioteca se piden por su número de catálogo; las subidas por el usuario no tienen, y con ellas la cola se acaba como siempre.
-- Al acabar, la emisora entra sin esperar a la red. Si aún no ha llegado, entra al llegar, salvo que ya se haya elegido otra cosa o se haya añadido algo a la cola: entonces lo siguiente es eso. Si falló, se intenta una vez más.
-- «Siguiente» en la última canción pasa a la emisora. Si no ha llegado, la canción sigue y se pasa al llegar, salvo que entretanto se pause, se mueva la posición, se añada algo o se ponga «repetir».
-- No se pide con «repetir», con algo detrás ni con una emisora sonando.
-- Que no haya emisora no es un error y no avisa. Si la emisora llega pero el sistema se niega a reproducirla, se avisa como con cualquier otra.
-- «Anterior» vuelve a la última canción de la lista. Al dejar una emisora, no se queda en la cola: en el sistema no se puede mezclar con canciones.
-
-| Pieza | Dónde |
-| --- | --- |
-| Con qué se sigue y cuándo se pide | `AppCore/Player/Autoplay.swift` |
-| El enganche con el final de la cola | `PlayerEngine.onQueueEnd` y `continueAfterEnd(with:)` |
-| El botón | `QueueHeader`, en `PrestoUI/Queue/QueuePanel.swift` |
+**Desde la fase 10 no sigue con una emisora, sino con canciones sueltas que se añaden a la cola:** ver [fase-10-sin-emisoras.md](fase-10-sin-emisoras.md). En esta fase, al acabarse la cola, sonaba la emisora de la última canción.
 
 ## AppKit
 
@@ -88,7 +77,7 @@ Las de tarjetas y vídeo (`LivePagePlaybackTests`, `VideoCoordinatorTests`) usan
 
 El autotest de `UIPreview` pulsa el infinito y comprueba que se enciende y se apaga (`PRESTO_SELFTEST_ONLY=player`).
 
-Lo que esta rama conecta en `AppEnvironment` es una línea que ninguna prueba mira (las que lo crean entero son de las carátulas y del fundido), y lo que llama (`Autoplay.source`) sí está probado contra un servidor de mentira.
+Lo que esta rama conecta en `AppEnvironment` es una línea que ninguna prueba mira (las que lo crean entero son de las carátulas y del fundido), y lo que llama (hoy, `SimilarSongs`) sí está probado contra un servidor de mentira.
 
 ## Sin comprobar
 
@@ -100,9 +89,6 @@ Hace falta reproducir de verdad para saber:
 - Si el sistema dice «pausado» un momento mientras carga. El motor espera 0,5 segundos antes de creérselo; si durara más, la barra enseñaría una pausa que se corrige sola.
 - Qué avisa MusicKit al dar la vuelta con «repetir una» y al saltar desde el Centro de Control. Si no avisa, lo recoge la lectura de cada 5 segundos.
 - Que la tecla multimedia llegue a la ventana de vídeo.
-- La reproducción automática con una emisora real: cuánto tarda en entrar y si Apple da emisora para cualquier canción.
-
-Cómo probarlo a mano: encender el infinito, poner la última canción de un disco, arrastrar la barra casi hasta el final y esperar.
 
 ## Al fusionar
 
@@ -112,7 +98,7 @@ Mirado con `git merge-tree`, sin fusionar nada. En los `Localizable.strings` cho
 | --- | --- | --- |
 | `trabajo/fase-8-fundido` | `PlayerEngine.swift`, dos sitios | Las propiedades de las dos. En `startFresh`, la llamada a `begin` de aquí (con `base` e `isFresh`) y, dentro, `self?.sendCrossfade()` antes de `setQueue` |
 | `trabajo/fase-9-datos` | `LivePageSource.enqueue(_:next:)` | La condición de allí (`!state.isPartial`) y la llamada de aquí, con `await settled(route)` dentro |
-| | `PlayerCoordinator.swift`, cuatro sitios | Las dos cosas en todos. Además, `whatFollows` tiene que devolver `nil` si `restTask` no lo es: la lista no se ha acabado, le falta llegar el resto |
+| | `PlayerCoordinator.swift`, cuatro sitios | Las dos cosas en todos. Además, la reproducción automática tiene que esperar si `restTask` no es `nil`: la lista no se ha acabado, le falta llegar el resto |
 | | `LivePagePlaybackTests` y `VideoCoordinatorTests`, la función `wait` | La de aquí, con `clock.wait(until:)`: el reproductor de mentira va con ese reloj y si nadie lo avanza no suena nada |
 | | `README.md` de esta carpeta | Las dos filas |
 | `trabajo/fase-8-atajos-menus` | Solo los textos | Las dos cosas |

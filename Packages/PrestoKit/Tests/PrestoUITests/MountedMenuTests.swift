@@ -106,6 +106,11 @@ struct MountedMenuTests {
         let live = NSHostingMenu(rootView: PlaybackOrderMenu(player: player))
         // El submenú se puede abrir, como todos los del sistema; dentro no se puede elegir nada.
         #expect(enabled(live) == [L10n.repeatMode.text], "en directo")
+        var station = song()
+        station.isStation = true
+        player.nowPlaying = station
+        #expect(enabled(NSHostingMenu(rootView: SeekMenu(player: player))) == [L10n.seekForward, .seekBackward].map(\.text), "emisora de canciones")
+        #expect(enabled(NSHostingMenu(rootView: PlaybackOrderMenu(player: player))) == [L10n.repeatMode.text], "emisora de canciones")
     }
 
     @Test(arguments: RepeatChoice.allCases, RepeatChoice.allCases)

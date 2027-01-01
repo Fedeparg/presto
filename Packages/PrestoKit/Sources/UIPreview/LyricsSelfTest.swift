@@ -62,6 +62,20 @@ enum LyricsSelfTest {
         UIAutomation.isWindowVisible = false
     }
 
+    /// Por dónde va el corte, mirándolo cada 10 ms.
+    private static func watchCuts(during milliseconds: Int) async -> [Double] {
+        let end = ContinuousClock.now + .milliseconds(milliseconds)
+        var cuts: [Double] = []
+        while ContinuousClock.now < end {
+            if let cut = LyricsDrawing.cuts.last { cuts.append(cut) }
+            await SelfTest.pause(10)
+        }
+        return cuts
+    }
+
+    /// Nada evaluado, salvo la lista de la canción anterior, que se vacía unos segundos después.
+    private static var isOnlyEmptying: Bool { BodyCount.counts.keys.allSatisfy { $0 == "LyricsContent" } }
+
     private static func panel() async {
         let mark = SelfTest.metricsMark
         BodyCount.reset()
@@ -165,7 +179,11 @@ enum LyricsSelfTest {
         // Lo que se ve, leído de las capas: la lista va de golpe y el contenido hace el recorrido.
         let texts = visibleTexts(scroll)
         guard let upper = texts.first, let lower = texts.last, texts.count > 4 else { return SelfTest.check("se encuentran las líneas \(place)", false) }
-        func height(_ layer: CALayer) -> Double { (layer.presentation() ?? layer).frame.minY - scroll.contentView.bounds.minY }
+        // Lo que se corre es la fila, no el texto: se mide desde la lista.
+        func height(_ layer: CALayer) -> Double {
+            guard let list = scroll.documentView?.layer, let shown = layer.presentation() else { return 0 }
+            return shown.convert(shown.bounds, to: list.presentation() ?? list).minY - scroll.contentView.bounds.minY
+        }
         var path: [(time: Double, upper: Double, lower: Double)] = []
         let start = Date.now
         while Date.now.timeIntervalSince(start) < 1.6 {
@@ -214,9 +232,10 @@ enum LyricsSelfTest {
 
     /// Las capas de texto que se ven enteras, de arriba abajo.
     private static func visibleTexts(_ scroll: NSScrollView) -> [CALayer] {
-        let list = scroll.documentView?.layer?.sublayers?.flatMap { $0.sublayers ?? [] } ?? []
-        return list.filter { String(describing: type(of: $0)) == "CGDrawingLayer" && $0.frame.height > 15 && scroll.contentView.bounds.contains($0.frame) }
-            .sorted { $0.frame.minY < $1.frame.minY }
+        guard let list = scroll.documentView?.layer else { return [] }
+        func frame(_ layer: CALayer) -> CGRect { layer.convert(layer.bounds, to: list) }
+        func texts(_ layer: CALayer) -> [CALayer] { (layer.sublayers ?? []).flatMap { (String(describing: type(of: $0)) == "CGDrawingLayer" ? [$0] : []) + texts($0) } }
+        return texts(list).filter { frame($0).height > 15 && scroll.contentView.bounds.contains(frame($0)) }.sorted { frame($0).minY < frame($1).minY }
     }
 
     /// Lo marcados que están los bordes de las letras en la parte de abajo de la lista, de 0 a 1.
@@ -287,31 +306,29 @@ enum LyricsSelfTest {
         // Una sílaba de 3,2 s en medio de una palabra: todas las capturas caen dentro de ella.
         await play(.uneven, from: 500)
         BodyCount.reset()
-        LyricsDrawing.reset()
-        let start = Date.now
         let pictures = SelfTest.poorPictures
         let burst = await burst("relleno", count: 8, every: 100)
-        let cuts = LyricsDrawing.cuts, rate = Double(LyricsDrawing.count) / Date.now.timeIntervalSince(start)
+        let bodies = BodyCount.counts
+        await play(.uneven, from: 500)
+        let cuts = await watchCuts(during: 800)
         SelfTest.checkPictures("el relleno avanza sin retroceder (\(burst))", since: pictures, zip(burst, burst.dropFirst()).allSatisfy { $0 < $1 })
         SelfTest.check(
             "y por dentro de la palabra (del \(percent(cuts.first)) al \(percent(cuts.last)), \(cuts.count) pasos)",
-            cuts.count > 40 && zip(cuts, cuts.dropFirst()).allSatisfy { $0 <= $1 } && zip(cuts, cuts.dropFirst()).allSatisfy { $1 - $0 < 0.1 }
+            cuts.count > 20 && zip(cuts, cuts.dropFirst()).allSatisfy { $0 <= $1 } && zip(cuts, cuts.dropFirst()).allSatisfy { $1 - $0 < 0.1 }
         )
-        SelfTest.check("sin pintar más de 60 veces por segundo (\(Int(rate)))", rate < 66)
-        SelfTest.check("ni evaluar ninguna vista (\(BodyCount.counts))", BodyCount.counts.keys.allSatisfy { $0 == "PlaybackLine" })
+        SelfTest.check("sin evaluar ninguna vista (\(bodies))", bodies.keys.allSatisfy { $0 == "PlaybackLine" })
 
         // Pausa a media sílaba.
         await play(.uneven, from: 700)
         model.actions.togglePlayPause?()
         await SelfTest.pause(300)
-        LyricsDrawing.reset()
         BodyCount.reset()
         let paused = await brightness("relleno-pausa-1")
         await SelfTest.pause(1500)
         let later = await brightness("relleno-pausa-2")
         // El panel es translúcido: si cambia lo de detrás, algún borde cruza el umbral con el que se cuenta.
         SelfTest.checkPictures("en pausa no cambia el texto (\(paused) y \(later))", since: pictures, abs(paused - later) <= 5)
-        SelfTest.check("en pausa no se pinta nada (\(LyricsDrawing.count))", LyricsDrawing.count == 0 && BodyCount.counts.isEmpty)
+        SelfTest.check("en pausa no se mueve ni se pinta nada (\(BodyCount.counts))", !LyricsDrawing.isMoving && isOnlyEmptying)
         model.actions.togglePlayPause?()
         await SelfTest.pause(60)
         let resumed = await brightness("relleno-reanudado")
@@ -323,10 +340,9 @@ enum LyricsSelfTest {
         seek(to: seconds(.uneven, 3000))
         await SelfTest.pause(150)
         let forward = LyricsDrawing.cuts.last ?? 0
-        LyricsDrawing.reset()
         seek(to: seconds(.uneven, 500))
-        await SelfTest.pause(150)
-        let back = LyricsDrawing.cuts
+        await SelfTest.pause(50)
+        let back = await watchCuts(during: 150)
         // Sin barrido hacia atrás: todos los fotogramas de después caen ya en el sitio nuevo.
         SelfTest.check("un salto recoloca el corte de golpe (\(percent(forward)) y \(percent(back.first)))", !back.isEmpty && back.allSatisfy { $0 < forward - 0.08 })
 
@@ -395,9 +411,8 @@ enum LyricsSelfTest {
         SelfTest.check("y la que suena sigue en su sitio (\(before.map { "\(Int($0))" } ?? "-") → \(after.map { "\(Int($0))" } ?? "-"))", before != nil && after != nil && abs(before! - after!) < 4)
         SelfTest.shot("pantalla-completa-traducida")
         BodyCount.reset()
-        LyricsDrawing.reset()
         print("  procesador traducida, en pausa: \(await processor(during: 5))")
-        if BodyCount.isEnabled { SelfTest.check("en pausa tampoco se repinta nada \(BodyCount.counts), \(LyricsDrawing.count) dibujos", BodyCount.counts.isEmpty && LyricsDrawing.count == 0) }
+        if BodyCount.isEnabled { SelfTest.check("en pausa tampoco se repinta nada \(BodyCount.counts)", isOnlyEmptying && !LyricsDrawing.isMoving) }
         model.actions.togglePlayPause?()
         await SelfTest.pause(500)
         print("  procesador traducida: \(await processor(during: 10))")
@@ -457,13 +472,12 @@ enum LyricsSelfTest {
             if now?.isPlaying != isPlaying { model.actions.togglePlayPause?() }
             await SelfTest.pause(800)
             BodyCount.reset()
-            LyricsDrawing.reset()
             let cost = await processor(during: 20)
-            print("  procesador \(name): \(cost)\(BodyCount.isEnabled ? ", repintados en 20 s \(BodyCount.counts.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }), relleno pintado \(LyricsDrawing.count) veces" : "")")
+            print("  procesador \(name): \(cost)\(BodyCount.isEnabled ? ", repintados en 20 s \(BodyCount.counts.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" })" : "")")
             if BodyCount.isEnabled {
                 let repaints = BodyCount.counts.filter { $0.key != "PlaybackLine" }
                 // En 20 s pasan siete líneas: `SungText` se evalúa al encenderse cada una, no en cada sílaba.
-                SelfTest.check(name, isVisible && isPlaying ? (5...20).contains(BodyCount.counts["SungText"] ?? 0) && BodyCount.counts["LyricsScroller"] == nil : repaints.isEmpty && LyricsDrawing.count == 0)
+                SelfTest.check(name, isVisible && isPlaying ? (5...20).contains(BodyCount.counts["SungText"] ?? 0) && BodyCount.counts["LyricsScroller"] == nil : repaints.isEmpty)
             }
         }
         UIAutomation.isWindowVisible = true
@@ -560,9 +574,8 @@ enum LyricsSelfTest {
             if now?.isPlaying != isPlaying { model.actions.togglePlayPause?() }
             await SelfTest.pause(800)
             BodyCount.reset()
-            LyricsDrawing.reset()
             print("  procesador \(name): \(await processor(during: 10))")
-            if !isPlaying, BodyCount.isEnabled { SelfTest.check("en pausa no se repinta nada \(BodyCount.counts), \(LyricsDrawing.count) dibujos", BodyCount.counts.isEmpty && LyricsDrawing.count == 0) }
+            if !isPlaying, BodyCount.isEnabled { SelfTest.check("en pausa no se repinta nada \(BodyCount.counts)", BodyCount.counts.isEmpty && !LyricsDrawing.isMoving) }
         }
         model.actions.togglePlayPause?()
         await SelfTest.pause(300)

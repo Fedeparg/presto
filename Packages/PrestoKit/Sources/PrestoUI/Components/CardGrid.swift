@@ -6,6 +6,8 @@ import SwiftUI
 /// fotograma: con cinco o seis tarjetas, entre 15 y 30 ms, y a 120 Hz caben 8. Una fila que es una sola vista la
 /// adelanta el sistema, a trozos, en lo que sobra de los fotogramas de antes. Las cifras, en
 /// `docs/fases/fase-10-fluidez.md`.
+///
+/// Con `sketch`, una fila entra dibujada y sus tarjetas se montan después: ver `GridPace`.
 struct CardGrid<Value: Identifiable, Cell: View>: View where Value.ID == String {
     let items: [UniqueItem<Value>]
     let columns: Int
@@ -15,14 +17,14 @@ struct CardGrid<Value: Identifiable, Cell: View>: View where Value.ID == String 
     let place: GridPlace
     /// Lo de las dos filas siguientes a la que entra.
     var upcoming: ([Value]) -> Void = { _ in }
+    /// `nil`: las tarjetas, desde el principio.
+    var sketch: (([Value]) -> CardRowSketch?)?
     @ViewBuilder let cell: (UniqueItem<Value>) -> Cell
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: rowSpacing) {
             ForEach(CardRow.rows(of: items, columns: columns)) { row in
-                HStack(alignment: .top, spacing: spacing) {
-                    ForEach(row.items) { cell($0) }
-                }
+                CardGridRow(row: row, spacing: spacing, pace: sketch == nil ? nil : place.pace, sketch: sketch, cell: cell)
                 // Solo avisa cuando la fila entra o sale, no en cada paso.
                 .onGeometryChange(for: GridPlace.Sight.self) { GridPlace.sight(of: $0) } action: { place.set(row.id, sight: $0) }
                 .onAppear {
@@ -30,6 +32,43 @@ struct CardGrid<Value: Identifiable, Cell: View>: View where Value.ID == String 
                     upcoming(items[min(row.items.endIndex, items.endIndex)..<min(row.items.endIndex + 2 * columns, items.endIndex)].map(\.value))
                 }
                 .onDisappear { place.set(row.id, isMounted: false) }
+            }
+        }
+    }
+}
+
+private struct CardGridRow<Value: Identifiable, Cell: View>: View where Value.ID == String {
+    let row: CardRow<Value>
+    let spacing: CGFloat
+    let pace: GridPace?
+    let sketch: (([Value]) -> CardRowSketch?)?
+    let cell: (UniqueItem<Value>) -> Cell
+
+    @State private var stage: RowStage
+
+    init(row: CardRow<Value>, spacing: CGFloat, pace: GridPace?, sketch: (([Value]) -> CardRowSketch?)?, cell: @escaping (UniqueItem<Value>) -> Cell) {
+        (self.row, self.spacing, self.pace, self.sketch, self.cell) = (row, spacing, pace, sketch, cell)
+        _stage = State(initialValue: RowStage(row.id, count: row.items.count, isDone: pace == nil || sketch == nil || CardHands.shared.areNeeded))
+    }
+
+    var body: some View {
+        let drawing = stage.isDone ? nil : sketch?(row.items.map(\.value))
+        ZStack(alignment: .topLeading) {
+            if let drawing {
+                drawing
+                    .onGeometryChange(for: Bool.self) { [stage] in
+                        stage.frame = $0.frame(in: .global)
+                        return true
+                    } action: { _ in }
+                    .onAppear { pace?.add(stage) }
+                    .onDisappear { pace?.remove(stage) }
+            }
+            if drawing == nil || stage.mounted > 0 {
+                HStack(alignment: .top, spacing: spacing) {
+                    ForEach(drawing == nil ? row.items : row.items.prefix(stage.mounted)) { cell($0) }
+                }
+                // Debajo del dibujo hasta que están todas: los textos, dos veces, se verían más oscuros.
+                .opacity(drawing == nil ? 1 : 0)
             }
         }
     }
@@ -43,6 +82,8 @@ struct CardGrid<Value: Identifiable, Cell: View>: View where Value.ID == String 
 final class GridPlace {
     /// Cómo se ve una fila. Lo que le falte por debajo no cuenta.
     enum Sight { case none, cutAbove, whole }
+
+    private(set) lazy var pace = GridPace(place: self)
 
     /// Lo último que ha dicho cada fila, y las que están. Van aparte porque el sistema guarda un rato las que quita: si
     /// vuelve a poner una donde estaba, avisa de que está pero no de que se ve.

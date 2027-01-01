@@ -15,7 +15,7 @@ enum MiniPlayerPanel: String, CaseIterable, Sendable {
 }
 
 enum MiniPlayerControl: Hashable, CaseIterable {
-    case lyrics, queue, output, volume, favorite, more, progress, shuffle, previous, playPause, next, repeatMode
+    case mainWindow, lyrics, queue, output, volume, favorite, more, progress, shuffle, previous, playPause, next, repeatMode
 }
 
 /// Lo que se guarda entre sesiones.
@@ -30,40 +30,47 @@ struct MiniPlayerContents: Equatable {
     var layout: MiniPlayerLayout
     var hasContent: Bool
     var isLive = false
+    /// Una emisora, también las de canciones: ni aleatorio ni repetir.
+    var isStation = false
     var hasVolume = true
     /// Hay quien elija por dónde suena (AirPlay). Sin él no se enseña un botón que no haría nada.
     var hasOutput = false
 
-    init(layout: MiniPlayerLayout, hasContent: Bool, isLive: Bool = false, hasVolume: Bool = true, hasOutput: Bool = false) {
+    init(layout: MiniPlayerLayout, hasContent: Bool, isLive: Bool = false, isStation: Bool = false, hasVolume: Bool = true, hasOutput: Bool = false) {
         self.layout = layout
         self.hasContent = hasContent
         self.isLive = isLive
+        self.isStation = isStation || isLive
         self.hasVolume = hasVolume
         self.hasOutput = hasOutput
     }
 
     @MainActor
     init(layout: MiniPlayerLayout, player: PlayerBarModel) {
-        self.init(layout: layout, hasContent: player.summary.hasContent, isLive: player.summary.isLive, hasVolume: player.canChangeVolume, hasOutput: player.actions.showOutput != nil)
+        self.init(layout: layout, hasContent: player.summary.hasContent, isLive: player.summary.isLive, isStation: player.summary.isStation, hasVolume: player.canChangeVolume, hasOutput: player.actions.showOutput != nil)
     }
 
     /// En el tamaño pequeño, lo que no cabe está en el botón Más.
     var controls: Set<MiniPlayerControl> {
-        var controls: Set<MiniPlayerControl> = [.previous, .playPause, .next, .more]
+        var controls: Set<MiniPlayerControl> = [.mainWindow, .previous, .playPause, .next, .more]
         if hasContent, !isLive { controls.insert(.progress) }
         if layout == .artwork {
             controls.formUnion([.lyrics, .queue])
             if hasVolume { controls.insert(.volume) }
             if hasOutput { controls.insert(.output) }
-            // Una emisora no se marca.
+            // Una emisora en directo no se marca.
             if hasContent, !isLive { controls.insert(.favorite) }
-            if !isLive { controls.formUnion([.shuffle, .repeatMode]) }
+            if !isStation { controls.formUnion([.shuffle, .repeatMode]) }
         }
         return controls
     }
 
-    /// Los de la cápsula de arriba, en el orden de Música.
-    var corner: [MiniPlayerControl] { [.lyrics, .queue, .output, .volume].filter(controls.contains) }
+    /// Los de la cápsula de arriba, en el orden de Música, y delante el de volver. Con AirPlay, al desplegar el volumen no
+    /// caben todos junto a los botones de la ventana: volver, que sigue en el menú Más, deja el sitio.
+    func corner(isVolumeExpanded: Bool) -> [MiniPlayerControl] {
+        let all: [MiniPlayerControl] = [.mainWindow, .lyrics, .queue, .output, .volume]
+        return all.filter { controls.contains($0) && !($0 == .mainWindow && hasOutput && isVolumeExpanded) }
+    }
 
     /// Los que van dentro del menú Más, que siempre lleva además los ajustes de la ventana.
     var menuControls: Set<MiniPlayerControl> {

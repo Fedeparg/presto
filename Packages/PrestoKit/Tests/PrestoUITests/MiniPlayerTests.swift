@@ -12,7 +12,7 @@ struct MiniPlayerLayoutTests {
 
     @Test func theSmallSizeMovesTheRestToTheMenu() {
         let contents = MiniPlayerContents(layout: MiniPlayerLayout(hidesArtwork: true), hasContent: true, hasOutput: true)
-        #expect(contents.controls == [.previous, .playPause, .next, .progress, .more])
+        #expect(contents.controls == [.mainWindow, .previous, .playPause, .next, .progress, .more])
         #expect(contents.menuControls == [.lyrics, .queue, .output, .volume, .favorite, .shuffle, .repeatMode])
     }
 
@@ -23,6 +23,8 @@ struct MiniPlayerLayoutTests {
     }
 
     @Test(arguments: MiniPlayerLayout.allCases) func whatDoesNotApplyIsNotShown(_ layout: MiniPlayerLayout) {
+        let station = MiniPlayerContents(layout: layout, hasContent: true, isStation: true).controls
+        #expect(station.isSuperset(of: [.previous, .next, .progress]) && station.isDisjoint(with: [.shuffle, .repeatMode]), "emisora de canciones")
         let live = MiniPlayerContents(layout: layout, hasContent: true, isLive: true).controls
         #expect(live.isDisjoint(with: [.progress, .shuffle, .repeatMode, .favorite]), "en directo no hay progreso, ni orden que cambiar, ni canción que marcar")
         let empty = MiniPlayerContents(layout: layout, hasContent: false, hasVolume: false)
@@ -32,12 +34,14 @@ struct MiniPlayerLayoutTests {
 
     @Test("Arriba van en el orden de Música, y AirPlay solo si hay quien lo atienda")
     func theCornerIsInOrder() {
-        func corner(hasVolume: Bool = true, hasOutput: Bool) -> [MiniPlayerControl] {
-            MiniPlayerContents(layout: .artwork, hasContent: true, hasVolume: hasVolume, hasOutput: hasOutput).corner
+        func corner(hasVolume: Bool = true, hasOutput: Bool, isVolumeExpanded: Bool = false) -> [MiniPlayerControl] {
+            MiniPlayerContents(layout: .artwork, hasContent: true, hasVolume: hasVolume, hasOutput: hasOutput).corner(isVolumeExpanded: isVolumeExpanded)
         }
-        #expect(corner(hasOutput: true) == [.lyrics, .queue, .output, .volume])
-        #expect(corner(hasOutput: false) == [.lyrics, .queue, .volume])
-        #expect(corner(hasVolume: false, hasOutput: false) == [.lyrics, .queue])
+        #expect(corner(hasOutput: true) == [.mainWindow, .lyrics, .queue, .output, .volume])
+        #expect(corner(hasOutput: false) == [.mainWindow, .lyrics, .queue, .volume])
+        #expect(corner(hasVolume: false, hasOutput: false) == [.mainWindow, .lyrics, .queue])
+        #expect(corner(hasOutput: false, isVolumeExpanded: true) == [.mainWindow, .lyrics, .queue, .volume])
+        #expect(corner(hasOutput: true, isVolumeExpanded: true) == [.lyrics, .queue, .output, .volume], "los cinco no caben con el deslizador")
     }
 
     @Test func controlsAppearForWhoeverNeedsThem() {
@@ -77,6 +81,34 @@ struct MiniPlayerCommandTests {
         #expect(MiniPlayerCommand.toggle.steps(isOpen: false) == [.openMini])
         #expect(MiniPlayerCommand.toggle.steps(isOpen: true) == [.closeMini])
         #expect(MiniPlayerCommand.fullScreen.steps(isOpen: true) == [.openMain, .showFullScreen, .closeMini])
+    }
+
+    /// Cerrarlo es volver, como en Música. Con la principal abierta, aunque esté minimizada, no hay adónde volver.
+    @Test(arguments: [true, false]) func closingItBringsTheMainWindowBack(isMainOpen: Bool) {
+        let player = PlayerBarModel(), presence = MiniPlayerPresence(), main = RootModel(source: RecordingSource(), initialRoute: .home, player: player, isDebugPanelVisible: false)
+        main.start()
+        if !isMainOpen { main.stop() }
+        var opened = 0
+        presence.open(player: player) { opened += 1 }
+        presence.windowClosed(main: main)
+        #expect(opened == (isMainOpen ? 0 : 1) && !presence.isOpen)
+        presence.windowClosed(main: nil)
+        #expect(opened == (isMainOpen ? 0 : 1), "ya cerrado, no abre nada")
+        main.stop()
+    }
+
+    @Test func closingEverythingOpensNothing() async {
+        let player = PlayerBarModel(), presence = MiniPlayerPresence()
+        var opened = 0
+        presence.open(player: player) { opened += 1 }
+        presence.mainWindowClosed()
+        presence.windowClosed(main: nil)
+        #expect(opened == 0, "las dos a la vez")
+
+        presence.open(player: player) { opened += 1 }
+        for _ in 0..<50 { await Task.yield() }
+        presence.windowClosed(main: nil)
+        #expect(opened == 1, "la principal se cerró antes")
     }
 
     enum Song: CaseIterable { case withLyrics, withoutLyrics, none }

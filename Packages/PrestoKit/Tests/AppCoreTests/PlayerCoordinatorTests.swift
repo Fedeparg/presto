@@ -643,9 +643,9 @@ struct PlayerCoordinatorTests {
 
     @Test("Una emisora suena en directo: sin duración ni cola")
     func station() async {
-        coordinator.playStation(MediaCard(id: "s", title: "Radio de prueba", subtitle: "Emisora", route: .station(id: "ra.1")))
+        coordinator.playStation(MediaCard(id: "s", title: "Radio de prueba", subtitle: "Emisora", playable: .station(id: "ra.1", isLive: true)))
         #expect(bar.nowPlaying?.title == "Radio de prueba")
-        #expect(bar.nowPlaying?.isLive == true)
+        #expect(bar.nowPlaying?.isLive == true && !bar.canGoNext)
         #expect(bar.nowPlaying?.duration == nil)
         #expect(bar.nowPlaying?.isLoading == true)
         #expect(bar.queue.upcoming.isEmpty)
@@ -655,6 +655,82 @@ struct PlayerCoordinatorTests {
         // Una tarjeta que no es de emisora no hace nada aquí.
         coordinator.playStation(MediaCard(id: "a", title: "Álbum", route: .album(id: "1", library: false)))
         #expect(bar.nowPlaying?.title == "Radio de prueba")
+    }
+
+    private func playSongStation(_ songs: [StationEntry] = radioSongs("ABC")) async {
+        backend.radioSongs = songs
+        coordinator.playStation(MediaCard(id: "s", title: "Radio de prueba", playable: .station(id: "ra.1", isLive: false)))
+        #expect(bar.nowPlaying?.title == "Radio de prueba" && bar.nowPlaying?.isLive == false && bar.nowPlaying?.isLoading == true && !bar.canGoNext)
+        await settle()
+    }
+
+    @Test("Una emisora de canciones enseña la que suena y deja pasar a la siguiente y moverse, pero no barajar ni repetir")
+    func songStation() async throws {
+        await playSongStation()
+        let first = try #require(bar.nowPlaying)
+        #expect(first.title == "A" && first.artist == "Artista" && first.duration == 200 && first.artwork?.urlTemplate == "carátula A" && !first.isLive && first.hasSong)
+        #expect(first.trackIDs.first == "A" && first.trackIDs.last == "card:s", "se marca la canción, y la tarjeta de la que salió")
+        #expect(bar.canGoNext && bar.canGoPrevious && bar.canSkip && bar.summary.hasSong && bar.summary.mayHaveLyrics && !bar.canToggleShuffle && !bar.canCycleRepeat)
+        #expect(bar.queue.current?.title == "A" && bar.queue.upcoming.isEmpty && bar.queue.sourceTitle == "Radio de prueba")
+
+        await clock.advance(by: .seconds(10))
+        bar.next()
+        #expect(bar.nowPlaying?.title == "B" && bar.nowPlaying?.artwork?.urlTemplate == "carátula B" && bar.nowPlaying?.position == 0 && bar.nowPlaying?.id != first.id)
+        await settle(1500)
+        #expect(bar.nowPlaying?.isPlaying == true && abs(drift) < 0.2)
+        bar.nowPlaying?.position = 100
+        bar.nowPlaying?.positionDate = clock.date
+        bar.actions.seek?(0.5)
+        await settle(1500)
+        #expect(backend.time > 100 && abs(drift) < 0.2)
+        #expect(backend.log.filter { $0.hasPrefix("cola") }.count == 1 && !backend.log.contains("editar"))
+
+        // Con las teclas multimedia, igual.
+        backend.moveRadio(by: 1)
+        await settle(1500)
+        #expect(bar.nowPlaying?.title == "C" && abs(drift) < 0.2)
+    }
+
+    @Test("Si la emisora no deja pasar, se dice y la barra vuelve a la que suena")
+    func refusedStationSkip() async {
+        var errors: [PlayerError] = []
+        coordinator.onError = { errors.append($0) }
+        await playSongStation()
+        backend.onOrder = { [clock] _ in try? await clock.sleep(for: .milliseconds(300)) }
+        backend.radioRefusal = Refused()
+        bar.next()
+        #expect(bar.nowPlaying?.title == "B")
+        await settle(1500)
+        #expect(errors == [.notSkipped] && bar.nowPlaying?.title == "A" && bar.nowPlaying?.isPlaying == true && abs(drift) < 0.2)
+        #expect(ErrorText.key(for: PlayerError.notSkipped) == "error.stationSkip" && Strings.text("error.stationSkip") != "error.stationSkip")
+    }
+
+    @Test("Si el sistema no da la carátula se busca una vez, y mientras se ve la de la emisora")
+    func stationArtwork() async {
+        var songs = radioSongs("AB"), asked: [String] = []
+        songs[0].song?.artworkTemplate = nil
+        coordinator.findSong = { [clock] id in
+            asked.append(id)
+            try? await clock.sleep(for: .seconds(1))
+            return TrackRow(id: id, title: id, artist: "", artwork: ArtworkSpec(urlTemplate: "del catálogo"))
+        }
+        backend.radioSongs = songs
+        coordinator.playStation(MediaCard(id: "s", title: "Radio", artwork: ArtworkSpec(urlTemplate: "de la emisora"), playable: .station(id: "ra.1", isLive: false)))
+        await settle()
+        #expect(bar.nowPlaying?.title == "A" && bar.nowPlaying?.artwork?.urlTemplate == "de la emisora")
+        await settle(2000)
+        #expect(bar.nowPlaying?.artwork?.urlTemplate == "del catálogo" && asked == ["A"])
+    }
+
+    @Test("Sin el dato del catálogo, es en directo si al sonar no hay ninguna canción")
+    func unknownStation() async {
+        coordinator.playStation(radio)
+        await settle()
+        #expect(bar.nowPlaying?.isLive == true && !bar.canGoNext)
+        backend.radioSongs = radioSongs("A")
+        coordinator.playStation(radio)
+        await settle(3000)
+        #expect(bar.nowPlaying?.isLive == false && bar.canGoNext && bar.nowPlaying?.title == "A")
     }
 }
 

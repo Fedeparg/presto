@@ -94,7 +94,7 @@ Hovering over a row prepares the song before the click (`PageSource.prepare`).
 
 ## Playback
 
-**Songs and radio stations** play through MusicKit's native `ApplicationMusicPlayer` (`Engine/PlayerBackend.swift`). Being the system's player, it leaves Presto with no DRM or license code. [MOTOR.md](MOTOR.md) has the measurements behind this choice.
+**Songs and radio stations** play through MusicKit's native `ApplicationMusicPlayer` (`Engine/PlayerBackend.swift`). Being the system's player, it leaves Presto with no DRM or license code. [MOTOR.md](MOTOR.md) has the measurements behind this choice. In a station made of songs the queue belongs to the system, and Presto only asks it to skip (`Engine/StationPlayback.swift`).
 
 Without a paid developer account MusicKit cannot create app tokens, so Presto gives it the one below.
 
@@ -104,7 +104,7 @@ The whole queue lives in `Engine/PlaybackQueue.swift` (what the interface draws 
 
 `ApplicationMusicPlayer` has no volume on macOS. `Engine/RelativeVolumeControl.swift` calls `setRelativeVolume:` on the underlying player, a method that is **not in Apple's public headers**. If it disappears, the volume control is disabled and playback still works. Crossfade (`Engine/CrossfadeControl.swift`) also depends on a function that is not public: it is off by default, and its setting is not shown if the function is missing.
 
-When the queue ends, autoplay (`AppCore/Player/Autoplay.swift`, off by default) asks Apple for a station that starts from the last song.
+Autoplay (`AppCore/Player/Autoplay.swift`, off by default) keeps ten similar songs at the end of the queue: from the catalog or, failing that, from the library (`SimilarSongs.swift`). They are single songs; it never continues with a station.
 
 **Music videos are the only thing that uses a web view**, because native MusicKit does not show video on macOS. `VideoEngine` loads Apple's MusicKit JS, always from Apple's servers, into a `WKWebView` that stores nothing on disk and whose main page cannot navigate anywhere else. The view only exists while the video window is open. `VideoCoordinator` makes sure music and video never sound at the same time.
 

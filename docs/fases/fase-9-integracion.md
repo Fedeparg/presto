@@ -28,7 +28,7 @@ En los textos y en `L10n.swift` casi todos los choques eran bloques añadidos en
 | Guardar lo que contesta Apple a una edición | Selección múltiple: por tandas y fuera del hilo principal. Datos: si la base no se deja escribir, se repite | **Tandas que se repiten.** Lo no guardado vuelve a la espera (`LibraryEditor.deliver`) |
 | De qué cuenta es una respuesta que llega tarde a una edición | Selección múltiple: se compara la época de la base. Datos: los números del diario no se reinician al cambiar de cuenta | **Los números.** `settleEdits` ya no recibe la época |
 | Comprobar la cuenta una vez aunque la pidan varios | Datos: `checkAccount`. Red: `verifyAccount` | **La de red,** que además distingue el fallo de una pregunta hecha antes de cambiar de cuenta |
-| La emisora de una canción | Motor y red, cada uno su petición | **`songStation(catalogID:)`,** de red. La usa la reproducción automática |
+| La emisora de una canción | Motor y red, cada uno su petición | **`songStation(catalogID:)`,** de red. La usaba la reproducción automática hasta la fase 10; hoy, solo «Crear emisora» |
 | «Abrir Música» y «Abrir Ajustes del Sistema» | Primera ejecución y red, con claves y direcciones propias | **Las de red** (`PageErrorFix.address`) |
 | Qué es cada identificador | Funciones sueltas y `MusicID` | **`MusicID`,** también en la selección y en «Obtener información» |
 | La lista que se ve | Atajos y selección múltiple, cada uno la suya | **La de selección** (`shownList`) |
@@ -102,6 +102,6 @@ Las dos primeras pasadas del autotest dieron los **mismos tres fallos, que a sol
 - **La app real y la cuenta: hecho el 31-12-2026, sin sonido** ([fase-9-prueba-real.md](fase-9-prueba-real.md)). Lo que quedaba era esto; siguen pendientes el 1 y el 3, y oír el 2. Lo que hay que mirar está en el «Sin comprobar» de cada documento. Lo primero:
   1. El diálogo de permiso en un Mac limpio ([primera ejecución](fase-7-primera-ejecucion.md)).
   2. El fundido con sonido, y una lista de cuatro canciones o más que avance sola ([fundido](fase-8-fundido.md)).
-  3. La reproducción automática con una emisora de verdad ([motor](fase-9-motor.md)).
+  3. La reproducción automática ([motor](fase-9-motor.md); desde la fase 10, [con canciones sueltas](fase-10-sin-emisoras.md)).
   4. Una canción con traducción ([letra](fase-9-letra.md)): esa petición nunca se ha enviado a Apple.
   5. Editar varias canciones a la vez ([selección múltiple](fase-8-seleccion-multiple.md)).

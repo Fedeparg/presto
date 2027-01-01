@@ -42,7 +42,7 @@ struct PlaybackOrderMenu: View {
 
     var body: some View {
         let now = player?.nowPlaying
-        let isFixed = now == nil || now?.isLive == true
+        let isFixed = now == nil || now?.isStation == true
         let isShuffled = Binding { now?.isShuffled == true } set: { if $0 != (now?.isShuffled == true) { player?.actions.toggleShuffle?() } }
         Group {
             if isInBar {

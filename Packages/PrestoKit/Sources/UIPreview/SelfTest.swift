@@ -31,7 +31,7 @@ enum SelfTest {
     /// Las partes que se pueden probar solas, con `PRESTO_SELFTEST_ONLY`.
     private enum Part: String, CaseIterable {
         case shift, nav, memory, lyrics, lyricsFull = "lyrics-full", motion, motionCount = "motion-count", reposo, fluidez
-        case sidebar, drag, queueDrag = "queue-drag", video, player, panel, keys, mini, settings, text, pages, artists, front, menubar, menu, firstrun, selection, lists, search, info, cards, dragRegion = "drag-region", songPaint = "song-paint", panelPaint = "panel-paint"
+        case sidebar, drag, queueDrag = "queue-drag", video, player, panel, keys, mini, miniRoom = "mini-room", settings, text, pages, artists, front, menubar, menu, firstrun, selection, lists, search, info, cards, dragRegion = "drag-region", songPaint = "song-paint", panelPaint = "panel-paint"
 
         /// Las demás empiezan antes de que las carátulas hayan tenido tiempo de cargarse.
         var waitsForArtwork: Bool { ![.shift, .nav, .memory, .lyrics, .lyricsFull, .motion, .motionCount, .reposo, .fluidez].contains(self) }
@@ -64,6 +64,7 @@ enum SelfTest {
             await PlayerSelfTest.narrowPanels()
         case .keys: await TextSizeSelfTest.menu()
         case .mini: await MiniPlayerSelfTest.run()
+        case .miniRoom: await MiniPlayerSelfTest.room()
         case .settings: await SettingsSelfTest.run(source: source)
         case .text: await TextSizeSelfTest.run()
         case .pages:

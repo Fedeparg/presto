@@ -92,6 +92,22 @@ struct PageLayoutTests {
         #expect(layout.cardSide >= 120)
     }
 
+    /// Como en Música: los vídeos son más anchos que los álbumes, y su miniatura, algo más baja.
+    @Test(arguments: Array(stride(from: CGFloat(252), through: 3000, by: 37)))
+    func videosAreWiderThanAlbums(width: CGFloat) {
+        let layout = PageLayout(width: width), height = MediaCard.Shape.wide.size(width: layout.videoWidth).height
+        // Con una sola columna no siempre hay sitio para más ancho.
+        #expect(layout.videoWidth >= layout.cardSide * (layout.columns > 1 ? 1.1 : 1) && layout.videoWidth <= layout.cardSide * 1.75 && height <= layout.cardSide)
+        #expect(layout.videoWidth <= width - 2 * PageLayout.margin && abs(layout.videoSpacing - layout.cardSpacing) <= 4)
+    }
+
+    /// Un vídeo suelto entre álbumes no deja la fila con dos altos.
+    @Test func aVideoAmongAlbumsIsSquare() {
+        let album = MediaCard(id: "1", title: "Disco"), video = MediaCard(id: "2", title: "Vídeo", shape: .wide)
+        #expect(Shelf(id: "a", title: "", items: [video, video]).isOfVideos && !Shelf(id: "b", title: "", items: [album, video]).isOfVideos)
+        #expect(!Shelf(id: "c", title: "", items: []).isOfVideos && video.inMixedRow.shape == .square && album.inMixedRow == album)
+    }
+
     /// Al arrastrar el borde de la ventana: entre dos saltos, un punto más de ancho es como mucho uno más de una tarjeta
     /// a la siguiente, y las tarjetas cambian pocas veces.
     @Test func resizingIsSmooth() {

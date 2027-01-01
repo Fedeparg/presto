@@ -63,6 +63,9 @@ struct PageLayout: Hashable, Sendable {
     let cardSide: CGFloat
     let cardSpacing: CGFloat
     let gridSpacing: CGFloat
+    /// Las de una fila de vídeos: apaisadas y más anchas que las demás, como en Música.
+    let videoWidth: CGFloat
+    let videoSpacing: CGFloat
     let largeCardWidth: CGFloat
     let largeCardSpacing: CGFloat
     /// Caben las columnas de artista y álbum, y la carátula grande.
@@ -101,6 +104,11 @@ struct PageLayout: Hashable, Sendable {
         let cardSide = columns > 1 ? side(CGFloat(columns)) : min(full, Self.singleSide * growth).rounded(.down)
         (self.columns, self.cardSide, cardSpacing) = (columns, cardSide, columns > 1 ? pitch(CGFloat(columns)) - cardSide : gap)
         gridSpacing = columns > 1 ? ((full - CGFloat(columns) * cardSide) / CGFloat(columns - 1)).rounded(.down) : gap
+
+        // Dos por cada tres de las otras, o la última a medias.
+        let videos = (CGFloat(columns) * 4 / 3).rounded() / 2
+        videoWidth = columns > 1 ? side(videos) : min(full, cardSide * 1.5).rounded(.down)
+        videoSpacing = columns > 1 ? pitch(videos) - videoWidth : gap
 
         // Las grandes son las mismas ampliadas: son más anchas y ya les sobra sitio.
         let large = Self.largeCounts[(Self.cuts.count + 2 - largeCount)...].first { fits($0, Self.minimumLargeSide, before: previous?.large) }
