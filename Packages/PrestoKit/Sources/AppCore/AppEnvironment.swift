@@ -82,6 +82,7 @@ public final class AppEnvironment {
         player = PlayerCoordinator(state: store.state) {
             let engine = makeEngine(developerTokens)
             crossfade.drive(engine)
+            engine.inputDelay = Self.inputDelay
             return engine
         }
         pages.player = player
@@ -119,6 +120,14 @@ public final class AppEnvironment {
             try? await Task.sleep(for: .seconds(1))
             _ = Strings.releaseDate("2000-01-01")
         }
+    }
+
+    /// Segundos desde la pulsación que se está atendiendo, también los que haya esperado a que la app la recoja. Las de hace
+    /// más de un segundo son de otra cosa: desde el Centro de Control o sola, la app sigue teniendo la última.
+    private static func inputDelay() -> Double {
+        guard let event = NSApp?.currentEvent else { return 0 }
+        let delay = ProcessInfo.processInfo.systemUptime - event.timestamp
+        return 0..<1 ~= delay ? delay : 0
     }
 
     /// Con la primera página ya pintada. Desde entonces, al volver a Presto se mira si toca leer otra vez la ubicación.

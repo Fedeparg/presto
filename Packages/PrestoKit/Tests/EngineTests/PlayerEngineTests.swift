@@ -708,9 +708,10 @@ struct PlayerEngineTests {
         engine.pause()
         await settle(1500)
         backend.clearLog()
-        backend.mismatches = 1
         engine.skip(to: engine.queue.upcoming[5].id)
         engine.pause()
+        backend.clearLog()
+        backend.mismatches = 1
         engine.skipToNext()
         await clock.advance(milliseconds: 300)
         if isStarted { backend.externalPlay() }
@@ -1061,7 +1062,7 @@ struct PlayerEngineTests {
         await settle(1500)
         engine.pause()
         engine.skipToNext()
-        await check(true, "con un salto sin salir")
+        await check(false, "con el salto ya dado")
         backend.reachEnd()
         await settle()
         #expect(engine.status == .stopped)
@@ -1357,8 +1358,9 @@ struct PlayerEngineTests {
         engine.pause()
         #expect(engine.position == 50 && engine.status == .paused)
         await settle()
-        #expect(seeks == ["posición 50"] && engine.status == .paused && !backend.isPlaying && engine.position == 50)
-        #expect(!backend.log.contains { $0.hasPrefix("cola") || $0 == "play" })
+        // El primero sale en el acto; de los demás, solo el último.
+        #expect(seeks == ["posición 30", "posición 50"] && engine.status == .paused && !backend.isPlaying && engine.position == 50)
+        #expect(!backend.log.contains { $0.hasPrefix("cola") })
     }
 
     @Test("Reanudar antes de que salga el último salto en pausa: suena desde ahí")

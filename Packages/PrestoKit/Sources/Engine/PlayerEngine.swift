@@ -163,9 +163,6 @@ public final class PlayerEngine {
         }
     }
 
-    /// Lo que se espera antes de hablar con el sistema, para que la interfaz pinte primero.
-    static let paintGap = Duration.milliseconds(1)
-
     /// Dos saltos dentro de la canción más seguidos que esto son parte de uno, como con una flecha pulsada, que se
     /// repite cada 30–180 ms: el primero sale en el acto y de los demás solo el último, cuando deja de haber más. Cada
     /// uno para el hilo principal 54–73 ms.
@@ -218,6 +215,11 @@ public final class PlayerEngine {
     /// La orden que puso la cola que el sistema está cargando, aunque ya se haya cancelado. Hasta que acabe no hay dónde
     /// mover la posición, y el sistema puede no hacer caso sin decirlo. `nil`, cargada.
     @ObservationIgnored private var loadingOrder: Int?
+    /// La orden que se está dando ahora mismo, antes de que `begin` vuelva; y la última que ha salido así.
+    @ObservationIgnored private var startingOrder: Int?
+    @ObservationIgnored private var sentOrder: Int?
+    /// Segundos desde que se pulsó hasta ahora, si se sabe. Solo para las medidas.
+    @ObservationIgnored public var inputDelay: (@MainActor () -> Double)?
     @ObservationIgnored private var askedPlace: AskedPlace?
     /// El último salto a otra canción mandado al sistema, aunque su orden ya se haya cancelado, y cuándo ha vuelto.
     @ObservationIgnored private var landing: (order: Int, returnedAt: ContinuousClock.Instant?)?
@@ -733,7 +735,7 @@ public final class PlayerEngine {
         isWindowSent = false
         let tracks = window.slots.map(\.track)
         let seconds = isStation ? 0 : seconds
-        begin(name, at: index, base: seconds, retries: retries, isFresh: true, playing: playing) { [weak self] backend in
+        begin(name, at: index, base: seconds, retries: retries, isFresh: true, isLoading: playing && !isStation, playing: playing) { [weak self] backend in
             self?.sendCrossfade()
             try backend.setQueue(tracks, startingAt: index)
             self?.lastEdit = self?.clock.now
@@ -753,15 +755,13 @@ public final class PlayerEngine {
                 try await self?.load(backend, playing: playing)
             }
         }
-        order?.isLoading = playing && !isStation
     }
 
     /// Suena la cola que ya tiene el sistema, y que aún está cargando.
     private func finishLoadingAndPlay(_ name: String, at index: Int, from seconds: TimeInterval = 0) {
-        begin(name, at: index, base: seconds, isFresh: true) { [weak self] in try await self?.load($0, playing: true) }
-        order?.isLoading = true
         // La preparada con el ratón encima no la ha puesto ninguna orden.
-        loadingOrder = loadingOrder ?? order?.id
+        loadingOrder = loadingOrder ?? orderCount + 1
+        begin(name, at: index, base: seconds, isFresh: true, isLoading: true) { [weak self] in try await self?.load($0, playing: true) }
     }
 
     /// Carga la cola, la lleva al sitio pedido y la pone a sonar, por ese orden. MusicKit también la prepara antes de sonar
@@ -800,18 +800,23 @@ public final class PlayerEngine {
         order = nil
     }
 
-    /// - Parameter waitsForService: `action` empieza por algo que para el hilo principal hasta que conteste el servicio. Se
-    ///   pregunta al ir a mandarla.
+    /// La orden sale antes de que `begin` vuelva, en la misma vuelta que el clic, si no tiene que esperar a nada: cada vuelta
+    /// del hilo principal puede traer un pintado de 65 a 190 ms (medido: «siguiente» tardaba hasta 543 en salir).
+    /// - Parameters:
+    ///   - waitsForService: `action` empieza por algo que para el hilo principal hasta que conteste el servicio. Se pregunta
+    ///     al ir a mandarla.
+    ///   - isLoading: pone una cola, y hasta que cargue no hay dónde mover la posición.
     private func begin(
         _ name: String, metric: String = "player.timeToSound", at index: Int, base: Double = 0, after wait: Duration = .zero,
         isJump: Bool = false, isSeek: Bool = false, waitsForService: @escaping @MainActor () -> Bool = { false },
-        retries: Retries = Retries(), isFresh: Bool = false, playing: Bool = true, _ action: @escaping @MainActor (any PlayerBackend) async throws -> Void
+        retries: Retries = Retries(), isFresh: Bool = false, isLoading: Bool = false, playing: Bool = true, _ action: @escaping @MainActor (any PlayerBackend) async throws -> Void
     ) {
         cancelOrder()
         reconcileTask?.cancel()
         orderCount += 1
         let start = clock.now
-        let order = Order(id: orderCount, name: name, index: index, base: base, isJump: isJump, isFresh: isFresh, retries: retries, isSeek: isSeek, at: start)
+        var order = Order(id: orderCount, name: name, index: index, base: base, isJump: isJump, isFresh: isFresh, retries: retries, isSeek: isSeek, at: start)
+        order.isLoading = isLoading
         self.order = order
         orderPosition = base
         reading = nil
@@ -825,12 +830,10 @@ public final class PlayerEngine {
         isEnding = false
         skippedLast = nil
         status = playing ? .loading : .paused
-        let title = currentTrack?.title ?? "", id = order.id
-        orderTask = Task { [weak self, backend, clock] in
+        let title = currentTrack?.title ?? "", id = order.id, inputDelay = inputDelay?() ?? 0
+        startingOrder = id
+        let task = Task.immediate { [weak self, backend, clock, order] in
             var doubt: StartDoubt?
-            // Hablar con el reproductor del sistema ocupa el hilo principal (la primera vez, más
-            // de 150 ms). Cediendo un instante, la interfaz pinta antes el fotograma del clic.
-            try? await clock.sleep(for: Self.paintGap)
             if wait > .zero { try? await clock.sleep(for: wait) }
             // Pulsando «siguiente» muchas veces seguidas, solo llega al sistema la última.
             guard self?.order?.id == order.id else { return }
@@ -838,6 +841,7 @@ public final class PlayerEngine {
                 if waitsForService() { try await backend.waitForService() }
                 guard self?.order?.id == order.id else { return }
                 self?.order?.isSent = true
+                if self?.startingOrder == id { self?.sentOrder = id } else { self?.recordSending(of: order, inputDelay: inputDelay) }
                 let watch = playing && !isSeek && base == 0 ? self?.watchClock(of: order) : nil
                 self?.ordersOut += 1
                 defer {
@@ -900,6 +904,15 @@ public final class PlayerEngine {
                 self.finishOrder(order)
             }
         }
+        startingOrder = nil
+        // Lo que haya hecho ya ha podido acabar con ella, o dar paso a otra.
+        if self.order?.id == id { orderTask = task } else { task.cancel() }
+        if sentOrder == id { recordSending(of: order, inputDelay: inputDelay) }
+    }
+
+    /// Cuánto ha tardado en salir hacia el sistema, desde que se pulsó.
+    private func recordSending(of order: Order, inputDelay: Double) {
+        Metrics.record(name: "player.clickToOrder", detail: order.name, milliseconds: (inputDelay + (clock.now - order.at).seconds) * 1000)
     }
 
     /// Ha vuelto una orden que ya no es la que está en marcha, y el sistema puede haber empezado a sonar por ella.

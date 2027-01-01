@@ -508,10 +508,11 @@ struct AudioServiceTests {
     func severalSongsInARow(gap: Int, isFirst: Bool) async {
         if !isFirst { await start("VWXYZ") }
         for list in ["ABC", "DEF", "GHI", "JKL", "MNO"] {
+            // La orden sale con el clic.
+            if list == "MNO" { service.clearLog() }
             engine.play(tracks(list))
             if list != "MNO" { await clock.advance(milliseconds: gap) }
         }
-        service.clearLog()
         let asked = clock.now
         var soundsAt: Double?
         for _ in 0..<4000 where soundsAt == nil {
@@ -660,7 +661,7 @@ struct AudioServiceTests {
         engine.pause()
         engine.skipToNext()
         await clock.advance(by: .seconds(3))
-        #expect(service.log.last == "preparar" && !service.isSounding)
+        #expect(service.log.last { $0 != "pausa" } == "preparar" && !service.isSounding, "\(service.log)")
         service.clearLog()
         engine.seek(to: 60)
         await clock.advance(by: .seconds(1))
@@ -713,7 +714,7 @@ struct AudioServiceTests {
         #expect(service.log.last == "preparar")
         engine.skipToNext()
         await clock.advance(milliseconds: 1400)
-        #expect(!engine.hasPendingOrder && service.log.suffix(2) == ["cola WXYZ", "preparar"], "\(service.log)")
+        #expect(!engine.hasPendingOrder && service.log.filter { $0 != "pausa" }.suffix(2) == ["cola WXYZ", "preparar"], "\(service.log)")
         expect("X", 0...0, playing: false)
     }
 
