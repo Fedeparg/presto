@@ -38,6 +38,18 @@ enum SongPaintSelfTest {
             PreviewSource.shared.play(PreviewData.track(track), in: .album(id: "3", library: false))
             track += 1
         }
+        // El ratón camino del botón cruza filas y la línea de progreso, y la canción anterior puede estar aún arrancando.
+        var row = 0
+        await change("el ratón pasa a otra fila", atMost: songLimit) {
+            row += 1
+            SelfTest.point(x: 620, y: 420 + CGFloat(row % 3) * 60)
+        }
+        var isOnLine = false
+        await change("el ratón entra y sale de la línea de progreso", atMost: songLimit) {
+            isOnLine.toggle()
+            SelfTest.point(x: 760, y: isOnLine ? PlayerSelfTest.Bar.lineY : 600)
+        }
+        SelfTest.point(x: 2, y: 2)
         await change("pausar y seguir, sin el botón", atMost: songLimit, player.model.actions.togglePlayPause!)
         for (name, x) in [("el botón «siguiente»", PlayerSelfTest.Bar.next), ("el botón de reproducir y pausar", PlayerSelfTest.Bar.play), ("el botón de aleatorio", PlayerSelfTest.Bar.shuffle)] {
             await change(name, atMost: buttonLimit) { SelfTest.click(x: x, y: PlayerSelfTest.Bar.y) }
@@ -68,7 +80,7 @@ enum SongPaintSelfTest {
 
     private static func change(_ name: String, atMost limit: Int? = nil, _ action: @escaping () -> Void) async {
         await SelfTest.pause(2500)
-        var counts: [Int] = []
+        var counts: [Int] = [], busy: [Int] = []
         for round in 0..<3 {
             PaintCounter.shared.reset()
             BodyCount.reset()
@@ -76,9 +88,10 @@ enum SongPaintSelfTest {
             await SelfTest.pause(2000)
             let paints = PaintCounter.shared.paints
             counts.append(paints.count)
+            busy.append(Int(PaintCounter.shared.busy))
             if isVerbose, round == 1 { PaintCounter.shared.describe(name) }
         }
-        print("  \(name): \(counts) pintados en 2 s")
+        print("  \(name): \(counts) pintados en 2 s, hilo principal parado \(busy) ms")
         // La mediana: con el Mac ocupado, otra cosa de la ventana puede caer dentro de una de las tres.
         if let limit { SelfTest.check("\(name): \(limit) pintados como mucho", counts.sorted()[1] <= limit) }
         if isVerbose { print("      [\(BodyCount.counts.sorted { $0.value > $1.value }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))]") }
@@ -101,8 +114,12 @@ final class PaintCounter {
     private var origin = CACurrentMediaTime()
     private var layers: [String: Int] = [:]
     private var isOn = false
+    private var woke = CACurrentMediaTime()
+    /// Milisegundos que el hilo principal ha estado sin atender más de un fotograma seguido.
+    private(set) var busy = 0.0
 
     func reset() {
+        busy = 0
         paints = []
         layers = [:]
         origin = CACurrentMediaTime()
@@ -119,6 +136,10 @@ final class PaintCounter {
             original(layer, selector, transaction)
         }
         method_setImplementation(method, imp_implementationWithBlock(counting))
+        let waking = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.afterWaiting.rawValue, true, 0) { _, _ in
+            MainActor.assumeIsolated { PaintCounter.shared.woke = CACurrentMediaTime() }
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), waking, .commonModes)
         let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, CFIndex.max) { _, _ in
             MainActor.assumeIsolated { PaintCounter.shared.turnEnded() }
         }
@@ -144,6 +165,8 @@ final class PaintCounter {
     }
 
     private func turnEnded() {
+        let turn = (CACurrentMediaTime() - woke) * 1000
+        if turn > 16, woke >= origin { busy += turn }
         guard !layers.isEmpty else { return }
         paints.append(Paint(time: (CACurrentMediaTime() - origin) * 1000, layers: layers))
         layers = [:]

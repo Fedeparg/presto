@@ -89,10 +89,8 @@ struct HorizontalScroller<Content: View>: View {
                 .buttonBorderShape(.roundedRectangle(radius: 10))
                 .padding(.horizontal, 6)
                 .accessibilityLabel(label.text)
-                .transition(.opacity)
             }
         }
-        .animation(Motion.appear, value: isHovering && isVisible)
     }
 
     /// La primera columna a la vista.

@@ -232,7 +232,7 @@ struct MiniPlayerProgress: View {
                 }
                 .controlSize(.mini)
                 .labelsHidden()
-                .thinLineWhenIdle(progress: dragged ?? clock.progress(at: date), isInUse: isInUse, line: isLarge ? ProgressLineStyle(height: 5, played: ink.played, unplayed: ink.unplayed) : .thin)
+                .thinLineWhenIdle(progress: dragged ?? clock.progress(at: date), isInUse: isInUse, line: isLarge ? ProgressLineStyle(height: 5, played: ink.played, unplayed: ink.unplayed) : .thin, animation: PlayerMotion.control)
                 .modifier(HoverReader(isHovering: $isHovering))
                 .focused(focus, equals: .progress)
                 .accessibilityLabel(L10n.playbackPosition.text)

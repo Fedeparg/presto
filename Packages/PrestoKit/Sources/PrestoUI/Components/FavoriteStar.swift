@@ -30,9 +30,7 @@ struct FavoriteStar: View {
 
     private var star: some View {
         Image(systemName: isFavorite ? "star.fill" : "star")
-            .symbolReplaceTransition()
             .symbolEffect(.bounce, value: marked)
-            .animation(.snappy, value: isFavorite)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
@@ -76,13 +74,11 @@ struct TrackFavoriteStar: View {
                 }
                 .font(.caption.scaled(by: TrackColumns.starScale(textScale)))
                 .modifier(RowStarColor(isFavorite: isFavorite))
-                .transition(.opacity)
             }
         }
         // Ocupa lo de siempre, pero se puede pulsar en los 20 puntos que Apple da como mínimo.
         .frame(width: max(TrackColumns.star, Self.minimumWidth), height: 28)
         .padding(.horizontal, min(0, (TrackColumns.star - Self.minimumWidth) / 2))
-        .animation(.snappy, value: isShown)
         .onAppear { source.loadFavorite(of: track, at: index, in: route) }
     }
 }

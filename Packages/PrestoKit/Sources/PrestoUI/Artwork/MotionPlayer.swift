@@ -265,10 +265,13 @@ final class MotionPlayer {
         guard !isShowing else { return }
         fades += 1
         isFading = false
-        withAnimation(.smooth) { isShowing = true }
+        isShowing = true
     }
 
-    /// Se funde con la carátula fija y, cuando el sistema avisa de que ha terminado, se suelta; con
+    /// Lo que tarda `PlayerLayer` en fundirlo.
+    static let fadeDuration = 0.4
+
+    /// Se funde con la carátula fija y, cuando ha terminado, se suelta; con
     /// `keeping`, solo se para. Se puede interrumpir: `start` lo recupera donde estaba.
     func fadeOut(keeping: Bool = false) {
         guard isShowing else {
@@ -283,7 +286,9 @@ final class MotionPlayer {
         isFading = true
         keepsAfterFade = keeping
         let current = fades
-        withAnimation(.smooth) { isShowing = false } completion: { [weak self] in
+        isShowing = false
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.fadeDuration))
             guard let self, fades == current else { return }
             isFading = false
             // Se para cuando ya no se ve: la parada tampoco.

@@ -545,7 +545,7 @@ struct MotionPlayerTests {
         let start = Task { await motion.start(target: CGSize(width: 64, height: 64), settings: settings) { file } }
         try await wait { motion.status?.isPlaying == true }
         motion.becameReady()
-        let brake = Task { await motion.brake(releaseAfter: .milliseconds(200)) }
+        let brake = Task { await motion.brake(releaseAfter: .seconds(MotionPlayer.fadeDuration * 2)) }
         try await wait { motion.status?.rate == 0 }
         #expect(!motion.isShowing && motion.player != nil)
         await brake.value
@@ -579,7 +579,7 @@ struct MotionPlayerTests {
         #expect(motion.isShowing && motion.status?.rate == 1)
         #expect(abs((motion.status?.seconds ?? 0) - point) < 0.2)
         // Y si no se vuelve, se suelta.
-        await motion.brake(releaseAfter: .milliseconds(100))
+        await motion.brake(releaseAfter: .seconds(MotionPlayer.fadeDuration * 2))
         #expect(motion.player == nil && settings.places == 0)
     }
 

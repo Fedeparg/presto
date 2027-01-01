@@ -278,7 +278,6 @@ private struct PlayingSong: View {
                     Text(verbatim: song.subtitle).prestoFont(.callout).foregroundStyle(Self.quiet(contrast))
                 }
             }
-            .animation(PlayerMotion.control, value: showsTimes)
         }
     }
 }
@@ -369,13 +368,13 @@ struct PlaybackSlider: View {
 extension View {
     /// Un deslizador del sistema que mientras no se usa se ve como una línea fina, con el tirador escondido. Sigue
     /// siendo él quien recibe los clics y lo que lee VoiceOver.
-    func thinLineWhenIdle(progress: Double, isInUse: Bool, line: ProgressLineStyle = .thin) -> some View {
+    func thinLineWhenIdle(progress: Double, isInUse: Bool, line: ProgressLineStyle = .thin, animation: Animation? = nil) -> some View {
         sliderThumbVisibility(isInUse ? .visible : .hidden)
             // Transparente del todo no recibiría el ratón ni existiría para VoiceOver.
             .opacity(isInUse ? 1 : 0.02)
             // Aunque vaya detrás, la línea se quedaría con los clics.
             .background { ThinProgressLine(progress: progress, style: line).opacity(isInUse ? 0 : 1).allowsHitTesting(false) }
-            .animation(PlayerMotion.control, value: isInUse)
+            .animation(animation, value: isInUse)
     }
 }
 
