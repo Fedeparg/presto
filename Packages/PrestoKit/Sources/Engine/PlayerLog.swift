@@ -49,6 +49,7 @@ extension PlayerError {
         case .notPrepared: "notPrepared"
         case .timedOut: "timedOut"
         case .serviceInterrupted: "serviceInterrupted"
+        case .notSkipped: "notSkipped"
         case .framework: "framework"
         }
     }

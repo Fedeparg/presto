@@ -310,8 +310,28 @@ final class FakeService: PositionedPlayer {
         // El salto era en la cola de antes.
         guard queue == queueCount else { return }
         if pausesOnNext { set(elapsed, playing: false) }
+        if isRadio { return try skipRadio() }
         go(to: currentIndex! + 1)
     }
+    /// Las canciones que pone la emisora. En cuanto carga, la primera ocupa el sitio de la entrada que se le dio.
+    var radioSongs: [StationEntry] = []
+    private(set) var radioIndex = 0
+    /// No deja pasar. La posición la borra igual, y no manda otra.
+    var refusesRadioSkips = false
+    private var isRadio: Bool { currentIndex.map { entries[$0].kind == .station } ?? false }
+    var stationEntries: StationEntries {
+        let song = isRadio && isLoaded && radioSongs.indices.contains(radioIndex) ? radioSongs[radioIndex] : nil
+        let given = currentIndex.map { StationEntry(id: entries[$0].id, title: entries[$0].title, song: entries[$0].kind == .station ? nil : entries[$0]) }
+        return StationEntries(current: song ?? given, next: song != nil && radioSongs.indices.contains(radioIndex + 1) ? radioSongs[radioIndex + 1] : nil, hasPrevious: radioIndex > 0)
+    }
+    private func skipRadio() throws {
+        if refusesRadioSkips { throw Refused() }
+        radioIndex += 1
+        set(0, playing: isSounding)
+        changesUntil = clock.now + changeTime
+        push(after: changeTime)
+    }
+
     func sendPrevious() async throws {
         log.append("anterior")
         snapshot = nil

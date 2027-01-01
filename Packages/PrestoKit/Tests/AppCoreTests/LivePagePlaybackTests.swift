@@ -484,7 +484,7 @@ struct LivePagePlaybackTests {
     func stationCard() {
         source.play(MediaCard(id: "s", title: "Radio", route: .station(id: "ra.9")))
         #expect(bar.nowPlaying?.title == "Radio")
-        #expect(bar.nowPlaying?.isLive == true)
+        #expect(bar.nowPlaying?.isStation == true)
         #expect(music.server.received.isEmpty)
     }
 

@@ -30,21 +30,24 @@ struct MiniPlayerContents: Equatable {
     var layout: MiniPlayerLayout
     var hasContent: Bool
     var isLive = false
+    /// Una emisora, también las de canciones: ni aleatorio ni repetir.
+    var isStation = false
     var hasVolume = true
     /// Hay quien elija por dónde suena (AirPlay). Sin él no se enseña un botón que no haría nada.
     var hasOutput = false
 
-    init(layout: MiniPlayerLayout, hasContent: Bool, isLive: Bool = false, hasVolume: Bool = true, hasOutput: Bool = false) {
+    init(layout: MiniPlayerLayout, hasContent: Bool, isLive: Bool = false, isStation: Bool = false, hasVolume: Bool = true, hasOutput: Bool = false) {
         self.layout = layout
         self.hasContent = hasContent
         self.isLive = isLive
+        self.isStation = isStation || isLive
         self.hasVolume = hasVolume
         self.hasOutput = hasOutput
     }
 
     @MainActor
     init(layout: MiniPlayerLayout, player: PlayerBarModel) {
-        self.init(layout: layout, hasContent: player.summary.hasContent, isLive: player.summary.isLive, hasVolume: player.canChangeVolume, hasOutput: player.actions.showOutput != nil)
+        self.init(layout: layout, hasContent: player.summary.hasContent, isLive: player.summary.isLive, isStation: player.summary.isStation, hasVolume: player.canChangeVolume, hasOutput: player.actions.showOutput != nil)
     }
 
     /// En el tamaño pequeño, lo que no cabe está en el botón Más.
@@ -55,9 +58,9 @@ struct MiniPlayerContents: Equatable {
             controls.formUnion([.lyrics, .queue])
             if hasVolume { controls.insert(.volume) }
             if hasOutput { controls.insert(.output) }
-            // Una emisora no se marca.
+            // Una emisora en directo no se marca.
             if hasContent, !isLive { controls.insert(.favorite) }
-            if !isLive { controls.formUnion([.shuffle, .repeatMode]) }
+            if !isStation { controls.formUnion([.shuffle, .repeatMode]) }
         }
         return controls
     }

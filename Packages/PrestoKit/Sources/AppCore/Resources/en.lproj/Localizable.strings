@@ -50,6 +50,7 @@
 "error.unavailable" = "Apple Music doesn’t offer this for playback. It may have been removed or may not be available in your country.";
 "error.notLoaded" = "Apple Music didn’t deliver the audio. If this account is already playing on another device or in another app, stop it there. If not, this may no longer be available.";
 "error.playbackTimeout" = "This took too long to start. Check your connection and that Apple Music isn’t playing on another device, then try again.";
+"error.stationSkip" = "This station couldn’t skip to another song. Try again in a moment.";
 "error.audioService" = "The macOS audio service quit. Play it again to continue.";
 "mix.title" = "Library Mix";
 "mix.empty" = "There are no songs in your library to mix yet.";
