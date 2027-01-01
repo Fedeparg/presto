@@ -1,0 +1,156 @@
+# Updates
+
+How Presto updates itself, why it does it this way, and what the owner has to do to publish a version.
+
+## Decision: a small updater of our own, not Sparkle
+
+Looked at on January 1, 2027, against the documentation and source of Sparkle 2.11.2.
+
+[Sparkle](https://sparkle-project.org) is the usual answer, and with a paid developer account it would be the right one here too. Without one, it
+does not fit, for a reason that is not a matter of taste:
+
+- **It would mean weakening the whole app.** Sparkle is a framework that is loaded when the app opens. Presto is signed ad hoc and with
+  the hardened runtime, and macOS refuses to load a library into such an app, because neither has a Team ID. It was tried with a
+  minimal app: `mapping process and mapped file (non-platform) have different Team IDs`. Sparkle's documentation warns about it. The way out is the
+  `com.apple.security.cs.disable-library-validation` entitlement, which lets **any** library into the process that holds the user's Apple Music
+  token. `Scripts/comprueba-publicacion.sh` rejects it on purpose.
+- **Its weak spot is our case.** Version 2.11.2, of December 30, 2026, fixes [a hole that gives root to any local process](https://github.com/sparkle-project/Sparkle/security/advisories/GHSA-x8vx-9cjg-vr2f)
+  in apps whose helper is signed ad hoc, when the update is installed with an administrator's password. Presto never asks for that password.
+
+| | Sparkle 2.11.2 | Our own |
+| --- | --- | --- |
+| Signature | Ed25519, and optionally of the feed | Ed25519 of a file with the version, size, digest and notes |
+| Entitlements | Needs one that undoes the hardened runtime | None |
+| Dependencies | One more, binary, with a helper app and a command-line tool | None: CryptoKit, Security and `ditto` are in macOS |
+| Size | 3.0 MB the framework, for both architectures | See [Cost](#cost) |
+| When the app opens | One more library to load | Nothing until three minutes later |
+| Interface | AppKit, or write all of it | SwiftUI, like the rest |
+| Apps in a folder the user cannot write in | Asks for the password and installs as root | Says so and opens the download page |
+| Tested by | Thousands of apps, for years | Only our tests. **This is the real cost of the decision** |
+
+What makes it reasonable to write it is how little it has to do: one app, one repository, no root, no partial updates and no installers.
+The dangerous part, putting the new app where the old one is, is a single system call. If Presto ever gets a Developer ID certificate, look at Sparkle
+again.
+
+## What happens
+
+1. Three minutes after the first page, if a day has passed since the last time, Presto asks GitHub for the last ten releases. Without
+   network it tries again three hours later. The timer lets macOS choose the moment, within a margin.
+2. A release counts if its tag is a newer version and it has a `Presto-<version>.update.json`. **Pre-releases count too**: GitHub's “latest
+   release” skips them, and until now all of ours are. To publish something without offering it to everyone, leave that file out.
+3. That file says the version, the macOS it needs, the size and SHA-256 of the zip, and the notes. Nothing in it is used until its signature
+   is checked with the public key inside the app.
+4. A line appears in the sidebar, above the account. It opens the Software Update window, with the notes and three choices: skip this version,
+   install when quitting, or install and reopen. If something is playing, the window says that reopening will stop it, and the default button becomes the other one.
+5. Once chosen, the zip is downloaded, compared with what was signed, unzipped in a temporary folder and checked: one app, with our
+   identifier, the announced version, newer than this one, and with its code signature intact. This first time it is a rehearsal, so that whatever is wrong is said
+   while the user is still there.
+6. When Presto quits, and after saving everything, it is unzipped and checked again, and the two apps swap places.
+
+**The swap** is `renamex_np` with `RENAME_SWAP`: the file system exchanges the two folders in one step. There is no moment without an app, or with half
+of one, even if the process is killed or the power goes. What was written is flushed to the disk before. The old app is then deleted.
+
+It is only done while quitting because an open app keeps reading texts and images from its folder.
+
+## What can go wrong
+
+| | What happens |
+| --- | --- |
+| Wrong signature, changed or cut zip, another app inside, older version | It is rejected and deleted. The window says why |
+| Old release published again under a new tag | Rejected: the version is part of what is signed |
+| No network, or GitHub's limit (60 requests an hour per address) | In the automatic check, nothing is said. If the user asked, it is explained |
+| The user cannot write in the app's folder, or the disk is not APFS | It is said before downloading, with a button to the download page |
+| Presto was opened from Downloads and macOS runs it from a read-only copy (*app translocation*) | It asks to move it to Applications |
+| It fails while quitting | The old version stays. The next time it opens, the sidebar says so, once |
+| The app was replaced by hand while it was open | The one that was put there stays |
+| Killed halfway | One of the two apps is there, whole. The temporary folder is emptied by macOS |
+| Forced to quit after choosing “Install When I Quit” | Nothing is installed. It is offered again the next time Presto opens |
+
+**Quarantine.** macOS marks what a browser downloads, and the first time it is opened shows the warning about an app that is not notarized.
+What Presto downloads does not have that mark, so an update opens without the warning. It is not removed by us: apps that download for themselves do not put it, unless they ask
+for it. It does mean that after the first installation, what protects the user is our signature, and not Apple's check.
+
+**Apple Music permission.** Without a certificate, macOS takes each version for a different app and can ask again. The window says so.
+
+**An attacker who already runs programs as the user** can replace Presto with or without an updater. That is out of reach, as in `SECURITY.md`.
+
+### User data
+
+It is outside the app: `~/Library/Application Support/Presto`, `Caches/app.presto.Presto` and the preferences. Updating does not touch it. What the updater
+writes is the zip, in `Caches/app.presto.Presto/Updates`, until it is installed, and four preferences that start with `updates.`
+
+- **Coming from an older version**, the database is brought up to date when opened, whichever version it was. `LocalStoreTests` tries it from each one. 0.1 and
+  the current code have the same seven steps.
+- **Going back to an older version** is only possible by hand. Preferences are kept. If the newer version had changed the structure of the database, the older one
+  deletes it and reads the library again from Apple Music: nothing is lost from the account, only the saved pages and lyrics, recent
+  searches, the volume and whether autoplay was on.
+
+## The key
+
+There is **one** pair of Ed25519 keys. The public half goes in `project.yml`. The private one never goes in the repository, in GitHub or in
+a message. Today the public one is empty: the app says that it cannot update itself, never asks GitHub, and `Scripts/release.sh` stops.
+
+### Creating it (once, the owner)
+
+```sh
+mkdir -p ~/.config/presto && chmod 700 ~/.config/presto
+swift run --package-path Packages/PrestoKit UpdateSigner new-key ~/.config/presto/update-signing.key
+```
+
+It prints the public key, 44 characters that end in `=`, and refuses to overwrite a file. Then:
+
+1. Put the public key in `project.yml`, in `PrestoUpdateKey: ""`, run `xcodegen generate` and commit both `project.yml` and `App/Info.plist`.
+2. Save the **private** key in a password manager, as a secure note: `pbcopy < ~/.config/presto/update-signing.key`, paste it, and copy something else afterwards.
+3. Save a second copy that does not depend on that account or on this Mac: an encrypted USB drive, or paper in a drawer. It is a single line of 44 characters.
+4. Check a copy: paste it into a new file and run `UpdateSigner public-key <file>`. It has to print the same public key.
+
+The file can be somewhere else, or on a disk that is only connected to publish: `PRESTO_UPDATE_KEY_FILE=/Volumes/…/update-signing.key`.
+
+### If it is lost
+
+Nobody is in danger, but installed copies will reject everything that comes after. Create another one, publish a version with it, and ask in the README and in the release for
+it to be downloaded and installed by hand. From then on it works again.
+
+### If someone else has it
+
+With the key alone they cannot do anything: they also have to be able to publish in the repository. With both, they can install what they want on every Mac with Presto.
+
+1. Secure the GitHub account first: password, two-factor authentication, sessions and tokens. Delete any release that is not ours.
+2. Create another key, in another file, and put its public half in `project.yml`. Publish **one** version signed with the old key, which is the one installed copies know:
+
+   ```sh
+   PRESTO_UPDATE_PREVIOUS_KEY=<old public key> PRESTO_UPDATE_KEY_FILE=<old private key> Scripts/release.sh <version>
+   ```
+
+   Whoever installs it will only trust the new key. From the next version on, sign with the new one, as always. Whoever skipped that version has to install by hand.
+3. Say it openly, in the release and in a security advisory, and ask whoever has not updated to do it by hand.
+
+Keep two-factor authentication on in GitHub: it is the other lock.
+
+## Publishing a version
+
+1. Raise `MARKETING_VERSION` in `project.yml`. Write its section in `CHANGELOG.md`, `## [0.2.0] …`: it is what people will read in the app, in English, so keep it short. The script fails without it.
+2. `Scripts/release.sh 0.2.0`. It signs the zip and checks the result with the key inside the app.
+3. Create the release with the tag `v0.2.0` (`v0.2.0-beta` is the same version) and upload the **three** files: the zip, its `.sha256` and the `.update.json`.
+   Without changing their names, and all at once: create it as a draft and publish it when they are there.
+
+Never replace the files of a published release. If something is wrong, publish another version: whoever installed the bad one only gets newer ones.
+
+Presto 0.1 has no updater. Its users install 0.2 by hand, once.
+
+**Before the first one that is published:** install a build signed with the real key in `/Applications` and update it to another, from a real release. No test covers that: see below.
+
+## Tests
+
+`Packages/PrestoKit/Tests/UpdatesTests` publishes made-up versions of a small app on a server on this Mac, and that app updates itself from there, in a temporary folder and with a key made for
+each test. They are real processes, a real network connection and a real swap. `UpdateCoordinatorTests` covers when it checks and what the user is asked, and `UpdateTests`, the window, the menu and the sidebar.
+
+To see the window: `PRESTO_UPDATES=available swift run UIPreview` (the other states are in `UIPreview/PreviewUpdates.swift`). To try it in the whole app, in development builds, `PRESTO_UPDATE_CHECK=<port>` updates from a server on this
+Mac and quits. Only with a copy of the app and with `PRESTO_DATA_DIR`.
+
+**Plain HTTP only exists for that.** The code that allows a server on this Mac is inside `#if !PRESTO_PUBLICA`. A test reads the source to check it, and `comprueba-publicacion.sh` looks for it in the finished
+app and rejects an `Info.plist` that allows unencrypted connections.
+
+**Not covered:** the download from GitHub itself with a real release, `/Applications`, and an app that was downloaded with a browser and approved in System Settings. macOS protects installed apps
+from other apps (*App Management*). Presto replaces itself, and Sparkle's source says that swapping is fine when the bundle has no Team ID, but it has not been tried here. If macOS refuses, the old version stays and the window
+explains it.

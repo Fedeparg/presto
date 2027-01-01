@@ -104,12 +104,16 @@ Solo se ha probado en macOS 27.3.
    este proyecto no tiene. Cierra el aviso sin mover la app a la papelera.
 4. Ve a **Ajustes del Sistema → Privacidad y seguridad**, baja hasta **Seguridad** y pulsa **Abrir igualmente**, junto al mensaje
    que habla de Presto. El botón está ahí alrededor de una hora desde que intentaste abrir la app.
-5. macOS avisa una vez más: confirma que quieres abrirla y escribe la contraseña con la que inicias sesión en el Mac. Solo hay que hacerlo una vez por versión.
+5. macOS avisa una vez más: confirma que quieres abrirla y escribe la contraseña con la que inicias sesión en el Mac. Solo hay que hacerlo una vez, salvo que descargues otra versión a mano.
 6. Presto explica que necesita acceso a Apple Music, y macOS te pide el permiso. Sin él no puede enseñar tu biblioteca ni reproducir
    nada. macOS lo vuelve a pedir con cada versión nueva.
 
 Que no esté notarizada significa que Apple no ha comprobado si lleva software malicioso. Hazlo solo si te fías del sitio del que la has
 descargado; Apple explica los pasos y el riesgo [aquí](https://support.apple.com/es-es/guide/mac-help/mh40616/mac). Si lo prefieres, compílala: es un solo comando.
+
+**Actualizaciones.** Desde la 0.2, Presto te avisa en la barra lateral cuando hay una versión nueva, y la instala si se lo dices, al salir o en el momento. También puedes preguntar con
+**Presto → Buscar actualizaciones…**. Cada actualización se comprueba con una clave que va dentro de la app, y no se tocan la copia de tu biblioteca ni los ajustes.
+La versión 0.1 no lo tiene: instala la 0.2 a mano, encima de la anterior. [Cómo funciona](docs/UPDATES.md) (en inglés).
 
 ## Compilar
 
@@ -192,10 +196,15 @@ Los demás nombres son de sus dueños.
 
 ## Privacidad
 
-Presto no tiene analítica, ni envía informes de fallos, ni tiene servidores propios. Solo se conecta con Apple: la web y la API de
-Apple Music, los servidores de las carátulas y los vídeos, y MusicKit de Apple, incluido el guion que carga para enseñar los
-videoclips. Apple recibe lo que recibe con cualquier uso de Apple Music, como lo que escuchas y los cambios que haces en tu
+Presto no tiene analítica, ni envía informes de fallos, ni tiene servidores propios. Se conecta con Apple, y con GitHub para saber
+si hay una versión nueva. De Apple usa la web y la API de Apple Music, los servidores de las carátulas y los vídeos, y MusicKit, incluido
+el guion que carga para enseñar los videoclips. Apple recibe lo que recibe con cualquier uso de Apple Music, como lo que escuchas y los cambios que haces en tu
 biblioteca, según [su propia política de privacidad](https://www.apple.com/es/legal/privacy/).
+
+**Actualizaciones.** Una vez al día como mucho, unos minutos después de abrirse, Presto le pide a GitHub la lista de sus versiones publicadas. GitHub recibe tu dirección IP, la hora y que
+la petición viene de Presto, igual para todo el mundo: ni tu cuenta, ni tu biblioteca, ni tu idioma, ni tu versión de macOS. Si hay una versión más nueva, Presto descarga también el archivo que la describe
+y, solo si decides instalarla, la app: por eso GitHub puede saber que la tuya era anterior. Tiene [su propia declaración de privacidad](https://docs.github.com/es/site-policy/privacy-policies/github-general-privacy-statement).
+Para apagarlo, **Ajustes → Actualizaciones → Buscar actualizaciones automáticamente**: entonces solo pregunta cuando eliges **Buscar actualizaciones…**.
 
 **Los conciertos cercanos** están apagados hasta que eliges dónde buscarlos, en Ajustes. Puedes escribir una ciudad o encender la
 ubicación del Mac: macOS te pregunta entonces, nunca al abrir Presto. Con la ubicación encendida, Presto lee una posición
@@ -210,8 +219,8 @@ Lo que queda en tu Mac, sin cifrar:
 | Dónde, dentro de `~/Library` | Qué |
 | --- | --- |
 | `Application Support/Presto` | Una base de datos con la copia de tu biblioteca y respuestas de Apple Music guardadas (nombre y foto de tu cuenta, recomendaciones, conciertos de la zona elegida, páginas, resultados de búsqueda con lo que escribiste, letras); y, en un archivo aparte (`developer-token.json`), el token público del reproductor web |
-| `Caches/app.presto.Presto` | Carátulas y fotos, y las cachés de red que macOS guarda para la app |
-| `Preferences/app.presto.Presto.plist` | Ajustes y posición de las ventanas; si usas los conciertos, la ciudad que elegiste y la última zona (de unos 39 × 20 km) donde estaba el Mac, con el nombre del sitio |
+| `Caches/app.presto.Presto` | Carátulas y fotos, las cachés de red que macOS guarda para la app, y una versión nueva de Presto mientras espera a instalarse |
+| `Preferences/app.presto.Presto.plist` | Ajustes y posición de las ventanas; cuándo buscó actualizaciones por última vez y la versión que omitiste; si usas los conciertos, la ciudad que elegiste y la última zona (de unos 39 × 20 km) donde estaba el Mac, con el nombre del sitio |
 | `HTTPStorages/app.presto.Presto*`, `WebKit/app.presto.Presto` | Carpetas que macOS crea a cualquier app que usa la red o una vista web |
 
 Presto no escribe en sus archivos tu contraseña ni el token de tu cuenta.

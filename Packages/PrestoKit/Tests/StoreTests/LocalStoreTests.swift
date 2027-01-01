@@ -39,6 +39,22 @@ import Testing
         #expect(matches == 1)
     }
 
+    /// Someone can skip versions: each update has to open what any earlier one left, with what was in it.
+    @Test(arguments: Array(Migrations.current.migrations.dropLast())) func anyEarlierVersionIsOpenedWithItsData(version: String) throws {
+        let folder = TestFolder()
+        try FileManager.default.createDirectory(at: folder.database.deletingLastPathComponent(), withIntermediateDirectories: true)
+        do {
+            let old = try DatabasePool(path: folder.database.path)
+            try Migrations.current.migrate(old, upTo: version)
+            try old.write { try $0.execute(sql: "INSERT INTO appState (key, value) VALUES ('kept', x'0102')") }
+            try old.close()
+        }
+        let store = LocalStore.open(at: folder.database)
+        #expect(store.opening == .existing)
+        #expect(try store.connection.read { try Data.fetchOne($0, sql: "SELECT value FROM appState WHERE key = 'kept'") } == Data([1, 2]))
+        #expect(try store.connection.read { try Migrations.current.hasCompletedMigrations($0) })
+    }
+
     @Test func databaseFromTheFutureIsRecreated() async throws {
         let folder = TestFolder()
         do {

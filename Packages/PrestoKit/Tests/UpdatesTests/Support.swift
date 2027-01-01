@@ -3,12 +3,13 @@ import Foundation
 import Testing
 @testable import Updates
 
-func run(_ tool: String, _ arguments: [String]) async throws -> (status: Int32, output: String) {
+func run(_ tool: String, _ arguments: [String], environment: [String: String] = [:]) async throws -> (status: Int32, output: String) {
     let file = FileManager.default.temporaryDirectory.appending(path: "presto-update-run-\(UUID().uuidString)")
     try Data().write(to: file)
     defer { try? FileManager.default.removeItem(at: file) }
     let handle = try FileHandle(forWritingTo: file), process = Process()
     (process.executableURL, process.arguments) = (URL(filePath: tool), arguments)
+    process.environment = ProcessInfo.processInfo.environment.merging(environment) { $1 }
     (process.standardInput, process.standardOutput, process.standardError) = (FileHandle.nullDevice, handle, handle)
     let status: Int32 = try await withCheckedThrowingContinuation { continuation in
         process.terminationHandler = { continuation.resume(returning: $0.terminationReason == .uncaughtSignal ? -$0.terminationStatus : $0.terminationStatus) }

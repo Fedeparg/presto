@@ -71,6 +71,20 @@ struct SignerTests {
         #expect(try await bench.sign().output.contains("no section for 0.4.0"))
     }
 
+    /// With the key leaked: one version signed with the old key carries the new one.
+    @Test func theKeyCanBeChangedInOneVersion() async throws {
+        let bench = Bench()
+        defer { bench.close() }
+        try await bench.prepare()
+        let old = try await bench.signer("public-key", bench.key.path).output.trimmingCharacters(in: .whitespacesAndNewlines)
+        try bench.write(key: Curve25519.Signing.PrivateKey().publicKey.rawRepresentation.base64EncodedString())
+        #expect(try await bench.sign().status == 1)
+        let program = try builtProgram("UpdateSigner").path, environment = ["PRESTO_UPDATE_PREVIOUS_KEY": old]
+        #expect(try await run(program, ["sign", bench.key.path, bench.app.path, bench.zip.path, bench.changelog.path, bench.root.path], environment: environment).status == 0)
+        #expect(try await run(program, ["verify", bench.app.path, bench.zip.path, bench.signed.path], environment: environment).status == 0)
+        _ = try SignedManifest.verifiedManifest(in: Data(contentsOf: bench.signed), publicKey: #require(UpdateKey.publicKey(old)))
+    }
+
     @Test func theCheckNoticesAChangedZipAnotherKeyAndNoKey() async throws {
         let bench = Bench()
         defer { bench.close() }

@@ -26,7 +26,8 @@ PUBLIC_KEY=$(sed -n 's/^ *PrestoUpdateKey: *"\(.*\)".*/\1/p' project.yml)
 [[ -f "$KEY_FILE" ]] || { echo "✗ The private key is not at $KEY_FILE. Put it back, or say where it is in PRESTO_UPDATE_KEY_FILE. See docs/UPDATES.md." >&2; exit 1; }
 swift build --package-path Packages/PrestoKit --product UpdateSigner >&2
 SIGNER="$(swift build --package-path Packages/PrestoKit --show-bin-path)/UpdateSigner"
-[[ "$("$SIGNER" public-key "$KEY_FILE")" == "$PUBLIC_KEY" ]] || { echo "✗ The key in $KEY_FILE is not the pair of the one in project.yml: nobody could install this version." >&2; exit 1; }
+# To change the key, one version carries the new one and is signed with the previous one, the one installed copies know.
+[[ "$("$SIGNER" public-key "$KEY_FILE")" == "${PRESTO_UPDATE_PREVIOUS_KEY:-$PUBLIC_KEY}" ]] || { echo "✗ The key in $KEY_FILE is not the pair of the one in project.yml: nobody could install this version." >&2; exit 1; }
 
 BUILT=$(Scripts/build.sh Release --publica | tail -1)
 [[ -d "$BUILT" ]] || { echo "La compilación no ha dejado ninguna app" >&2; exit 1; }

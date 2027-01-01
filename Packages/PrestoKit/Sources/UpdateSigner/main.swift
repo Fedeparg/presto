@@ -24,6 +24,16 @@ func info(_ app: String, _ name: String) -> String {
     return info[name] as? String ?? ""
 }
 
+/// The key that the copies already installed will check the signature with. It is the one inside the app, except in the one version that
+/// changes it: that one is signed with the previous key, whose public half comes in PRESTO_UPDATE_PREVIOUS_KEY.
+func installedKey(_ app: String) -> String {
+    let key = info(app, UpdateKey.infoKey)
+    guard UpdateKey.publicKey(key) != nil else { stop("The app has no public key for updates") }
+    guard let previous = ProcessInfo.processInfo.environment["PRESTO_UPDATE_PREVIOUS_KEY"], !previous.isEmpty else { return key }
+    guard previous != key else { stop("PRESTO_UPDATE_PREVIOUS_KEY is the key the app already has: this version changes nothing") }
+    return previous
+}
+
 /// The section of one version in CHANGELOG.md, without its title.
 func notes(_ path: String, version: String) -> String {
     guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { stop("Cannot read \(path)") }
@@ -48,7 +58,7 @@ case ("public-key", 2):
 case ("sign", 6):
     // sign <private key> <app> <zip> <changelog> <output folder>
     let key = privateKey(arguments[1]), app = arguments[2], zip = URL(filePath: arguments[3]), version = info(app, "CFBundleShortVersionString")
-    guard key.publicKey.rawRepresentation.base64EncodedString() == info(app, UpdateKey.infoKey) else { stop("The private key is not the pair of the public one in the app: nobody could update") }
+    guard key.publicKey.rawRepresentation.base64EncodedString() == installedKey(app) else { stop("The private key is not the pair of the public one: nobody could update") }
     let digest = try FileDigest.sha256(of: zip)
     let manifest = UpdateManifest(
         bundleIdentifier: info(app, "CFBundleIdentifier"), version: version, minimumSystemVersion: info(app, "LSMinimumSystemVersion"),
@@ -60,7 +70,7 @@ case ("sign", 6):
     print(output.path)
 case ("verify", 4):
     // verify <app> <zip> <signed file>, with the key inside the app, as the version before this one will do.
-    guard let key = UpdateKey.publicKey(info(arguments[1], UpdateKey.infoKey)) else { stop("The app has no public key for updates") }
+    guard let key = UpdateKey.publicKey(installedKey(arguments[1])) else { stop("PRESTO_UPDATE_PREVIOUS_KEY is not a public key") }
     let zip = URL(filePath: arguments[2])
     do {
         let manifest = try SignedManifest.verifiedManifest(in: Data(contentsOf: URL(filePath: arguments[3])), publicKey: key), digest = try FileDigest.sha256(of: zip)

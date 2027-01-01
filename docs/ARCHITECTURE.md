@@ -34,24 +34,27 @@ The targets of `Packages/PrestoKit/Package.swift`:
 | `LibrarySync` | Copies the user's library from the API into `Store` | Write to the Apple account |
 | `Engine` | MusicKit: permission, user token, system player, playback queue | Import `MusicAPI`, or fetch data with MusicKit (it costs memory) |
 | `VideoEngine` | Music videos with MusicKit JS inside a `WKWebView` | Leave account data on disk. It is the only module that imports WebKit |
+| `Updates` | Finds new versions of Presto on GitHub, checks their signature and replaces the app. See [UPDATES.md](UPDATES.md) | Draw UI, or touch the installed app before everything has been checked |
 | `PrestoUI` | Screens, components, display models, interface strings | Know the API, the database or MusicKit |
 | `AppCore` | Wires everything together and translates data into display models. Declares the app delegate and the main scene | Hold views: those go in `PrestoUI` |
 | `UIPreview` | Executable: `PrestoUI` with fake data, self-test and screenshots | Touch an account. It only uses the network for artwork, and with `PRESTO_PREVIEW_ARTWORK=generated` not even that |
+| `UpdateSigner` | Executable: creates the key for updates and signs a release. `Scripts/release.sh` runs it | Ship inside the app |
 | `EngineProbe` | Executable: measures the player against the real service | Be run casually: it plays audio on the real account |
 
 ## Dependencies
 
-Arrows to `Metrics` are left out: every module but `Lyrics` depends on it.
+Arrows to `Metrics` are left out: every module but `Lyrics` and `Updates` depends on it.
 
 ```mermaid
 graph TD
   App["App/"] --> AppCore
-  AppCore --> PrestoUI & LibrarySync & Engine & VideoEngine & Store & MusicAPI & Lyrics
+  AppCore --> PrestoUI & LibrarySync & Engine & VideoEngine & Store & MusicAPI & Lyrics & Updates
   LibrarySync --> MusicAPI & Store
   PrestoUI --> Lyrics & Nuke["Nuke (external)"]
   Store --> GRDB["GRDB (external)"]
   UIPreview --> PrestoUI & Lyrics
   EngineProbe --> Engine
+  UpdateSigner --> Updates
 ```
 
 The rule: **the interface and the data side never see each other; only `AppCore` sees both.** `PrestoUI` has its own display models (`PrestoUI/DisplayModels.swift`: `Route`, `PageContent`, `TrackRow`, `MediaCard`…), which `AppCore` builds from the API (`DisplayMapper`) or the database (`LibraryMapper`).
@@ -123,7 +126,7 @@ If Apple changes its web player, getting the developer token fails with `Develop
 
 There is no sign-in screen: Presto uses the account of the Mac, and cannot sign the Mac out; "Sign Out" makes Presto stop asking for the token (`AccountSession`), stop playback, close any music video and delete the local library, the saved images and the account's cached data, with the lyrics and the personal station. Catalog pages and searches stay in the cache.
 
-API requests go to `amp-api.music.apple.com` without cookies or URL cache. A redirect is only followed to the same origin or, over HTTPS, to `apple.com` and its subdomains (`MusicAPI/RedirectGuard.swift`), so that the account token does not leave Apple. The other hosts are Apple's too.
+API requests go to `amp-api.music.apple.com` without cookies or URL cache. A redirect is only followed to the same origin or, over HTTPS, to `apple.com` and its subdomains (`MusicAPI/RedirectGuard.swift`), so that the account token does not leave Apple. The other hosts are Apple's too, except GitHub's, which `Updates` asks for new versions, in a session of its own that never sees a token.
 
 ## Database
 
@@ -252,6 +255,7 @@ Any new exception states its reason in the code.
 | Menus and shortcuts | `PrestoCommands` in `PrestoUI/RootView.swift`, `PrestoUI/Player/PlayerCommands.swift` |
 | Settings | `PrestoUI/Settings/` |
 | The first launch | `PrestoUI/Onboarding/`, `AppCore/Account/FirstRunLive.swift` |
+| Updates | `Updates/`, `PrestoUI/Updates/`, `AppCore/Updates/` |
 | Music videos | `VideoEngine/`, `PrestoUI/Video/`, `AppCore/Video/` |
 | Covers and moving artwork | `PrestoUI/Artwork/`, `AppCore/Artwork/` |
 | Interface text | `PrestoUI/Support/L10n.swift`, `PrestoUI/Resources/`, `AppCore/Resources/` |
