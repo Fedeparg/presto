@@ -84,8 +84,9 @@ struct ArtworkView: View {
         guard let request else { return nil }
         if holder.request != request, let cached = request.cachedImage { keep(cached, from: request) }
         // Una vista nueva tampoco parpadea si la misma carátula ya se ha visto a otro tamaño: al estrechar la ventana
-        // cambian las columnas de una rejilla y con ellas las tarjetas. La suya se pide igual.
-        return holder.image ?? LastArtwork.shared.image(of: artwork)
+        // cambian las columnas de una rejilla y con ellas las tarjetas. La suya se pide igual. Si hay que hacer algo con ella
+        // antes de enseñarla, no vale: aquí no ha pasado por ahí, y si la suya no llegara se quedaría así.
+        return holder.image ?? (prepare == nil ? LastArtwork.shared.image(of: artwork) : nil)
     }
 
     private func keep(_ image: NSImage, from request: ArtworkRequest) {
