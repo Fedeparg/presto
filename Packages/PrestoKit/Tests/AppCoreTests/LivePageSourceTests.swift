@@ -539,8 +539,8 @@ final class FakeAppleMusic: Sendable {
         let before = asked(), source = makeSource(music, store: store, freshness: .zero)
         source.prefetch(.home)
         func waitWithoutYielding() {
-            let limit = ContinuousClock.now + .seconds(10)
-            while asked() == before, ContinuousClock.now < limit { usleep(1_000) }
+            // El tope son vueltas: con el Mac cargado, cada una tarda más.
+            for _ in 0..<10_000 where asked() == before { usleep(1_000) }
         }
         waitWithoutYielding()
         #expect(asked() == before + 1)

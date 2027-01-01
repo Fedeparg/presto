@@ -16,9 +16,9 @@ struct CoverPaletteTests {
         let cover = try #require(HexColor(hex))
         for window in [ColorScheme.dark, .light] {
             let palette = try #require(CoverPalette(cover, in: window))
-            #expect(CoverPalette.secondaryContrast(palette.scheme, over: palette.background) >= 4.5, "el texto secundario")
-            let text = palette.background.mixed(with: palette.scheme == .dark ? .white : .black, by: 0.85)
-            #expect(text.contrast(with: palette.background) >= 5, "el principal")
+            #expect(palette.secondary.contrast(with: palette.background) >= 4.5, "el texto secundario")
+            #expect(palette.primary.contrast(with: palette.background) >= palette.secondary.contrast(with: palette.background), "el principal")
+            #expect(palette.background.mixed(with: palette.primary, by: palette.captionOpacity).contrast(with: palette.background) >= 4.5, "el de una tarjeta")
             // Se sigue reconociendo: conserva la mayor parte de su color. En oscuro, un verde o un amarillo muy vivos
             // no caben enteros en la pantalla.
             #expect(vividness(palette.background) >= vividness(cover) * (window == .light ? 0.6 : 0.4), "\(palette)")
@@ -31,6 +31,16 @@ struct CoverPaletteTests {
     func enOscuroEsElDeMúsica(cover: String, music: String) throws {
         let shown = try #require(CoverPalette(HexColor(cover), in: .dark)).background, wanted = try #require(HexColor(music))
         for (one, other) in [(shown.red, wanted.red), (shown.green, wanted.green), (shown.blue, wanted.blue)] { #expect(abs(one - other) <= 1.6 / 255, "\(shown)") }
+    }
+
+    /// Título y texto secundario de Música, medidos en sus capturas. El suavizado de las letras finas los mueve unos puntos.
+    @Test(arguments: [("ffffff", ColorScheme.light, "464646", nil), ("080d1e", .light, "f3f9ff", "898d9e"), ("fba28e", .dark, "fffbe8", "da8c7e")] as [(String, ColorScheme, String, String?)])
+    func elTextoEsElDeMúsica(cover: String, window: ColorScheme, title: String, quiet: String?) throws {
+        let palette = try #require(CoverPalette(HexColor(cover), in: window))
+        for (shown, music) in [(palette.primary, title), (palette.secondary, quiet)] {
+            guard let wanted = HexColor(music) else { continue }
+            for (one, other) in [(shown.red, wanted.red), (shown.green, wanted.green), (shown.blue, wanted.blue)] { #expect(abs(one - other) <= 7 / 255, "\(shown)") }
+        }
     }
 
     @Test func enOscuroLaPáginaSiempreEsOscura() throws {
@@ -62,9 +72,9 @@ struct CoverPaletteTests {
         environment.colorScheme = .dark
         #expect(PageMark.favorite.color(in: environment) == .yellow && PageMark.playing.color(in: environment) == .accentColor)
         environment.coverPalette = CoverPalette(HexColor("2f0d16"), in: .dark)
-        #expect(PageMark.favorite.color(in: environment) == .yellow)
+        #expect(PageMark.favorite.color(in: environment) == environment.coverPalette?.secondary.color, "gris, como en Música")
         environment.coverPalette = CoverPalette(HexColor("f16e70"), in: .light)
-        #expect(PageMark.favorite.color(in: environment) == HexColor.black.color && PageMark.playing.color(in: environment) == HexColor.black.color)
+        #expect(PageMark.playing.color(in: environment) == HexColor.black.color)
     }
 
     @Test func sinColorNoHayPágina() { #expect(CoverPalette(HexColor(nil), in: .dark) == nil && CoverPalette(HexColor("nada"), in: .dark) == nil) }
@@ -77,15 +87,35 @@ struct CoverPaletteTests {
     /// Lo que mide la barra lateral en claro sobre una página oscura, con el cristal a la mitad.
     @Test func losColoresVivosSeLeenEnElCristalTeñido() throws {
         var environment = EnvironmentValues()
-        environment.isOnTintedGlass = true
+        (environment.isOnTintedGlass, environment.isOverDarkPage) = (true, true)
         for glass in ["8694c3", "b689a7", "88a2ab", "829db1", "919090"] {
             let behind = try #require(HexColor(glass))
-            for color in [Color.blue, .purple, .pink, .red, .orange, .yellow, .green, .gray] {
-                #expect(HexColor(GlassInk(color: color).resolve(in: environment), in: environment).contrast(with: behind) >= 3, "\(color) en \(glass)")
-            }
-            #expect(HexColor(GlassInk(color: .red, brightest: 0.018).resolve(in: environment), in: environment).contrast(with: behind) >= 4.5, "«Borrar» en \(glass)")
+            #expect(HexColor(GlassInk(color: .red, isText: true).resolve(in: environment), in: environment).contrast(with: behind) >= 4.5, "«Borrar» en \(glass)")
         }
+        // El azul de Música, medido en una captura: 0055d1 sobre un álbum oscuro y sin tocar sobre uno claro.
+        let blue = Color(red: 0, green: 0x7a / 255, blue: 1), icon = HexColor(GlassInk(color: blue).resolve(in: environment), in: environment)
+        for (one, other) in [(icon.red, 0), (icon.green, 0x55), (icon.blue, 0xd1)] { #expect(abs(one * 255 - Double(other)) <= 6, "\(icon)") }
+        environment.isOverDarkPage = false
+        #expect(GlassInk(color: blue).resolve(in: environment) == blue && GlassInk(color: .red, isText: true).resolve(in: environment) != .red)
         environment.isOnTintedGlass = false
-        #expect(GlassInk(color: .red).resolve(in: environment) == .red)
+        #expect(GlassInk(color: .red, isText: true).resolve(in: environment) == .red)
+    }
+
+    /// En Música, 97b9f6, 589fe2 y 6eb0ec según el cristal: siempre entre 4,6:1 y 4,8:1.
+    @Test func elÉnfasisSeLeeEnLaCápsulaOscura() throws {
+        var environment = EnvironmentValues()
+        environment.colorScheme = .dark
+        // Medidos en capturas de `UIPreview`, sobre 080d1e, 5a0c00 y 1a68c1.
+        for (glass, least) in [("262d43", 4.5), ("872816", 4.4), ("2271cc", 3)] {
+            environment.darkCapsule = HexColor(glass)
+            let ink = HexColor(GlassInk(color: Color(red: 0, green: 0x7a / 255, blue: 1)).resolve(in: environment), in: environment)
+            #expect(ink.contrast(with: try #require(HexColor(glass))) >= least && ink.contrast(with: .white) > 1.3, "\(glass): \(ink)")
+        }
+    }
+
+    /// Música usa el de énfasis tal cual: 0070f4 en claro.
+    @Test func loElegidoSeLeeSobreUnaPáginaConColor() throws {
+        for accent in ["0070f4", "007aff", "ffcc00", "ff2d55", "28cd41"] { #expect(SelectionInk.onCover(try #require(HexColor(accent))).contrast(with: .white) >= 4.5, "\(accent)") }
+        #expect(SelectionInk.onCover(try #require(HexColor("0070f4"))) == HexColor("0070f4"))
     }
 }

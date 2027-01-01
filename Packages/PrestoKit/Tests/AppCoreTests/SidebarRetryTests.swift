@@ -7,7 +7,7 @@ import Testing
 
 /// Sin sesión no hay cuenta que enseñar; al iniciarla, aparece sin esperar.
 @MainActor
-@Suite(.timeLimit(.minutes(1))) struct SidebarSessionTests {
+@Suite(.hangLimit) struct SidebarSessionTests {
     @Test func withoutSessionThereIsNoAccountRow() async throws {
         let server = SidebarServer(), store = LocalStore.inMemory()
         server.hasSession.withLock { $0 = false }
@@ -25,7 +25,7 @@ import Testing
 }
 
 @MainActor
-@Suite(.timeLimit(.minutes(1))) struct SidebarRetryTests {
+@Suite(.hangLimit) struct SidebarRetryTests {
     private final class Clock { var now = Date(timeIntervalSince1970: 1_800_000_000) }
 
     @Test func theWaitGrowsUpToAnHour() {
@@ -103,6 +103,25 @@ import Testing
         server.isOffline.withLock { $0 = false }
         detail.refresh()
         #expect(await values.next()?.name == "Laura Ejemplo")
+    }
+
+    /// La red vuelve con una petición de antes aún sin acabar: la nueva no se puede perder, porque la siguiente vuelta
+    /// de la sincronización tarda cinco minutos.
+    @Test func askingAgainWhileAnOfflineRequestFailsIsNotLost() async throws {
+        let (server, store, old) = (SidebarServer(), LocalStore.inMemory(), Gate())
+        try store.state.set(testContext, for: .apiContext)
+        let path = "/v1/me/social/profile"
+        server.isOffline.withLock { $0 = true }
+        server.gates.withLock { $0 = [path: old] }
+        let detail = SidebarDetail(name: "account", recipe: Recipes.account, empty: .unnamed, access: makeAccess(server.stub, store: store), cache: store.responses)
+        detail.refresh()
+        #expect(await eventually { server.stub.count(path: path) == 1 })
+        server.isOffline.withLock { $0 = false }
+        server.gates.withLock { $0 = [:] }
+        detail.refresh()
+        old.open()
+        #expect(await eventually { @MainActor in detail.current()?.name == "Laura Ejemplo" })
+        #expect(server.stub.count(path: path) == 2)
     }
 
     /// La respuesta se guarda en disco antes de entregarse. Si en ese momento alguien pregunta qué se sabe,

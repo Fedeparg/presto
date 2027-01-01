@@ -21,7 +21,7 @@ struct RouteNameTests {
 }
 
 struct DurationTextTests {
-    @Test(arguments: [(0, "0:00"), (59_999, "0:59"), (147_000, "2:27"), (3_600_000, "1:00:00"), (3_729_000, "1:02:09"), (-5, "0:00")])
+    @Test(arguments: [(0, "0:00"), (499, "0:00"), (59_499, "0:59"), (59_500, "1:00"), (80_640, "1:21"), (147_000, "2:27"), (3_599_700, "1:00:00"), (3_600_000, "1:00:00"), (3_729_000, "1:02:09"), (-5, "0:00")])
     func formats(milliseconds: Int, expected: String) {
         #expect(DurationText.format(milliseconds: milliseconds) == expected)
     }

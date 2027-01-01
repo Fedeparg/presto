@@ -26,6 +26,7 @@ struct TrackAccessibilityTests {
     /// «4:07» se lee como una hora: se dicen los minutos y los segundos.
     @Test func laDuraciónSeDiceConPalabras() {
         let text = TrackSpeech.spoken(milliseconds: 3_729_000)
+        #expect(TrackSpeech.spoken(milliseconds: 3_728_600) == text, "redondeada, como se ve")
         #expect(!text.contains(":"))
         for part in ["1", "2", "9"] { #expect(text.contains(part)) }
     }

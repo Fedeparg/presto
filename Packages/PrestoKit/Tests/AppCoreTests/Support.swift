@@ -142,8 +142,8 @@ func collect<T: Sendable>(_ stream: AsyncStream<T>, turns: Int = 500, until done
 
 /// Espera a que se cumpla algo que ocurre en segundo plano (p. ej. que la caché termine de guardar).
 ///
-/// El plazo son vueltas y no segundos, y cada una pasa por la cola de lo menos urgente, donde trabaja la sincronización:
-/// con el Mac ocupado tardan más las dos cosas a la vez. Con el Mac libre, unos cinco segundos.
+/// El plazo son vueltas y no segundos, y solo está para no quedarse colgado. Cada una pasa por las mismas colas que lo que
+/// se espera (ver `turn`): con el Mac ocupado tardan más las dos cosas a la vez. Con el Mac libre, unos cinco segundos.
 func eventually(turns: Int = 500, _ condition: @Sendable () async -> Bool) async -> Bool {
     for _ in 0..<turns {
         if await condition() { return true }
@@ -168,8 +168,11 @@ func drain() async {
     for _ in 0..<20 { await turn() }
 }
 
+/// Una vuelta por el hilo principal, que se reparten todas las pruebas a la vez, y por la cola de lo menos urgente, detrás
+/// de la sincronización.
 func turn() async {
     try? await Task.sleep(for: .milliseconds(10))
+    await withCheckedContinuation { turn in DispatchQueue.main.async { turn.resume() } }
     // Sin esperar a la tarea, que le subiría la prioridad.
     await withCheckedContinuation { turn in Task.detached(priority: .background) { turn.resume() } }
 }

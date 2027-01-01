@@ -21,18 +21,18 @@ struct CardCaption: View {
     var body: some View {
         // Sin nada que pulsar, VoiceOver lee los textos mismos.
         if textScale == 1, direction == .leftToRight, card.opensSomething, let image = CaptionPainter.shared.image(of: card, width: size.width, scale: displayScale, ink: ink) {
-            Image(decorative: image, scale: displayScale).renderingMode(.template).foregroundStyle(ink.isDark ? Color.white : .black)
+            Image(decorative: image, scale: displayScale).renderingMode(.template).foregroundStyle(CaptionInk.tint(scheme, palette))
                 .frame(width: size.width, height: size.height, alignment: isCentered ? .top : .topLeading)
         } else {
             texts
         }
     }
 
-    private var ink: CaptionInk { CaptionInk(isDark: scheme == .dark, isContrasted: contrast == .increased, isOnCover: palette != nil) }
+    private var ink: CaptionInk { CaptionInk(scheme, contrast, palette) }
 
     private var texts: some View {
         VStack(alignment: isCentered ? .center : .leading, spacing: 0) {
-            title
+            title.foregroundStyle(PageInk.primary)
             if let subtitle = card.subtitle {
                 Text(verbatim: subtitle).foregroundStyle(PageInk.secondary)
             }
@@ -62,11 +62,18 @@ struct CardCaption: View {
 struct CaptionInk: Hashable, Sendable {
     let isDark: Bool
     let isContrasted: Bool
-    let isOnCover: Bool
+    /// Sobre el color de una carátula: lo que cubre el subtítulo. El título, entero.
+    var onCover: Double?
+
+    init(isDark: Bool, isContrasted: Bool, onCover: Double? = nil) { (self.isDark, self.isContrasted, self.onCover) = (isDark, isContrasted, onCover) }
+    init(_ scheme: ColorScheme, _ contrast: ColorSchemeContrast, _ palette: CoverPalette?) { self.init(isDark: scheme == .dark, isContrasted: contrast == .increased, onCover: palette?.captionOpacity) }
+
+    /// De qué color se ve lo pintado, del que solo se guarda la opacidad.
+    static func tint(_ scheme: ColorScheme, _ palette: CoverPalette?) -> Color { palette?.primary.color ?? (scheme == .dark ? .white : .black) }
 
     struct Colors: @unchecked Sendable { let title: CGColor, subtitle: CGColor }
 
-    /// Los mismos que `.primary` y `PageInk.secondary`.
+    /// Los mismos que `PageInk.primary` y `PageInk.secondary`.
     var colors: Colors {
         let name: NSAppearance.Name = switch (isDark, isContrasted) {
         case (false, false): .aqua
@@ -75,9 +82,10 @@ struct CaptionInk: Hashable, Sendable {
         case (true, true): .accessibilityHighContrastDarkAqua
         }
         var title = CGColor(gray: isDark ? 1 : 0, alpha: 1), subtitle = title
+        if let onCover { return Colors(title: title, subtitle: title.copy(alpha: onCover) ?? title) }
         NSAppearance(named: name)?.performAsCurrentDrawingAppearance {
             title = NSColor.labelColor.cgColor
-            subtitle = isOnCover ? title.copy(alpha: title.alpha * CoverPalette.secondaryOpacity / 0.85) ?? title : NSColor.secondaryLabelColor.cgColor
+            subtitle = NSColor.secondaryLabelColor.cgColor
         }
         return Colors(title: title, subtitle: subtitle)
     }

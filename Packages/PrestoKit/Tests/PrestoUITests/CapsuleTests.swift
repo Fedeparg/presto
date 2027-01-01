@@ -200,8 +200,8 @@ struct ThinProgressLineTests {
 
 extension MountedTests {
     @MainActor struct CapsuleContentsTests {
-        private func mount(_ player: PlayerBarModel) -> Mounted {
-            let root = RootModel(source: RecordingSource(), initialRoute: .home, player: player, isDebugPanelVisible: false, defaults: .temporary())
+        private func mount(_ player: PlayerBarModel, _ source: RecordingSource = RecordingSource()) -> Mounted {
+            let root = RootModel(source: source, initialRoute: .home, player: player, isDebugPanelVisible: false, defaults: .temporary())
             return Mounted(PlayerBarView(player: player, root: root).environment(root), size: CGSize(width: 700, height: 60), isAccessible: true)
         }
 
@@ -221,6 +221,19 @@ extension MountedTests {
                 return colors.count { $0 > 0.2 }
             }
             #expect(await mounted.until { drawn() > 40 }, "\(drawn())")
+        }
+
+        /// Como en Música, junto al título. No se pulsa: lo dice la propia canción.
+        @Test func laFavoritaLlevaSuEstrella() async throws {
+            let source = RecordingSource(), player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", trackIDs: ["1"], title: "Uno", artist: "Alguien", isPlaying: false, duration: 200))
+            let mounted = mount(player, source)
+            defer { mounted.close() }
+            func isSaid() -> Bool { mounted.elements.contains { $0.label == PlayerSpeech.song(title: "Uno", artist: "Alguien", album: nil) && $0.value.contains(L10n.isFavorite.text) } }
+            #expect(await mounted.until { !mounted.elements.isEmpty } && !isSaid())
+            source.favorites?.set(track: "1", true)
+            #expect(await mounted.until { isSaid() })
+            player.nowPlaying = NowPlaying(id: "2", trackIDs: ["2"], title: "Dos", artist: "Alguien", isPlaying: false, duration: 200)
+            #expect(await mounted.until { !isSaid() })
         }
 
         /// Un cuadrado gris y un «…» apagado parecían algo que no se había cargado.

@@ -90,7 +90,9 @@ Hovering over a row prepares the song before the click (`PageSource.prepare`).
 2. The scope, which is remembered, decides what happens next.
    - **Your library:** `SearchSource.searchLibrary` is called synchronously. It reaches `LibraryStore.search`, which looks for titles starting with the text and then uses SQLite full-text (FTS5) indexes. Results appear in the same frame as the letter.
    - **Apple Music** (the default): `LiveSearchSource.suggestions(for:)` waits 80 ms, asks the API for suggestions and remembers recent answers. `SearchModel` discards answers from an older generation.
-3. Return calls `SearchModel.submit()`. For Apple Music, `results(for:)` returns a `Route`, and the results page is loaded like any other page.
+3. What is offered shows up in a panel hanging from the field (`PrestoUI/Search/SearchPanel.swift`). The page below does not change, and is not evaluated again, until a search is made.
+4. Return calls `SearchModel.submit()`. For Apple Music, `results(for:)` returns a `Route`, and the results page is loaded like any other page.
+5. Whatever is opened or played from the panel or the results is noted in `RecentSearches`, which Search shows above the categories. It is kept in Presto's database, never leaves the Mac and is erased with the account.
 
 ## Playback
 
@@ -159,6 +161,7 @@ The package uses Swift 6 language mode.
 - **Main thread (`@MainActor`):** views and their models, `AppEnvironment`, page loaders, `LivePageSource`, `LibraryService`, `LibraryEditor`, `PlayerCoordinator`, `PlayerEngine`, `VideoCoordinator`, `VideoEngine`, `APIAccess`.
 - **Actors:** `WebDeveloperTokenProvider`, `LibrarySynchronizer` and a private storefront cache in `MusicAPIClient`.
 - **Off the main thread (`@concurrent`):** network and decoding in `MusicAPIClient`, `RecipeRunner.load`, a sync run, asynchronous cache reads.
+- **On its own thread with a run loop:** Core Location (`LocationReader`). Its calls block on `locationd`, which can take any amount of time.
 - **Thread-safe classes with locks:** `ResponseCache`, `StateStore`, the library edit journal, the `Metrics` buffer.
 
 Cache and library reads for the first frame, and library search, are synchronous on the main thread **on purpose**. Keep them small.
