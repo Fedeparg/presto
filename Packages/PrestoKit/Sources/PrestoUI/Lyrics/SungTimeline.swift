@@ -19,10 +19,6 @@ struct SungTimeline: Hashable, Sendable {
     /// Posiciones UTF-16 en blanco: no se ven, así que el corte no gasta tiempo en ellas.
     private let blanks: Set<Int>
 
-    /// Pasos por segundo de canción en los que avanza el corte. En una pantalla de 120 Hz, mover la
-    /// máscara 60 veces cuesta menos que 120, y con el borde suave no se distinguen.
-    static let stepsPerSecond = 60.0
-
     init(_ part: Lyrics.Part) {
         let text = part.text
         var syllables: [Syllable] = []
@@ -285,17 +281,6 @@ struct SungPath: Hashable, Sendable {
         guard next > 0 else { return stops[0].value }
         let from = stops[next - 1], to = stops[next]
         return from.value + (to.value - from.value) * (position - from.time) / (to.time - from.time)
-    }
-
-    /// La posición, redondeada a la última en la que esta máscara se mueve: a pasos en los tramos en
-    /// que avanza y quieta en los demás. Si no cambia, SwiftUI no toca nada.
-    func visible(_ position: Double) -> Double {
-        guard let next = stops.firstIndex(where: { $0.time > position }) else { return stops.last?.time ?? 0 }
-        guard next > 0 else { return stops[0].time - 1 }
-        let from = stops[next - 1]
-        if from.value == stops[next].value { return from.time }
-        let step = 1000 / SungTimeline.stepsPerSecond
-        return from.time + ((position - from.time) / step).rounded(.down) * step
     }
 
     /// De 0 a 1, qué parte del recorrido lleva.
