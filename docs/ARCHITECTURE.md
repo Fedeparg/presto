@@ -161,6 +161,7 @@ The package uses Swift 6 language mode.
 - **Main thread (`@MainActor`):** views and their models, `AppEnvironment`, page loaders, `LivePageSource`, `LibraryService`, `LibraryEditor`, `PlayerCoordinator`, `PlayerEngine`, `VideoCoordinator`, `VideoEngine`, `APIAccess`.
 - **Actors:** `WebDeveloperTokenProvider`, `LibrarySynchronizer` and a private storefront cache in `MusicAPIClient`.
 - **Off the main thread (`@concurrent`):** network and decoding in `MusicAPIClient`, `RecipeRunner.load`, a sync run, asynchronous cache reads.
+- **On its own thread with a run loop:** Core Location (`LocationReader`). Its calls block on `locationd`, which can take any amount of time.
 - **Thread-safe classes with locks:** `ResponseCache`, `StateStore`, the library edit journal, the `Metrics` buffer.
 
 Cache and library reads for the first frame, and library search, are synchronous on the main thread **on purpose**. Keep them small.

@@ -13,7 +13,7 @@ La decidió el dueño. Está en una sola función sin efectos, `ConcertLocation.
 | Apagado | El que sea | La ciudad, si la hay |
 | Sin ubicación y sin ciudad | | Ninguna: Inicio, sin la fila y sin pedirla |
 
-Retirar el permiso en Ajustes del Sistema con Presto abierto lo aplica en el momento: lo avisa `CLLocationManagerDelegate`. Si se retira con Presto cerrado, al abrirlo se olvida dónde estaba y se borran los conciertos guardados; al devolverlo se lee otra posición, aunque no hayan pasado seis horas. Al abrir, macOS puede tardar un momento en decir que el permiso ya estaba dado: hasta su primer aviso no se olvida nada, y así no se lee la posición de más en cada arranque.
+Retirar el permiso en Ajustes del Sistema con Presto abierto lo aplica en el momento: lo avisa `CLLocationManagerDelegate`. Si se retira con Presto cerrado, al abrirlo se olvida dónde estaba y se borran los conciertos guardados; al devolverlo se lee otra posición, aunque no hayan pasado seis horas. Al abrir, macOS puede tardar en decir si hay permiso, o no decirlo: hasta su primer aviso vale lo guardado, sin escribir ni olvidar nada ([§ 10](#10-abrir-presto-no-espera-a-locationd)).
 
 **Con permiso, pero sin una posición nueva** (acaba de abrirse, no hay wifi), vale **la última conocida**. Estar en otra ciudad es lo raro, y usar la escrita unos segundos en cada arranque cambiaría la fila dos veces. Si nunca ha habido ninguna, mientras tanto vale la ciudad, y Ajustes lo dice.
 
@@ -84,6 +84,30 @@ No se ha pedido el permiso ni se ha aceptado ningún diálogo. Falta:
 7. Cerrar y abrir Presto con la ubicación encendida: la fila sale con los de cerca desde el principio, sin pasar por los de la ciudad.
 8. Al instalar la versión siguiente, mirar si macOS vuelve a preguntar.
 
-## 9. Cómo deshacerlo
+## 9. Cómo deshacerlo todo
 
 Sin tocar código: apagar el interruptor y borrar la ciudad. Del todo: revertir los commits de la rama; las claves `concerts.*` de las preferencias se quedan sin uso.
+
+## 10. Abrir Presto no espera a `locationd`
+
+Rama `trabajo/fase-10-arranque-sin-ubicacion`.
+
+**Qué pasaba.** El 1-1-2027 Presto estuvo 56 segundos abierto sin ventana. Con la ubicación encendida, `ConcertLocation.init` creaba el `CLLocationManager` y leía `authorizationStatus`. Lo hacía al construir `AppEnvironment.shared`: en el hilo principal y antes de pintar nada.
+
+**Por qué.** Crear el gestor y leer el permiso son llamadas síncronas a otro proceso, `locationd`, por `com.apple.locationd.desktop.synchronous`. Casi siempre son unos milisegundos. Esa vez `locationd` registró la app en unos 18 ms, pero no aceptó la conexión síncrona hasta 56 s después. En cuanto contestó, Presto siguió. Su registro no dice por qué tardó. Se ve que siguió haciendo otras cosas, y que justo antes de contestar despachó de golpe decenas de avisos de Bluetooth atrasados; de ahí no se saca la causa. Presto no lo puede evitar, así que lo que tiene que hacer es no esperarlo.
+
+**Qué hace ahora.**
+
+- `CoreLocationSystem` se crea, se consulta, se usa y se suelta en un hilo propio con su bucle de eventos (`RunLoopThread`, en `LocationReader.swift`). El hilo principal le deja encargos y no espera ni a que arranque. Sin la ubicación encendida no hay hilo.
+- `LocationReading` ya no tiene `permission`: no hay a quién preguntárselo en el acto. El permiso solo llega por `onPermissionChange`, y hasta entonces `ConcertLocation.permission` es `nil`.
+- **Hasta el primer aviso** vale lo guardado: la misma búsqueda y la misma última posición, sin escribir nada ni llamar a `onChange`. Si `locationd` no contesta nunca, se queda así y lo demás de la app no se entera.
+- **Permiso retirado con Presto cerrado:** se olvida la posición al llegar el aviso. Hasta entonces se ven los conciertos guardados de esa zona. Antes se olvidaba antes de pintar, a cambio de esperar.
+- **Al encenderla en Ajustes** se pregunta solo si el primer aviso dice que no se ha contestado. Lo que llegue después de apagarla no vale, aunque se vuelva a encender.
+- **Ajustes, mientras no se sabe:** «Se está usando tu ubicación» si hay una posición guardada, y «Buscando tu ubicación…» si no. Nunca que falta el permiso.
+- Al abrir, la posición se sigue leyendo con la primera página ya pintada, aunque el aviso llegue antes.
+
+**Por qué un hilo y no las API asíncronas.** `CLServiceSession`, la que da el permiso sin gestor, no existe en macOS (`API_UNAVAILABLE(macos)`). `CLLocationUpdate.liveUpdates` solo lo dice poniéndose a seguir la posición, y aquí se quiere una lectura cada seis horas.
+
+**Comprobado en macOS 27.3.1** con un programa aparte que no pide nada: con el gestor en otro hilo y el principal parado a propósito, el aviso llega. En el registro del sistema, todas sus llamadas a Core Location, también la síncrona, salen de ese otro hilo o de los de la propia biblioteca, y ninguna del principal.
+
+**Cómo deshacerlo:** revertir los commits de la rama. No cambia nada de lo guardado.
