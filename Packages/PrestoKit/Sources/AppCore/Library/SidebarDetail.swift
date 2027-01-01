@@ -22,6 +22,9 @@ final class SidebarDetail<Recipe: PageRecipe> where Recipe.Output: Equatable {
     private var download: Task<Void, Never>?
     /// Algo ha cambiado en Apple con la descarga en marcha: esa salió antes, y puede volver sin saberlo.
     private var isAskedAgain = false
+    /// Se ha pedido con una descarga en marcha. Si sale bien, vale para los dos; si falla, hay que volver a probar: pudo
+    /// salir sin red, y ya la hay.
+    private var isAskedMeanwhile = false
     /// Fallos seguidos y cuándo se puede volver a pedir.
     private var failures = 0
     private var retryAt: Date?
@@ -86,7 +89,8 @@ final class SidebarDetail<Recipe: PageRecipe> where Recipe.Output: Equatable {
     func refresh(force: Bool = false) {
         _ = current()
         if force { askAgainIfDownloading() }
-        guard download == nil, force || (isStale && retryAt.map { now() >= $0 } != false) else { return }
+        guard download == nil else { return isAskedMeanwhile = true }
+        guard force || (isStale && retryAt.map { now() >= $0 } != false) else { return }
         let requestedAt = now()
         download = Task { [weak self, name, recipe, access, cache] in
             let interval = Metrics.begin("sidebar.detail", name)
@@ -106,9 +110,9 @@ final class SidebarDetail<Recipe: PageRecipe> where Recipe.Output: Equatable {
             guard let self, !Task.isCancelled else { return }
             download = nil
             if let output { receive(output, requestedAt: requestedAt) } else { failed(failure, wasAsked: wasAsked) }
-            let isAskedAgain = isAskedAgain
-            self.isAskedAgain = false
-            if isAskedAgain, value.map(isFinal) != true { refresh(force: true) }
+            let (isAskedAgain, isAskedMeanwhile) = (isAskedAgain, isAskedMeanwhile)
+            (self.isAskedAgain, self.isAskedMeanwhile) = (false, false)
+            if isAskedAgain, value.map(isFinal) != true { refresh(force: true) } else if isAskedMeanwhile, output == nil { refresh() }
         }
     }
 
@@ -122,7 +126,7 @@ final class SidebarDetail<Recipe: PageRecipe> where Recipe.Output: Equatable {
     func reset() {
         download?.cancel()
         download = nil
-        isAskedAgain = false
+        (isAskedAgain, isAskedMeanwhile) = (false, false)
         value = nil
         savedAt = nil
         (failures, retryAt) = (0, nil)

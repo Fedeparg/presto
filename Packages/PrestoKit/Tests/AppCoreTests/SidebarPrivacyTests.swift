@@ -199,7 +199,7 @@ enum OpenPanel: CaseIterable {
 
 /// Nadie puede ver nada de la cuenta de otra persona. Todos los datos son inventados.
 @MainActor
-@Suite(.timeLimit(.minutes(1))) struct SidebarPrivacyTests {
+@Suite(.hangLimit) struct SidebarPrivacyTests {
     /// Las estrellas también son de la cuenta: ni en pantalla ni en el disco.
     @Test func signingOutForgetsTheFavorites() async throws {
         let rig = try Rig()

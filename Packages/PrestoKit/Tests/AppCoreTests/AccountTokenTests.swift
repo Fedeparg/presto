@@ -74,7 +74,7 @@ private struct AccountRig {
 }
 
 @MainActor
-@Suite("La cuenta que Apple no acepta", .timeLimit(.minutes(1)))
+@Suite("La cuenta que Apple no acepta", .hangLimit)
 struct RefusedAccountTests {
     /// Cada token nuevo avisaba de una posible cuenta nueva, ese aviso volvía a preguntar, y otra vez 403.
     @Test("Un 403 que no se va no se repite sin parar", arguments: [true, false])
