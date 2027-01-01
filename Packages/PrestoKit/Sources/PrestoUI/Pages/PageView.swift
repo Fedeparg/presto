@@ -89,6 +89,7 @@ private struct PageContentView: View {
     /// Cuando la página ya está quieta, baja al disco lo que aparecerá con el primer scroll.
     private func prefetchArtwork() async {
         try? await Task.sleep(for: .milliseconds(400))
+        await PageResizing.shared.settled()
         guard !Task.isCancelled else { return }
         let requests = ArtworkForecast.requests(for: content, of: page.route, layout: layout, textScale: textScale, scale: displayScale)
         guard !requests.isEmpty else { return }
@@ -104,11 +105,11 @@ private struct PageContentView: View {
 enum ArtworkForecast {
     static let limit = 120
 
-    /// Lo que mide la imagen de cada elemento de una rejilla. Con otra medida es otra dirección: se bajaría una que
+    /// Lo que mide la imagen que se pide para cada elemento de una rejilla. Con otra medida es otra dirección: se bajaría una que
     /// no se enseña. Los artistas de la biblioteca van en una lista, con la foto pequeña, si caben las dos columnas.
     static func gridSide(of route: Route, layout: PageLayout, textScale: CGFloat) -> CGFloat {
         let isList = route == .libraryArtists && LibraryArtistsLayout.listWidth(in: layout.width, textScale: textScale) != nil
-        return isList ? LibraryArtistsLayout.avatar : layout.cardSide
+        return isList ? LibraryArtistsLayout.avatar : ArtworkStep.size(layout.cardSide)
     }
 
     static func requests(for content: PageContent, of route: Route, layout: PageLayout, textScale: CGFloat, scale: CGFloat) -> [ArtworkRequest] {
@@ -121,7 +122,7 @@ enum ArtworkForecast {
         func add(_ shelves: [Shelf]) {
             // Lo que se ve de cada fila y una pantalla más hacia la derecha.
             for shelf in shelves where shelf.style == .cards || shelf.style == .concerts {
-                for card in shelf.items.prefix(layout.columns * 2) { add(card.artwork, layout.cardSide) }
+                for card in shelf.items.prefix(layout.columns * 2) { add(card.artwork, ArtworkStep.size(layout.cardSide)) }
             }
         }
         switch content {

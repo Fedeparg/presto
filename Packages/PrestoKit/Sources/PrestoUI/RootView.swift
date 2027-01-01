@@ -92,6 +92,7 @@ private struct ContentArea: View {
     let root: RootModel
 
     @Environment(\.textScale) private var textScale
+    @State private var layouts = PageLayoutMemory()
 
     var body: some View {
         let _ = BodyCount.add("ContentArea")
@@ -102,11 +103,12 @@ private struct ContentArea: View {
             if !root.removedPieces.contains(.page) {
                 PageView(page: page)
                     .id(entry.id)
-                    .environment(\.pageLayout, PageLayout(width: proxy.size.width, textScale: textScale))
+                    .environment(\.pageLayout, layouts.layout(width: proxy.size.width, textScale: textScale, hasPanel: root.isPanelVisible))
                     .environment(\.pageBreakpoints, PageBreakpoints(width: proxy.size.width, textScale: textScale))
                     // Instantáneo, como hace el sistema al cambiar de sección o de página: la nueva se
                     // ve entera en el primer fotograma y la anterior se suelta en ese momento.
                     .transition(.identity)
+                    .onChange(of: proxy.size.width) { PageResizing.shared.changed() }
                     // Un fijado que se saca de la barra lateral deja de estarlo.
                     .modifier(DropTarget(spot: .page, root: root))
             }

@@ -33,10 +33,10 @@ struct AnimatedArtworkWiringTests {
     }
 
     /// Cuántas veces pregunta por el vídeo con ese entorno.
-    private func asked(settings: MotionSettings? = nil, video: URL? = nil, isActive: Bool = true, isWindowVisible: Bool = true, after change: (() async -> Void)? = nil, environment: @escaping (inout EnvironmentValues) -> Void = { _ in }) async -> Int {
-        let source = Source()
+    private func asked(settings: MotionSettings? = nil, video: URL? = nil, root given: RootModel? = nil, isActive: Bool = true, isWindowVisible: Bool = true, after change: (() async -> Void)? = nil, environment: @escaping (inout EnvironmentValues) -> Void = { _ in }) async -> Int {
+        let source = given?.source as? Source ?? Source()
         source.video = video
-        let root = RootModel(source: source, initialRoute: .home, isDebugPanelVisible: false)
+        let root = given ?? RootModel(source: source, initialRoute: .home, isDebugPanelVisible: false)
         root.isWindowVisible = isWindowVisible
         let content = ScrollView {
             Color.gray.frame(width: 200, height: 200)
@@ -152,9 +152,10 @@ struct AnimatedArtworkWiringTests {
     @Test("Cuando le toca el sitio que esperaba, lo vuelve a intentar")
     func gotPlace() async {
         let settings = MotionSettings(environment: [:], readLowPower: { false })
-        let others = (0..<settings.maximumVideos).map { _ in MotionPlayer() }
+        let root = RootModel(source: Source(), initialRoute: .home, isDebugPanelVisible: false)
+        let others = (0..<settings.maximumVideos).map { _ in MotionPlayer(spot: MotionSpot(window: ObjectIdentifier(root))) }
         #expect(others.allSatisfy { settings.claim($0) })
-        #expect(await asked(settings: settings, video: URL(filePath: "/nada.mp4"), after: { settings.leave(others[0]) }) == 1)
+        #expect(await asked(settings: settings, video: URL(filePath: "/nada.mp4"), root: root, after: { settings.leave(others[0]) }) == 1)
     }
 
     /// Qué vídeos piden unas tarjetas. `count`: cuántos se esperan.
@@ -204,7 +205,8 @@ struct AnimatedArtworkWiringTests {
         let tall = ArtworkSpec(urlTemplate: "https://example.invalid/{w}x{h}.{f}", width: 600, height: 800)
         let size = CGSize(width: 200, height: 270)
         #expect(await asked(by: MediaCardView(card: MediaCard(id: "1", title: "Mezcla", artwork: square, motion: mix), side: 160)) == [mix])
-        #expect(await asked(by: LargeCardView(card: MediaCard(id: "1", title: "Mezcla", artwork: square, motion: mix), size: size)) == [mix])
+        // También con la carátula cuadrada: la tarjeta es vertical.
+        #expect(await asked(by: LargeCardView(card: MediaCard(id: "1", title: "Mezcla", artwork: square, motion: mix), size: size)) == [MotionSource(kind: .playlist, id: "pl.pm-1", isTall: true)])
         #expect(await asked(by: LargeCardView(card: MediaCard(id: "1", title: "Mezcla", artwork: tall, motion: mix), size: size)) == [MotionSource(kind: .playlist, id: "pl.pm-1", isTall: true)])
         #expect(await asked(by: MediaCardView(card: MediaCard(id: "1", title: "Emisora", artwork: square), side: 160)).isEmpty)
     }
@@ -221,6 +223,35 @@ struct AnimatedArtworkWiringTests {
         host.rootView = PlayerLayer(player: second) {}
         host.layoutSubtreeIfNeeded()
         #expect(layers(in: host).first === layer && layer?.player === second)
+    }
+
+    /// La tarjeta es vertical y se ha pedido un vídeo vertical, pero de algunas mezclas solo hay el cuadrado.
+    @Test("Un vídeo cuadrado va arriba, como la carátula, con su reflejo debajo")
+    func aSquareVideoIsExtended() async throws {
+        let file = try await MotionPlayerTests.movie(seconds: 2)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let source = Source(), size = CGSize(width: 150, height: 200)
+        source.video = file
+        let strip = try #require(CGContext(data: nil, width: 6, height: 4, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
+        func heights(_ reflection: CGImage?) async -> Set<CGFloat> {
+            let content = ScrollView {
+                Color.gray.frame(width: size.width, height: size.height)
+                    .animatedArtwork(MotionSource(kind: .playlist, id: "1", isTall: true), size: size, reflection: reflection, settings: MotionSettings(environment: [:], readLowPower: { false }))
+            }
+            .environment(RootModel(source: source, initialRoute: .home, isDebugPanelVisible: false))
+            .transformEnvironment(\.self) { values in
+                values.motionAccessibilityOverride = MotionAccessibility()
+                values.appearsActive = true
+            }
+            let mounted = Mounted(content, size: CGSize(width: 300, height: 300))
+            defer { mounted.close() }
+            func layers() -> [NSView] { mounted.views(NSView.self).filter { $0.layer is AVPlayerLayer } }
+            #expect(await mounted.until { layers().contains { ($0.layer as? AVPlayerLayer)?.isReadyForDisplay == true } })
+            _ = await mounted.until { layers().first?.frame.height == (reflection == nil ? size.height : size.width) }
+            return Set(layers().map(\.frame.height))
+        }
+        #expect(await heights(strip) == [size.width])
+        #expect(await heights(nil) == [size.height], "sin reflejo, llena la tarjeta")
     }
 
     /// Una ventana que dice que se ve, o que no, sin enseñarla.

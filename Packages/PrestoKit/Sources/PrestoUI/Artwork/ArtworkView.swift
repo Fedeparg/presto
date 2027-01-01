@@ -10,6 +10,10 @@ struct ArtworkView: View {
     var hasBorder = true
     /// Símbolo cuando no hay carátula.
     var placeholder = "music.note"
+    /// La imagen que se pide, si no es justo la del tamaño al que se pinta. En las tarjetas, un escalón: ver `ArtworkStep`.
+    var loadSize: CGSize?
+    /// Algo que hay que hacer con la imagen recién llegada antes de enseñarla.
+    var prepare: (@MainActor (NSImage) async -> Void)?
 
     @Environment(\.displayScale) private var displayScale
     @State private var holder = Holder()
@@ -21,28 +25,33 @@ struct ArtworkView: View {
     private final class Holder {
         var request: ArtworkRequest?
         var image: NSImage?
+        /// De qué carátula es y de qué tamaño se pidió, en píxeles.
+        var artwork: ArtworkSpec?
+        var width: CGFloat = 0
     }
 
-    init(_ artwork: ArtworkSpec?, side: CGFloat, cornerRadius: CGFloat = 8, isCircle: Bool = false, hasBorder: Bool = true, placeholder: String = "music.note") {
-        self.init(artwork, size: CGSize(width: side, height: side), cornerRadius: cornerRadius, isCircle: isCircle, hasBorder: hasBorder, placeholder: placeholder)
+    init(_ artwork: ArtworkSpec?, side: CGFloat, cornerRadius: CGFloat = 8, isCircle: Bool = false, hasBorder: Bool = true, placeholder: String = "music.note", loadSize: CGSize? = nil, prepare: (@MainActor (NSImage) async -> Void)? = nil) {
+        self.init(artwork, size: CGSize(width: side, height: side), cornerRadius: cornerRadius, isCircle: isCircle, hasBorder: hasBorder, placeholder: placeholder, loadSize: loadSize, prepare: prepare)
     }
 
-    init(_ artwork: ArtworkSpec?, size: CGSize, cornerRadius: CGFloat = 8, isCircle: Bool = false, hasBorder: Bool = true, placeholder: String = "music.note") {
+    init(_ artwork: ArtworkSpec?, size: CGSize, cornerRadius: CGFloat = 8, isCircle: Bool = false, hasBorder: Bool = true, placeholder: String = "music.note", loadSize: CGSize? = nil, prepare: (@MainActor (NSImage) async -> Void)? = nil) {
         self.artwork = artwork
         self.size = size
         self.cornerRadius = cornerRadius
         self.isCircle = isCircle
         self.hasBorder = hasBorder
         self.placeholder = placeholder
+        self.loadSize = loadSize
+        self.prepare = prepare
     }
 
     var body: some View {
         let _ = revision
-        let request = ArtworkRequest(artwork, size: size, scale: displayScale)
+        let request = ArtworkRequest(artwork, size: loadSize ?? size, scale: displayScale)
         let shape = RoundedRectangle(cornerRadius: isCircle ? min(size.width, size.height) / 2 : cornerRadius, style: isCircle ? .circular : .continuous)
         ZStack {
             if let image = image(for: request) {
-                // Llega ya a su tamaño en píxeles: no hace falta remuestrear con calidad alta.
+                // Llega a su tamaño en píxeles, o poco mayor: no hace falta remuestrear con calidad alta.
                 Image(nsImage: image).resizable().scaledToFill()
             } else {
                 background
@@ -73,12 +82,19 @@ struct ArtworkView: View {
     /// ni recibir otra URL para el mismo elemento produce un parpadeo.
     private func image(for request: ArtworkRequest?) -> NSImage? {
         guard let request else { return nil }
-        if holder.request != request, let cached = request.cachedImage {
-            holder.request = request
-            holder.image = cached
-        }
+        if holder.request != request, let cached = request.cachedImage { keep(cached, from: request) }
         return holder.image
     }
+
+    private func keep(_ image: NSImage, from request: ArtworkRequest) {
+        (holder.request, holder.image, holder.artwork, holder.width) = (request, image, artwork, wantedWidth)
+    }
+
+    private var wantedWidth: CGFloat { (loadSize ?? size).width * displayScale }
+
+    /// La que ya hay es de esta carátula y basta: la ventana se ha estrechado. Más del doble de grande, reducirla al
+    /// pintar la estropea.
+    private var isEnough: Bool { holder.image != nil && holder.artwork == artwork && (wantedWidth...wantedWidth * 2).contains(holder.width) }
 
     private func load(_ request: ArtworkRequest?) async {
         guard let request else {
@@ -88,16 +104,52 @@ struct ArtworkView: View {
         }
         guard holder.request != request else { return }
         if holder.image != nil {
+            guard !isEnough else {
+                holder.request = request
+                return
+            }
             // Ya se ve algo: probablemente se está cambiando el tamaño de la ventana.
             // Se espera a que pare para no pedir una imagen por cada paso.
             try? await Task.sleep(for: .milliseconds(200))
+            await PageResizing.shared.settled()
             guard !Task.isCancelled else { return }
         }
         guard let image = try? await request.load(), !Task.isCancelled else { return }
-        holder.request = request
-        holder.image = image
+        if let prepare {
+            await prepare(image)
+            guard !Task.isCancelled else { return }
+        }
+        keep(image, from: request)
         revision += 1
     }
+}
+
+/// Cuándo se ha dejado de cambiar el ancho de la página: arrastrando el borde de la ventana o al abrir un panel.
+@MainActor
+final class PageResizing {
+    static let shared = PageResizing()
+    /// Lo que tiene que llevar quieta.
+    static let settling = Duration.milliseconds(300)
+
+    private var last: ContinuousClock.Instant?
+
+    func changed() { last = .now }
+
+    func settled() async {
+        while let last, !Task.isCancelled {
+            let end = last + Self.settling
+            guard end > .now else { return }
+            try? await Task.sleep(until: end)
+        }
+    }
+}
+
+/// De qué tamaño se piden las carátulas de las tarjetas, que cambian de lado con cada punto de la ventana: el
+/// siguiente múltiplo de 20. Así, al redimensionar, casi siempre vale la que ya hay, y nunca se amplía.
+enum ArtworkStep {
+    static let points: CGFloat = 20
+
+    static func size(_ side: CGFloat) -> CGFloat { (side / points).rounded(.up) * points }
 }
 
 /// El filo que separa una carátula de un fondo de su mismo color.

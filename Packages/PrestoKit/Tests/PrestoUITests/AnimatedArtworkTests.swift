@@ -171,7 +171,7 @@ struct MotionSettingsTests {
         return (settings, players)
     }
 
-    @Test("Pasado el tope de seguridad, el hueco es para quien más tiempo lleva esperando")
+    @Test("Pasado el tope, si se ven igual, el hueco es para quien más tiempo lleva esperando")
     func queue() throws {
         let (settings, players) = full()
         try #require(players.count > 3)
@@ -191,17 +191,62 @@ struct MotionSettingsTests {
         #expect(settings.places == settings.maximumVideos - 1, "nadie esperaba")
     }
 
-    /// Las que se ven de sobra en una ventana de 2560×1440 llena de carátulas con vídeo: once columnas
-    /// y seis filas. Ver el documento de la fase.
-    @Test("El tope da para una ventana grande y se puede cambiar para medir")
+    @Test("Se mueven seis como mucho, y se puede cambiar para medir")
     func maximum() {
-        let layout = PageLayout(width: 2560 - 208)
-        let rows = (CGFloat(1440 - 111) / (MediaCardView.height(side: layout.cardSide, textScale: 1) + 22)).rounded(.up)
-        #expect(layout.columns * Int(rows) == 66)
-        #expect(MotionSettings(environment: [:]).maximumVideos >= 66)
+        #expect(MotionSettings(environment: [:]).maximumVideos == 6)
 #if !PRESTO_PUBLICA
         #expect(MotionSettings(environment: ["PRESTO_MOTION_MAXIMUM": "2"]).maximumVideos == 2)
 #endif
+    }
+
+    private final class Window {}
+
+    private func player(_ window: Window, x: CGFloat = 0, y: CGFloat, _ visibility: MotionSpot.Visibility = .mostly) -> MotionPlayer {
+        MotionPlayer(spot: MotionSpot(window: ObjectIdentifier(window), isOnScreen: visibility != .hidden, isMostlyOnScreen: visibility == .mostly, origin: CGPoint(x: x, y: y)))
+    }
+
+    @Test("El tope es de cada ventana")
+    func perWindow() {
+        let settings = MotionSettings(environment: [:]), windows = [Window(), Window()]
+        let taken = windows.map { window in (0..<8).map { player(window, y: CGFloat($0)) }.count { settings.claim($0) } }
+        #expect(taken == [6, 6] && settings.places == 12)
+    }
+
+    @Test("Los sitios son para las que más se ven, empezando por arriba, lleguen en el orden que lleguen")
+    func fromTheTop() async {
+        let settings = MotionSettings(environment: [:], gathering: .milliseconds(1)), window = Window()
+        let peeking = [player(window, y: 0, .peeking), player(window, x: 200, y: 0, .peeking)]
+        let rows = [300, 600, 900].map { y in [0, 200, 400].map { player(window, x: $0, y: y) } }
+        let all = (peeking + rows.flatMap(\.self)).reversed().map(\.self)
+        #expect(all.allSatisfy { !settings.claim($0) })
+        #expect(await eventually { settings.places == 6 })
+        #expect(rows.map { $0.map(\.turn) } == [[1, 1, 1], [1, 1, 1], [0, 0, 0]] && peeking.map(\.turn) == [0, 0])
+        #expect(rows[0].allSatisfy { settings.claim($0) })
+        withExtendedLifetime(all) {}
+    }
+
+    @Test("Al desplazar la página siguen las que aún se ven; solo deja el sitio la que se ha quedado asomando")
+    func keepsWhatIsStillThere() async {
+        let settings = MotionSettings(environment: [:]), window = Window()
+        let moving = (0..<6).map { player(window, y: CGFloat(300 + $0)) }
+        for one in moving { await one.start(target: .zero, settings: settings) { URL(filePath: "/nada.m3u8") } }
+        for one in moving { #expect(settings.claim(one)) }
+        // Más arriba, pero todos los sitios son de otras que se ven igual.
+        let above = [player(window, y: 0), player(window, y: 1)]
+        #expect(above.allSatisfy { !settings.claim($0) })
+        settings.spotChanged()
+        #expect(above.map(\.turn) == [0, 0])
+        // Dos dejan de verse enteras; sin sitio se queda la que menos se ve, y el hueco es de la de más arriba.
+        moving[1].spot.isMostlyOnScreen = false
+        settings.leave(above[1])
+        settings.spotChanged()
+        #expect(above[0].turn == 1 && settings.claim(above[0]) && settings.places == 6)
+        #expect(!settings.claim(moving[1]) && settings.claim(moving[0]))
+        // Y si nadie lo quiere, lo conserva.
+        settings.leave(moving[1])
+        moving[2].spot.isMostlyOnScreen = false
+        settings.spotChanged()
+        #expect(settings.claim(moving[2]) && settings.places == 6)
     }
 
     @Test("Arrancan de una en una, y la primera sin esperar")

@@ -35,6 +35,8 @@ enum MotionSelfTest {
         // Se genera antes, para no medirlo. Generarlo usa el codificador del sistema.
         _ = await PreviewMotion.video(for: MotionSource(kind: .album, id: PreviewMotion.id))
         _ = await PreviewMotion.video(for: MotionSource(kind: .artist, id: PreviewMotion.id))
+        _ = await PreviewMotion.video(for: MotionSource(kind: .playlist, id: PreviewMotion.mixPrefix, isTall: true))
+        _ = await PreviewMotion.video(for: MotionSource(kind: .playlist, id: PreviewMotion.smallMix))
         decoders = Set(MemoryProbe.pids(named: "VTDecoderXPCService"))
 
         UIAutomation.open(.album(id: "93", library: false))
@@ -224,17 +226,22 @@ enum MotionSelfTest {
         SelfTest.check("y se sueltan", settings.videos.isEmpty)
     }
 
-    /// Cuántas carátulas se ven a la vez en cada página y lo que cuestan si todas tienen vídeo. De aquí
-    /// sale el tope de seguridad. Con `PRESTO_SELFTEST_ONLY=motion-count`, `PRESTO_PREVIEW_MOTION=all` y
-    /// `PRESTO_MOTION_MAXIMUM=500`.
+    /// Cuántas carátulas se ven a la vez en cada página y lo que cuestan si todas tienen vídeo. Con
+    /// `PRESTO_SELFTEST_ONLY=motion-count` y `PRESTO_PREVIEW_MOTION=all`; para contarlas sin tope, `PRESTO_MOTION_MAXIMUM=500`.
+    /// Sin `PRESTO_PREVIEW_MOTION`, solo se mueven las mezclas, como en un Inicio normal.
+    /// `PRESTO_MOTION_SIZES=900x700,1512x949` cambia las ventanas.
     static func count() async {
         settings.treatsAppAsActive = true
+        // Con el Mac en bajo consumo, o justo de memoria, no se movería ninguna.
+        settings.lowPowerOverride = false
+        settings.endMemoryPause()
         UIAutomation.ignoresOcclusion = true
         UIAutomation.isWindowVisible = true
         _ = await PreviewMotion.video(for: MotionSource(kind: .album, id: PreviewMotion.cardPrefix))
-        _ = await PreviewMotion.video(for: MotionSource(kind: .playlist, id: PreviewMotion.mixPrefix))
+        _ = await PreviewMotion.video(for: MotionSource(kind: .playlist, id: PreviewMotion.mixPrefix, isTall: true))
         decoders = Set(MemoryProbe.pids(named: "VTDecoderXPCService"))
-        for size in [CGSize(width: 1326, height: 900), CGSize(width: 1512, height: 982), CGSize(width: 2560, height: 1440)] {
+        let asked = ProcessInfo.processInfo.environment["PRESTO_MOTION_SIZES"]?.split(separator: ",").map { NSSizeFromString(String($0)) }
+        for size in asked ?? [CGSize(width: 1326, height: 900), CGSize(width: 1512, height: 982), CGSize(width: 2560, height: 1440)] {
             SelfTest.window.setContentSize(size)
             for route in [Route.home, .browse, .libraryAlbums] {
                 UIAutomation.select(section: .search)
@@ -244,7 +251,7 @@ enum MotionSelfTest {
                 await SelfTest.pause(6000)
                 let usage = await cpu(seconds: 4)
                 let frame = SelfTest.window.contentLayoutRect.size
-                print("  \(Int(frame.width))×\(Int(frame.height)) \(route.name): \(settings.videos.count) a la vista, \(settings.videos.count(where: \.isPlaying)) en marcha; app \(text(before)) → \(text(MemoryProbe.footprintMB())) MB, decodificador \(text(decoderMB)) MB, procesador \(text(usage)) ms/s")
+                print("  \(Int(frame.width))×\(Int(frame.height)) \(route.name): \(settings.videos.count) con vídeo, \(settings.videos.count(where: \.isPlaying)) en marcha; app \(text(before)) → \(text(MemoryProbe.footprintMB())) MB, decodificador \(text(decoderMB)) MB, procesador \(text(usage)) ms/s")
                 SelfTest.shot("count-\(Int(size.width))-\(route.name)")
             }
         }

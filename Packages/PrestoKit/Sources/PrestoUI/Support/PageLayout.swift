@@ -1,31 +1,61 @@
 import SwiftUI
 
-/// Medidas de una página según el ancho disponible. Como en Music.app, las tarjetas
-/// llenan el ancho y la siguiente asoma por la derecha.
+/// Medidas de una página según el ancho disponible. Como en Música, lo que cambia con la ventana es el tamaño de
+/// las tarjetas y no cuántas hay: el número solo salta en unos pocos anchos, y la siguiente asoma siempre lo mismo por
+/// la derecha.
 ///
-/// El lado va de 4 en 4 puntos y lo que sobra se reparte en la separación: así las
-/// carátulas se piden siempre en unos pocos tamaños y la caché acierta.
+/// Entre un salto y otro, de una tarjeta a la siguiente hay un punto más por cada punto de ancho, pero ellas crecen de
+/// cuatro en cuatro y la separación pone la diferencia. Así, al arrastrar el borde, casi ningún paso las rehace.
+///
+/// Las proporciones están medidas en Música (`docs/fases/fase-10-tarjetas.md`). Para que cada punto de ancho no sea
+/// otra imagen, las carátulas se piden por escalones: ver `ArtworkStep`.
 struct PageLayout: Hashable, Sendable {
     static let margin: CGFloat = 34
     static let detailMargin: CGFloat = 40
-    /// Hueco a la derecha de la última tarjeta entera, donde asoma la siguiente.
-    static let peek: CGFloat = 54
+    /// Lo que asoma la tarjeta siguiente a la última entera.
+    static let peek: CGFloat = 36
     /// Espacio al final de cada página para que la barra del reproductor no tape la última fila.
     static let playerClearance: CGFloat = 96
     /// Con el texto ampliado la barra es más alta.
     static func playerClearance(textScale: CGFloat) -> CGFloat { playerClearance + PlayerBarView.height(textScale: textScale) - PlayerBarView.height }
 
-    private static let targetSide: CGFloat = 190
-    /// La de Música entre sus tarjetas, en las grandes y en las pequeñas: las dos filas llevan el mismo ritmo.
+    /// La menor separación entre columnas de una rejilla de fichas.
     static let minimumSpacing: CGFloat = 20
     private static let step: CGFloat = 4
     /// Más estrechas no se lee lo que dicen: antes que encoger, hay una columna menos.
     private static let minimumSide: CGFloat = 120
-    /// Las grandes llevan dentro un título de dos líneas: antes que encoger más, la siguiente asoma menos.
+    /// Lo que crece una tarjeta cuando solo cabe una.
+    private static let singleSide: CGFloat = 190
+    /// Las grandes llevan dentro un título de dos líneas y hasta tres de subtítulo.
     static let minimumLargeSide: CGFloat = 200
-    /// Lo que ocupa el texto de una tarjeta grande: antetítulo, dos líneas de título, una de subtítulo y el
-    /// margen de abajo. Es también lo que deja la proporción de Música, 4:3, a su tamaño de referencia.
-    private static let largeTextHeight: CGFloat = 80
+    /// Alto entre ancho de una tarjeta grande.
+    static let largeRatio: CGFloat = 4 / 3
+
+    /// Cuántas tarjetas pequeñas, según el ancho. A partir de seis, en una ventana más ancha hay las mismas y son
+    /// mayores: es lo que hace Música, y lo que deja en unas pocas las carátulas que se mueven a la vez.
+    ///
+    /// - Parameter previous: las que había. Para cambiarlas hay que pasarse del corte: con la ventana justo en uno, un
+    ///   punto de más o de menos no cambia el tamaño de todo.
+    private static func count(width: CGFloat, after previous: Int?) -> Int {
+        guard var count = previous else { return 2 + cuts.count { width >= $0 } }
+        while count < cuts.count + 2, width >= cuts[count - 2] + slack { count += 1 }
+        while count > 2, width < cuts[count - 3] - slack { count -= 1 }
+        return count
+    }
+
+    private static let cuts: [CGFloat] = [480, 700, 1000, 1200]
+    static let slack: CGFloat = 12
+
+    /// Entre qué cortes está.
+    struct Tier: Hashable, Sendable {
+        fileprivate let count: Int, largeCount: Int
+        fileprivate let columns: Int, large: CGFloat
+    }
+
+    let tier: Tier
+
+    /// Cuántas grandes se ven, de más a menos. Con parte decimal, la última se ve cortada.
+    private static let largeCounts: [CGFloat] = [4.5, 4, 3, 2.25, 2]
 
     /// Ancho de la página.
     let width: CGFloat
@@ -38,29 +68,48 @@ struct PageLayout: Hashable, Sendable {
     /// Caben las columnas de artista y álbum, y la carátula grande.
     let isWide: Bool
 
-    /// La de Música, 4:3, mientras quepa el texto debajo de la carátula, que es cuadrada.
     let largeCardHeight: CGFloat
 
     /// Con el texto ampliado hay menos tarjetas y más anchas, y las columnas de texto se juntan antes.
-    init(width: CGFloat, textScale: CGFloat = 1) {
+    ///
+    /// - Parameter previous: dónde estaba la página antes de este ancho. Quien la sigue es `PageLayoutMemory`.
+    init(width: CGFloat, textScale: CGFloat = 1, after previous: Tier? = nil) {
         self.width = width
         // La página más estrecha es la de la ventana mínima con un panel abierto. Más pequeña solo es un
         // momento, mientras se coloca la ventana.
         let full = max(Self.minimumSide, width - 2 * Self.margin)
         let available = max(Self.minimumSide, width - Self.margin - Self.peek)
+        // Lo que cambia con el ampliado es cuántas pequeñas caben.
+        let largeCount = Self.count(width: width, after: previous?.largeCount)
+        let gap: CGFloat = largeCount < 5 ? 16 : 20
         // Los lados crecen menos que el texto, o ampliado no cabría más que una.
         let growth = 1 + (textScale - 1) / 4
-        func cards(_ side: CGFloat) -> Int { max(2, Int(((available + 20) / (side + 20)).rounded())) }
-        let regularCount = cards(Self.targetSide)
-        let small = Self.fit(count: cards(Self.targetSide * growth), in: available, full: full, minimum: Self.minimumSide * growth, single: Self.targetSide * growth)
-        (cardSide, cardSpacing, columns) = small
-        gridSpacing = small.count > 1 ? ((full - CGFloat(small.count) * small.side) / CGFloat(small.count - 1)).rounded(.down) : Self.minimumSpacing
+        func pitch(_ count: CGFloat) -> CGFloat { (available / count).rounded(.down) }
+        func side(_ count: CGFloat) -> CGFloat { ((pitch(count) - gap) / Self.step).rounded() * Self.step }
+        /// Si caben tantas. Las que ya había, un poco más apretadas; para que haya más que antes, con holgura.
+        func fits(_ count: CGFloat, _ least: CGFloat, before: CGFloat?) -> Bool {
+            let margin = before.map { $0 == count ? -Self.step : $0 < count ? Self.step : 0 } ?? 0
+            return pitch(count) - gap >= least + margin
+        }
+
+        let count = Self.count(width: width / growth, after: previous?.count)
+        var columns = count
+        while columns > 1, !fits(CGFloat(columns), Self.minimumSide * growth, before: previous.map { CGFloat($0.columns) }) { columns -= 1 }
+        let cardSide = columns > 1 ? side(CGFloat(columns)) : min(full, Self.singleSide * growth).rounded(.down)
+        (self.columns, self.cardSide, cardSpacing) = (columns, cardSide, columns > 1 ? pitch(CGFloat(columns)) - cardSide : gap)
+        gridSpacing = columns > 1 ? ((full - CGFloat(columns) * cardSide) / CGFloat(columns - 1)).rounded(.down) : gap
+
         // Las grandes son las mismas ampliadas: son más anchas y ya les sobra sitio.
-        let large = Self.fit(count: max(2, regularCount - 1), in: available, full: full, minimum: Self.minimumLargeSide, single: Self.minimumLargeSide * growth)
-        (largeCardWidth, largeCardSpacing) = (large.side, large.spacing)
-        largeCardHeight = max(large.side * 4 / 3, large.side + Self.largeTextHeight * textScale).rounded()
+        let large = Self.largeCounts[(Self.cuts.count + 2 - largeCount)...].first { fits($0, Self.minimumLargeSide, before: previous?.large) }
+        largeCardWidth = large.map(side) ?? min(full, Self.minimumLargeSide * growth).rounded(.down)
+        largeCardSpacing = large.map { pitch($0) - side($0) } ?? gap
+        tier = Tier(count: count, largeCount: largeCount, columns: columns, large: large ?? 1)
+        largeCardHeight = (largeCardWidth * Self.largeRatio).rounded()
         isWide = Self.isWide(width, textScale: textScale)
     }
+
+    /// Cuántas grandes se ven, contando las cortadas.
+    var largeColumns: Int { max(1, Int(((width - Self.margin) / (largeCardWidth + largeCardSpacing)).rounded(.up))) }
 
     /// Columnas iguales que llenan la página de margen a margen.
     struct Grid: Hashable, Sendable {
@@ -82,16 +131,32 @@ struct PageLayout: Hashable, Sendable {
     func categoryGrid(margin: CGFloat = Self.margin, textScale: CGFloat) -> Grid { grid(minimum: 212, margin: margin, textScale: textScale) }
 
     static func isWide(_ width: CGFloat, textScale: CGFloat) -> Bool { width >= 700 * textScale }
+}
 
-    /// Las que se piden, repartidas en el ancho, o las que quepan si quedan por debajo del mínimo. Cuando
-    /// solo cabe una, llega hasta el margen y no crece más que `single`: la siguiente asoma lo que sobre.
-    private static func fit(count: Int, in available: CGFloat, full: CGFloat, minimum: CGFloat, single: CGFloat) -> (side: CGFloat, spacing: CGFloat, count: Int) {
-        for count in stride(from: count, to: 1, by: -1) {
-            let gaps = CGFloat(count - 1)
-            let side = ((available - minimumSpacing * gaps) / CGFloat(count) / step).rounded(.down) * step
-            if side >= minimum { return (side, ((available - CGFloat(count) * side) / gaps).rounded(.down), count) }
+/// Las medidas de una página que va cambiando de ancho: recuerda las de antes, para no ir y venir en los cortes.
+///
+/// Se pregunta al pintar y no se observa: con el mismo ancho contesta siempre lo mismo.
+@MainActor
+final class PageLayoutMemory {
+    private var last: (layout: PageLayout, textScale: CGFloat)?
+    /// Las que tenía al abrir el panel de al lado. Al cerrarlo vuelve a ellas, y no a las del otro lado del corte.
+    private var beforePanel: (layout: PageLayout, textScale: CGFloat)?
+    private var hadPanel = false
+
+    /// De un paso así no se viene de arrastrar el borde: la ventana se está colocando o se ha puesto de otro tamaño.
+    private static let jump: CGFloat = 60
+
+    func layout(width: CGFloat, textScale: CGFloat, hasPanel: Bool = false) -> PageLayout {
+        if hasPanel, !hadPanel { beforePanel = last }
+        hadPanel = hasPanel
+        if !hasPanel, let before = beforePanel, before.layout.width == width, before.textScale == textScale {
+            (last, beforePanel) = (before, nil)
         }
-        return ((min(full, single) / step).rounded(.down) * step, minimumSpacing, 1)
+        if let last, last.layout.width == width, last.textScale == textScale { return last.layout }
+        let isNear = last.map { $0.textScale == textScale && abs($0.layout.width - width) < Self.jump } == true
+        let layout = PageLayout(width: width, textScale: textScale, after: isNear ? last?.layout.tier : nil)
+        last = (layout, textScale)
+        return layout
     }
 }
 

@@ -247,7 +247,8 @@ private struct PlayingSong: View {
         .overlay {
             if song == nil {
                 // VoiceOver ya lo dice en el sitio del título.
-                Text(verbatim: L10n.notPlaying.text).prestoFont(.callout).foregroundStyle(Self.quiet(contrast)).lineLimit(1).accessibilityHidden(true)
+                // Como la manzana de Música.
+                PrestoMark().fill(Self.mark(contrast), style: FillStyle(eoFill: true)).frame(width: Self.markHeight * PrestoMark.ratio, height: Self.markHeight).accessibilityHidden(true)
                     .transition(.opacity)
             }
         }
@@ -269,6 +270,10 @@ private struct PlayingSong: View {
     /// Algo más apagado que el título, como en Música. Con `.secondary` quedaría por debajo del contraste mínimo
     /// sobre el cristal claro.
     static func quiet(_ contrast: ColorSchemeContrast) -> Color { .primary.opacity(contrast == .increased ? 1 : 0.8) }
+
+    private static let markHeight: CGFloat = 24
+    /// Es un adorno, y más apagado que un texto; con «Aumentar contraste», no.
+    static func mark(_ contrast: ColorSchemeContrast) -> Color { .primary.opacity(contrast == .increased ? 1 : 0.5) }
 
     private func titles(of song: Song) -> some View {
         let dragged = scrub.dragged(in: song.id)

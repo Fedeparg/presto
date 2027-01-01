@@ -11,6 +11,9 @@ struct HorizontalScroller<Content: View>: View {
     /// Cuántas enteras se ven a la vez: lo que avanzan las flechas.
     let visible: Int
     let height: CGFloat
+    /// Lo que puede sobresalir por arriba y por abajo lo que lleva dentro sin que la fila lo corte: el aro del foco y la
+    /// sombra de una tarjeta. No cambia lo que ocupa.
+    var overhang: CGFloat = 0
     /// Al soltar se queda siempre al principio de una columna.
     var snaps = false
     /// Columna que tiene que verse; al cambiar, se desplaza lo justo.
@@ -27,12 +30,13 @@ struct HorizontalScroller<Content: View>: View {
 
     private struct Edges: Equatable { var canGoLeft: Bool; var canGoRight: Bool }
 
-    init(id: String, page: PageModel, step: CGFloat, visible: Int, height: CGFloat, snaps: Bool = false, revealed: Int? = nil, @ViewBuilder content: () -> Content) {
+    init(id: String, page: PageModel, step: CGFloat, visible: Int, height: CGFloat, overhang: CGFloat = 0, snaps: Bool = false, revealed: Int? = nil, @ViewBuilder content: () -> Content) {
         self.id = id
         self.page = page
         self.step = step
         self.visible = visible
         self.height = height
+        self.overhang = overhang
         self.snaps = snaps
         self.revealed = revealed
         self.content = content()
@@ -41,11 +45,11 @@ struct HorizontalScroller<Content: View>: View {
     }
 
     var body: some View {
-        ScrollView(.horizontal) { content }
+        ScrollView(.horizontal) { content.padding(.vertical, overhang) }
             .scrollIndicators(.never)
             .scrollPosition($position)
             .scrollTargetBehavior(StepSnapping(step: snaps ? step : nil))
-            .frame(height: height)
+            .frame(height: height + 2 * overhang)
             .onScrollGeometryChange(for: CGFloat.self) { $0.scrolledX } action: { _, offset in
                 page.shelfOffsets[id] = offset
                 MotionSettings.shared.scrolled()
@@ -72,6 +76,7 @@ struct HorizontalScroller<Content: View>: View {
                 guard let column, let first = ScrollSteps.first(toReveal: column, first: first, visible: visible) else { return }
                 scroll(to: first)
             }
+            .padding(.vertical, -overhang)
     }
 
     private func arrow(_ label: L10n, symbol: String, direction: Int, isVisible: Bool) -> some View {

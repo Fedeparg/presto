@@ -19,7 +19,7 @@ struct ConcertCardView: View {
         let _ = BodyCount.add("ConcertCardView")
         CardLink(card: card) {
             VStack(alignment: .leading, spacing: Self.textGap) {
-                ArtworkView(card.artwork, side: side, placeholder: MediaCard.Shape.circle.placeholder)
+                ArtworkView(card.artwork, size: CGSize(width: side, height: side), placeholder: MediaCard.Shape.circle.placeholder, loadSize: MediaCard.Shape.square.size(width: ArtworkStep.size(side)))
                     .overlay(alignment: .topLeading) {
                         if let day = concert.day, let month = concert.month { CalendarLeaf(day: day, month: month).padding(8) }
                     }

@@ -24,7 +24,7 @@ struct PageScrollView<Content: View>: View {
 
     var body: some View {
         ScrollView(.vertical) {
-            content
+            content.coordinateSpace(.named(PageSpace.name))
         }
         .contentMargins(.bottom, playerClearance, for: .scrollContent)
         .scrollEdgeEffectStyle(.soft, for: .top)
@@ -38,6 +38,11 @@ struct PageScrollView<Content: View>: View {
             if !isTracking { AfterCommit.run { isTracking = true } }
         }
     }
+}
+
+/// El contenido de la página, sin contar lo que se ha desplazado.
+enum PageSpace {
+    static let name = "page"
 }
 
 /// Título grande de la página.

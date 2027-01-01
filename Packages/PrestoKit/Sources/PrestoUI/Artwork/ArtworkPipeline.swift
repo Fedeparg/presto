@@ -33,6 +33,11 @@ public enum ArtworkPipeline {
     static var reduced: ReducedArtworkStore { current.reduced }
     private static var current = make(Configuration())
 
+#if !PRESTO_PUBLICA
+    /// Para pruebas y medidas: avisa de cada imagen que pide una carátula al pintarse.
+    public static var onLoad: ((URL) -> Void)?
+#endif
+
     /// Se llama una vez al arrancar, antes de crear la primera ventana. Si no se llama,
     /// se usa la configuración por defecto.
     public static func configure(_ configuration: Configuration = Configuration()) {
@@ -146,6 +151,9 @@ struct ArtworkRequest: Hashable {
     /// descarga ya terminada, para no ocupar un hueco de su cola mientras contesta Apple.
     @MainActor
     func load() async throws -> NSImage {
+#if !PRESTO_PUBLICA
+        ArtworkPipeline.onLoad?(url)
+#endif
         PaintMonitor.shared.artworkStarted()
         defer { PaintMonitor.shared.artworkFinished() }
         let pipeline = ArtworkPipeline.pipeline, store = ArtworkPipeline.reduced

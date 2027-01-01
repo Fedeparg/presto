@@ -5,9 +5,10 @@ extension View {
     /// Pone la versión en movimiento encima de una carátula fija, si la tiene y se puede.
     ///
     /// La carátula de debajo se pinta como siempre, sin esperar a nada. `size` en puntos: decide
-    /// qué resolución se descarga. `hasBorder` repite encima el borde de la carátula fija.
-    func animatedArtwork(_ source: MotionSource?, size: CGSize, cornerRadius: CGFloat = 0, hasBorder: Bool = false, settings: MotionSettings = .shared) -> some View {
-        modifier(AnimatedArtwork(source: source, size: size, cornerRadius: cornerRadius, hasBorder: hasBorder, settings: settings))
+    /// qué resolución se descarga. `hasBorder` repite encima el borde de la carátula fija. `reflection`: en una
+    /// tarjeta vertical, un vídeo que resulte ser cuadrado va arriba, como la carátula, y esto lo prolonga.
+    func animatedArtwork(_ source: MotionSource?, size: CGSize, cornerRadius: CGFloat = 0, hasBorder: Bool = false, reflection: CGImage? = nil, settings: MotionSettings = .shared) -> some View {
+        modifier(AnimatedArtwork(source: source, size: size, cornerRadius: cornerRadius, hasBorder: hasBorder, reflection: reflection, settings: settings))
     }
 }
 
@@ -16,13 +17,14 @@ private struct AnimatedArtwork: ViewModifier {
     let size: CGSize
     let cornerRadius: CGFloat
     let hasBorder: Bool
+    let reflection: CGImage?
     let settings: MotionSettings
 
     @Environment(RootModel.self) private var root
     @Environment(\.displayScale) private var displayScale
     @Environment(\.motionAccessibility) private var accessibility
     @Environment(\.appearsActive) private var appearsActive
-    @State private var motion = MotionPlayer()
+    @State private var motion = MotionPlayer(spot: .unseen)
     @State private var isOnScreen = false
 
     private var plan: MotionPlan {
@@ -43,10 +45,14 @@ private struct AnimatedArtwork: ViewModifier {
     func body(content: Content) -> some View {
         let _ = BodyCount.add("AnimatedArtwork")
         content
-            .overlay {
+            .overlay(alignment: .top) {
                 if let player = motion.player {
                     let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    let isOnTop = motion.isSquare && size.height > size.width && reflection != nil
                     PlayerLayer(player: player) { motion.becameReady() }
+                        .frame(height: isOnTop ? size.width : nil)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .overlay(alignment: .bottom) { if isOnTop, let reflection { CardReflection(image: reflection, size: size) } }
                         .clipShape(shape)
                         .overlay { if hasBorder { ArtworkBorder(shape: shape) } }
                         .opacity(motion.isShowing ? 1 : 0)
@@ -60,7 +66,14 @@ private struct AnimatedArtwork: ViewModifier {
                 // margen por encima de la carátula, sí se cuenta en cuanto la carátula asoma.
                 Color.clear
                     .frame(width: size.width, height: size.height + PageLayout.playerClearance)
-                    .onScrollVisibilityChange(threshold: 0.1) { isOnScreen = $0 }
+                    .onScrollVisibilityChange(threshold: 0.1) { isVisible in
+                        isOnScreen = isVisible
+                        move { $0.isOnScreen = isVisible }
+                    }
+                    .onScrollVisibilityChange(threshold: 0.5) { isMostly in move { $0.isMostlyOnScreen = isMostly } }
+                    .onGeometryChange(for: CGPoint.self) { $0.frame(in: .named(PageSpace.name)).origin } action: { origin in
+                        move { $0.origin = CGPoint(x: origin.x.rounded(), y: origin.y.rounded()) }
+                    }
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
@@ -69,7 +82,14 @@ private struct AnimatedArtwork: ViewModifier {
             .onDisappear { motion.reset() }
     }
 
+    /// No repinta nada: solo cuenta al repartir los sitios.
+    private func move(_ change: (inout MotionSpot) -> Void) {
+        change(&motion.spot)
+        settings.spotChanged()
+    }
+
     private func follow(_ plan: MotionPlan) async {
+        motion.spot.window = ObjectIdentifier(root)
         switch plan {
         case .play:
             guard let source else { return }

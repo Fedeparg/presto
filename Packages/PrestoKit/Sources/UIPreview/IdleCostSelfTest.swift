@@ -52,7 +52,7 @@ enum IdleCostSelfTest {
             PreviewPlayer.shared.lyrics.forced = nil
         }
         _ = await PreviewMotion.video(for: MotionSource(kind: .album, id: PreviewMotion.id))
-        _ = await PreviewMotion.video(for: MotionSource(kind: .playlist, id: PreviewMotion.mixPrefix))
+        _ = await PreviewMotion.video(for: MotionSource(kind: .playlist, id: PreviewMotion.mixPrefix, isTall: true))
         _ = await PreviewMotion.video(for: MotionSource(kind: .playlist, id: PreviewMotion.smallMix))
 
         let cases = environment["PRESTO_IDLE_CASES"].map { Set($0.split(separator: ",").map(String.init)) }
