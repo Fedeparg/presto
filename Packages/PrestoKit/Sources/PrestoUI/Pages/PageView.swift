@@ -175,12 +175,15 @@ struct GridPage: View {
 
     var body: some View {
         let items = uniqueItems(cards), isOfVideos = cards.areVideos
+        let shown = { (card: MediaCard) in isOfVideos ? card : card.inMixedRow }
         ScrollViewReader { reader in
             PageScrollView(page: page) {
                 VStack(alignment: .leading, spacing: 18) {
                     PageTitle(title: title).id(ListTop.id)
-                    CardGrid(items: items, columns: layout.columns, spacing: layout.gridSpacing, place: place, upcoming: CaptionPainter.shared.prepare) { item in
-                        GridCard(card: isOfVideos ? item.value : item.value.inMixedRow, side: layout.cardSide)
+                    CardGrid(items: items, columns: layout.columns, spacing: layout.gridSpacing, place: place, upcoming: CaptionPainter.shared.prepare, sketch: { cards in
+                        CardRowSketch.canDraw(cards) ? CardRowSketch(cards: cards.map(shown), side: layout.cardSide, spacing: layout.gridSpacing) : nil
+                    }) { item in
+                        GridCard(card: shown(item.value), side: layout.cardSide)
                             .focused($focusedItem, equals: item.id)
                             .modifier(CardFavoriteLoad(card: item.value, index: item.index, cards: cards))
                     }

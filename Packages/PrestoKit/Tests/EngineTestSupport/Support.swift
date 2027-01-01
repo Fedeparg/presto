@@ -29,6 +29,19 @@ struct SeededRNG: RandomNumberGenerator {
 
 struct Refused: Error {}
 
+/// Una emisora inventada, con sus canciones.
+func radio(_ id: String = "ra.1", isLive: Bool? = false) -> PlayableTrack {
+    PlayableTrack(id: id, kind: .station, playParams: .init(id: id, kind: "radioStation"), title: "Emisora", artworkTemplate: "emisora", isLive: isLive)
+}
+
+func radioSongs(_ ids: String) -> [StationEntry] {
+    ids.map { id in
+        var song = track(String(id))
+        song.artworkTemplate = "carátula \(id)"
+        return StationEntry(id: "entrada \(id)", title: song.title, subtitle: song.artist, song: song)
+    }
+}
+
 /// Reproductor de mentira que imita lo observado en el de verdad: avisa de los cambios, tarda
 /// en cargar y, al acabarse la cola, vuelve a la primera entrada y se queda en pausa.
 @MainActor
@@ -66,6 +79,52 @@ final class FakeBackend: PlayerBackend {
     private(set) var log: [String] = []
     /// Lo primero de las órdenes asíncronas: lo que en el de verdad hace MusicKit.
     var onOrder: (@MainActor (String) async -> Void)?
+
+    /// Las canciones que irá poniendo la emisora. Como la de Apple, enseña la que suena y la siguiente.
+    var radioSongs: [StationEntry] = []
+    private(set) var radioIndex = 0
+    private var radioChangedAt: ContinuousClock.Instant?
+    /// Lo que tarda en enseñar la siguiente, y en decir cómo se llama la que suena, después de cada cambio.
+    var radioNextDelay = Duration.zero, radioNameDelay = Duration.zero
+    /// Lo que contesta al pedirle otra.
+    var radioRefusal: (any Error)?
+    /// El salto deja la emisora en pausa.
+    var radioPausesOnSkip = false
+    private var isRadio: Bool { currentIndex.map { entries[$0].kind == .station } ?? false }
+
+    var stationEntries: StationEntries {
+        guard isRadio, radioSongs.indices.contains(radioIndex) else {
+            return StationEntries(current: currentTitle.map { StationEntry(id: $0.title, title: $0.title, subtitle: $0.subtitle) })
+        }
+        let age = radioChangedAt.map { clock.now - $0 } ?? .seconds(60)
+        let now = radioSongs[radioIndex]
+        let next = radioSongs.indices.contains(radioIndex + 1) && age >= radioNextDelay ? radioSongs[radioIndex + 1] : nil
+        return StationEntries(current: age >= radioNameDelay ? now : StationEntry(id: now.id, title: "Emisora"), next: next, hasPrevious: radioIndex > 0)
+    }
+
+    /// La emisora pasa a otra, pedida o no: con las teclas multimedia llega igual.
+    func moveRadio(by step: Int) {
+        radioIndex += step
+        radioChangedAt = clock.now
+        offset = 0
+        startedAt = startedAt == nil || radioPausesOnSkip ? nil : clock.now
+        onChange?()
+        for delay in [radioNextDelay, radioNameDelay] where delay > .zero {
+            Task {
+                try? await clock.sleep(for: delay)
+                onChange?()
+            }
+        }
+    }
+
+    private func skipRadio(by step: Int) throws {
+        if let radioRefusal { throw radioRefusal }
+        // Le han puesto otra cola entretanto.
+        guard !ignoresJumps, isRadio else { return }
+        // Desde la última, el de Apple acaba la reproducción.
+        guard step < 0 || stationEntries.next != nil else { return pause() }
+        moveRadio(by: step)
+    }
 
     private var startedAt: ContinuousClock.Instant?
     private var offset: TimeInterval = 0
@@ -136,6 +195,7 @@ final class FakeBackend: PlayerBackend {
     func setQueue(_ tracks: [PlayableTrack], startingAt index: Int) throws {
         log.append("cola " + tracks.map(\.id).joined())
         entries = tracks
+        radioIndex = 0
         hasLostQueue = false
         staleUntil = startedAt != nil && staleTime > .zero ? clock.now + staleTime : nil
         hidesNeighborsUntil = neighborsDelay > .zero ? clock.now + neighborsDelay : nil
@@ -207,8 +267,8 @@ final class FakeBackend: PlayerBackend {
     }
 
     func stop() { log.append("parar"); pause() }
-    func skipToNext() async throws { log.append("siguiente"); await onOrder?("siguiente"); if !ignoresJumps { move(to: currentIndex! + 1, playing: isPlaying) } }
-    func skipToPrevious() async throws { log.append("anterior"); await onOrder?("anterior"); if !ignoresJumps { move(to: currentIndex! - 1, playing: isPlaying) } }
+    func skipToNext() async throws { log.append("siguiente"); let wasRadio = isRadio; await onOrder?("siguiente"); if wasRadio { return try skipRadio(by: 1) }; if !ignoresJumps { move(to: currentIndex! + 1, playing: isPlaying) } }
+    func skipToPrevious() async throws { log.append("anterior"); let wasRadio = isRadio; await onOrder?("anterior"); if wasRadio { return try skipRadio(by: -1) }; if !ignoresJumps { move(to: currentIndex! - 1, playing: isPlaying) } }
     func select(_ index: Int) { log.append("elegir \(index)"); if !ignoresJumps { move(to: index, playing: isPlaying) } }
     func setVolume(_ volume: Double) { volumes.append(volume) }
     func setCrossfade(_ seconds: Double?) {

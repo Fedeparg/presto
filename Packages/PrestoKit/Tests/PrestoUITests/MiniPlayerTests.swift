@@ -23,6 +23,8 @@ struct MiniPlayerLayoutTests {
     }
 
     @Test(arguments: MiniPlayerLayout.allCases) func whatDoesNotApplyIsNotShown(_ layout: MiniPlayerLayout) {
+        let station = MiniPlayerContents(layout: layout, hasContent: true, isStation: true).controls
+        #expect(station.isSuperset(of: [.previous, .next, .progress]) && station.isDisjoint(with: [.shuffle, .repeatMode]), "emisora de canciones")
         let live = MiniPlayerContents(layout: layout, hasContent: true, isLive: true).controls
         #expect(live.isDisjoint(with: [.progress, .shuffle, .repeatMode, .favorite]), "en directo no hay progreso, ni orden que cambiar, ni canción que marcar")
         let empty = MiniPlayerContents(layout: layout, hasContent: false, hasVolume: false)

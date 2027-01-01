@@ -49,6 +49,7 @@ enum ErrorText {
             case .notLoaded: return "error.notLoaded"
             case .timedOut: return "error.playbackTimeout"
             case .serviceInterrupted: return "error.audioService"
+            case .notSkipped: return "error.stationSkip"
             case .notPrepared, .framework: return "error.playback"
             }
         case is URLError:

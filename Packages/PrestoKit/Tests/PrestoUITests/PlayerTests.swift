@@ -281,6 +281,22 @@ struct PlayerBarModelTests {
         #expect(log.calls == ["toggle"])
     }
 
+    /// La emisora de un artista o de una canción.
+    @Test func songStationsSkipAndSeekButDoNotShuffleOrRepeat() {
+        let log = Log(), player = player(log)
+        player.actions.toggleShuffle = { log.calls.append("shuffle") }
+        player.actions.cycleRepeat = { log.calls.append("repeat") }
+        player.nowPlaying = NowPlaying(id: "e/1", trackIDs: ["500"], title: "T", artist: "A", isPlaying: true, duration: 200, isStation: true)
+        #expect(player.canGoNext && player.canGoPrevious && player.canSkip && player.summary.hasSong && player.summary.mayHaveLyrics)
+        #expect(!player.canToggleShuffle && !player.canCycleRepeat)
+        // Entre dos canciones, sin saber cuál viene, se puede seguir pasando. No hay canción que marcar.
+        player.nowPlaying = NowPlaying(id: "e/", title: "Emisora", artist: "", isPlaying: true, isStation: true, hasSong: false)
+        #expect(player.canGoNext && !player.canSkip && !player.summary.mayHaveLyrics && !player.summary.hasSong)
+        // Un episodio: se sabe que no es en directo, pero no hay otra a la que pasar.
+        player.nowPlaying = NowPlaying(id: "e", trackIDs: ["ra.1"], title: "Emisora", artist: "", isPlaying: true, isStation: true, hasSong: false, hasNeighbors: false)
+        #expect(!player.canGoNext && !player.canGoPrevious && !player.canSkip && SongMenuItems.row(player.nowPlaying!, isExplicit: false) == nil)
+    }
+
     @Test func volumeStaysInRangeAndSkipsRepeatedValues() {
         let log = Log(), player = player(log)
         player.changeVolume(steps: 1)
@@ -630,6 +646,33 @@ struct QueueViewportTests {
     @Test func advancingDoesNotMoveWhatIsBeingRead() {
         #expect(QueueViewport(offset: 250).anchor(from: queue, to: advanced(queue)) == "6")
         #expect(QueueViewport(offset: 0).anchor(from: queue, to: advanced(queue)) == nil)
+    }
+
+    /// El título de la reproducción automática ocupa una fila más: lo que se mira debajo no se corre.
+    @Test func theAutoplayHeadingCounts() {
+        func automatic(_ range: ClosedRange<Int>) -> [QueueEntry] { entries(range).map { var entry = $0; entry.isAutoplay = true; return entry } }
+        let queue = QueueDisplay(history: entries(1...2), current: entries(3...3)[0], upcoming: entries(4...5) + automatic(6...9)), lines = QueueLines(queue)
+        #expect(lines.map(\.id) == ["4", "5", QueueLines.headingID, "6", "7", "8", "9"])
+        #expect([0, 2, 3, 7].map(lines.place) == [0, 2, 2, 6] && lines.places(of: [1, 2, 3]) == [1, 2])
+        #expect(QueueViewport(offset: 250).anchor(from: queue, to: advanced(queue)) == QueueLines.headingID)
+        #expect(QueueViewport(offset: 300).anchor(from: queue, to: advanced(queue)) == "6")
+        // Cuando solo queda eso, se ve desde el título.
+        let last = QueueDisplay(history: entries(1...4), current: entries(5...5)[0], upcoming: automatic(6...9))
+        #expect(QueueViewport(offset: 250).anchor(from: last, to: advanced(last)) == QueueLines.headingID)
+        #expect(QueueLines(self.queue).heading == nil && QueueLines(self.queue).count == 6)
+    }
+
+    /// Lo que se añade al final va delante de lo automático, y lo que el usuario deja delante de algo suyo ya no lo es.
+    @Test func whatTheUserAddsGoesBeforeAutoplay() {
+        var queue = QueueDisplay(upcoming: entries(1...1) + entries(2...3).map { var entry = $0; entry.isAutoplay = true; return entry })
+        queue.insert(entries(4...4), at: .last)
+        #expect(queue.upcoming.map(\.id) == ["1", "4", "2", "3"] && queue.autoplayCount == 2)
+        queue.move("3", before: "4")
+        #expect(queue.upcoming.map(\.id) == ["1", "3", "4", "2"] && queue.autoplayCount == 1)
+        var cleared = queue
+        #expect(cleared.clearUpcoming() && cleared.upcoming.map(\.id) == ["2"] && !cleared.clearUpcoming())
+        queue.insert(entries(5...5), at: .bottom)
+        #expect(queue.upcoming.last?.id == "5" && queue.autoplayCount == 0)
     }
 
     @Test func editingWhatComesNextDoesNotScroll() {

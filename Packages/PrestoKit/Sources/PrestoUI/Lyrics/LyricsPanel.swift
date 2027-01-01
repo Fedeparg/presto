@@ -8,7 +8,7 @@ struct LyricsPanelOverlay: View {
 
     var body: some View {
         // A pantalla completa la letra ya se ve: dos a la vez trabajarían el doble.
-        if root.isLyricsVisible, !root.isLyricsFullScreen {
+        if root.isLyricsVisible || root.leavingPanel == .lyrics, !root.isLyricsFullScreen {
             LyricsPanel(player: player, root: root)
         }
     }
@@ -21,7 +21,7 @@ struct LyricsPanel: View {
     static let width = QueuePanel.width
 
     var body: some View {
-        LyricsContent(player: player, root: root, style: .panel)
+        AfterFirstFrame { LyricsContent(player: player, root: root, style: .panel) }
             .frame(maxWidth: .infinity)
             .modifier(LyricsCorner(player: player) { root.toggleLyricsFullScreen() })
             .background { LyricsPanelBackground(player: player, root: root) }

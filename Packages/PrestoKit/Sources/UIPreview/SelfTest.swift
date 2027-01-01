@@ -30,11 +30,11 @@ enum SelfTest {
 
     /// Las partes que se pueden probar solas, con `PRESTO_SELFTEST_ONLY`.
     private enum Part: String, CaseIterable {
-        case shift, nav, memory, lyrics, lyricsFull = "lyrics-full", motion, motionCount = "motion-count", reposo, fluidez
-        case sidebar, drag, queueDrag = "queue-drag", video, player, panel, keys, mini, miniRoom = "mini-room", settings, text, pages, artists, front, menubar, menu, firstrun, selection, lists, search, info, cards, dragRegion = "drag-region", songPaint = "song-paint"
+        case shift, nav, memory, lyrics, lyricsFull = "lyrics-full", motion, motionCount = "motion-count", reposo, fluidez, memoria
+        case sidebar, drag, queueDrag = "queue-drag", video, player, panel, keys, mini, miniRoom = "mini-room", settings, text, pages, artists, front, menubar, menu, firstrun, selection, lists, search, info, cards, dragRegion = "drag-region", songPaint = "song-paint", panelPaint = "panel-paint"
 
         /// Las demás empiezan antes de que las carátulas hayan tenido tiempo de cargarse.
-        var waitsForArtwork: Bool { ![.shift, .nav, .memory, .lyrics, .lyricsFull, .motion, .motionCount, .reposo, .fluidez].contains(self) }
+        var waitsForArtwork: Bool { ![.shift, .nav, .memory, .lyrics, .lyricsFull, .motion, .motionCount, .reposo, .fluidez, .memoria].contains(self) }
     }
 
     private static func run(_ part: Part, source: PreviewSource, isActive: Bool) async {
@@ -48,6 +48,7 @@ enum SelfTest {
         case .motionCount: await MotionSelfTest.count()
         case .reposo: await IdleCostSelfTest.run()
         case .fluidez: await FluiditySelfTest.run(source: source)
+        case .memoria: await MemorySelfTest.run(source: source)
         case .sidebar:
             await SidebarSelfTest.run(source: source, isActive: isActive)
             await SidebarSelfTest.accessibility(source: source)
@@ -82,6 +83,7 @@ enum SelfTest {
         case .cards: await CardsSelfTest.run()
         case .dragRegion: await DragRegionSelfTest.run()
         case .songPaint: await SongPaintSelfTest.run()
+        case .panelPaint: await PanelPaintSelfTest.run()
         }
     }
 

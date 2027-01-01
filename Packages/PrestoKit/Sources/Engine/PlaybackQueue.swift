@@ -32,6 +32,8 @@ public struct PlaybackQueue: Sendable, Equatable {
     private var originalOrder: [QueueItem] = []
     /// Las que entraron con la lista, y no después: sus números de orden.
     private var loadedIDs: Range<UInt64> = 0..<0
+    /// Las que ha puesto la reproducción automática, y no el usuario.
+    private var autoplayIDs: Set<QueueItem.ID> = []
     private var currentWasHeard = false
     private var nextID: UInt64 = 0
 
@@ -43,10 +45,7 @@ public struct PlaybackQueue: Sendable, Equatable {
 
     /// Sustituye la lista. Con el aleatorio puesto suena primero la elegida y el resto se baraja.
     public mutating func load(_ tracks: [PlayableTrack], startingAt index: Int, using rng: inout some RandomNumberGenerator) {
-        leaveCurrent()
-        previous = []
-        upcoming = []
-        originalOrder = []
+        clear()
         guard !tracks.isEmpty else { return }
         let firstID = nextID + 1
         let items = tracks.map { makeItem($0) }
@@ -71,6 +70,7 @@ public struct PlaybackQueue: Sendable, Equatable {
         previous = []
         upcoming = []
         originalOrder = []
+        autoplayIDs = []
     }
 
     // MARK: Moverse
@@ -152,12 +152,6 @@ public struct PlaybackQueue: Sendable, Equatable {
         upcoming = []
     }
 
-    /// La lista se ha acabado y sigue con otra pista. Lo que había queda por detrás, para poder volver.
-    public mutating func follow(with track: PlayableTrack) {
-        finish()
-        current = makeItem(track)
-    }
-
     /// Con la lista acabada, deja todo pendiente otra vez, listo para sonar desde la primera. Es lo que
     /// ya se enseña; hace falta antes de tocar ese orden. Si se ha añadido algo después de acabar,
     /// lo pendiente es eso y no cambia nada.
@@ -191,10 +185,14 @@ public struct PlaybackQueue: Sendable, Equatable {
         }
     }
 
+    /// Al final de lo que ha puesto el usuario, por delante de lo que haya añadido la reproducción automática.
     public mutating func append(_ tracks: [PlayableTrack]) {
-        let items = tracks.map { makeItem($0) }
-        upcoming.append(contentsOf: items)
-        if isShuffled { originalOrder.append(contentsOf: items) }
+        let items = tracks.map { makeItem($0) }, automatic = upcoming.suffix(autoplayCount)
+        if isShuffled {
+            let pending = Set(automatic.map(\.id))
+            originalOrder.insert(contentsOf: items, at: originalOrder.firstIndex { pending.contains($0.id) } ?? originalOrder.count)
+        }
+        upcoming.insert(contentsOf: items, at: automatic.startIndex)
     }
 
     /// Lo que faltaba de la lista que suena, que no había llegado entera. Va al final; con el aleatorio puesto,
@@ -279,20 +277,46 @@ public struct PlaybackQueue: Sendable, Equatable {
         return target != from
     }
 
-    /// Con la lista acabada se queda la primera, que se enseña como la actual.
+    /// Quita lo que ha puesto el usuario; lo de la reproducción automática se va apagándola. Con la lista acabada se queda
+    /// la primera, que se enseña como la actual.
     public mutating func clearUpcoming() {
         rewind()
-        let kept = upcoming.prefix(current == nil ? 1 : 0)
-        let gone = Set(upcoming.dropFirst(kept.count).map(\.id))
-        upcoming = Array(kept)
+        let gone = Set(upcoming.dropLast(autoplayCount).dropFirst(current == nil ? 1 : 0).map(\.id))
+        upcoming.removeAll { gone.contains($0.id) }
         originalOrder.removeAll { gone.contains($0.id) }
     }
 
     public mutating func clearHistory() { history = [] }
 
+    // MARK: Reproducción automática
+
+    /// Cuántas de las últimas pendientes ha puesto la reproducción automática. Una que el usuario haya dejado delante de
+    /// una suya ya no cuenta: está donde la ha querido.
+    public var autoplayCount: Int { autoplayIDs.isEmpty ? 0 : upcoming.reversed().prefix { autoplayIDs.contains($0.id) }.count }
+
+    /// La ha puesto la reproducción automática.
+    public func isAutoplay(_ id: QueueItem.ID) -> Bool { autoplayIDs.contains(id) }
+
+    /// Detrás de todo lo demás.
+    public mutating func appendAutoplay(_ tracks: [PlayableTrack]) {
+        let items = tracks.map { makeItem($0) }
+        autoplayIDs.formUnion(items.map(\.id))
+        upcoming.append(contentsOf: items)
+        if isShuffled { originalOrder.append(contentsOf: items) }
+    }
+
+    /// Quita las que aún no han sonado, y las devuelve.
+    @discardableResult
+    public mutating func removeAutoplay() -> [PlayableTrack] {
+        let items = upcoming.suffix(autoplayCount), gone = Set(items.map(\.id))
+        upcoming.removeLast(gone.count)
+        originalOrder.removeAll { gone.contains($0.id) }
+        return items.map(\.track)
+    }
+
     // MARK: Aleatorio
 
-    /// Al ponerlo baraja solo lo pendiente. Al quitarlo, sigue desde la actual en el orden original.
+    /// Al ponerlo baraja solo lo pendiente, y lo de la reproducción automática sigue al final. Al quitarlo, sigue desde la actual en el orden original.
     public mutating func setShuffled(_ on: Bool, using rng: inout some RandomNumberGenerator) {
         guard on != isShuffled else { return }
         isShuffled = on
@@ -300,7 +324,7 @@ public struct PlaybackQueue: Sendable, Equatable {
         rewind()
         if on {
             originalOrder = previous + [current].compactMap(\.self) + upcoming
-            upcoming.shuffle(using: &rng)
+            upcoming[..<(upcoming.count - autoplayCount)].shuffle(using: &rng)
             return
         }
         if let i = originalOrder.firstIndex(where: { $0.id == current?.id }) {

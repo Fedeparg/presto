@@ -284,7 +284,8 @@ extension MountedTests {
         @Test func choosingAnArtistShowsTheirAlbumsBesideTheList() async throws {
             let (mounted, root) = await mount(width: 1088)
             defer { mounted.close() }
-            #expect(mounted.elements.contains { $0.label.hasPrefix("Uno de todos") }, "al principio, los álbumes de todos")
+            // Las filas entran dibujadas.
+            #expect(await mounted.until { mounted.elements.contains { $0.label.hasPrefix("Uno de todos") } }, "al principio, los álbumes de todos")
             try #require(mounted.element("Cala Norte")).press()
             #expect(await mounted.until { root.artists.detail?.route == Library.route(2) && headings(mounted).contains("Cala Norte") })
             await mounted.settle()

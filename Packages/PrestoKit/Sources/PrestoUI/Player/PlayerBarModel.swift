@@ -30,12 +30,18 @@ public struct NowPlaying: Hashable, Sendable {
     public var duration: TimeInterval?
     /// Emisora en directo: sin progreso, ni salto, ni anterior o siguiente, ni aleatorio o repetir.
     public var isLive: Bool
+    /// Cualquier emisora, también las de canciones: sin aleatorio ni repetir.
+    public var isStation: Bool
+    /// Se sabe qué canción es. En una emisora puede no saberse todavía, o no haberla: no hay letra ni menú.
+    public var hasSong: Bool
+    /// Se puede pasar a otra. En una emisora que no es en directo, en cuanto se sabe que es de canciones.
+    public var hasNeighbors: Bool
     /// Si tiene letra. `nil` si no se sabe: el botón se ofrece igual, y se averigua al abrirla.
     public var hasLyrics: Bool?
     public var isShuffled: Bool
     public var repeatMode: RepeatDisplay
 
-    public init(id: String, trackIDs: [String] = [], title: String, artist: String, album: String? = nil, artwork: ArtworkSpec? = nil, isPlaying: Bool, isLoading: Bool = false, position: TimeInterval = 0, positionDate: Date = .now, duration: TimeInterval? = nil, isLive: Bool = false, hasLyrics: Bool? = nil, isShuffled: Bool = false, repeatMode: RepeatDisplay = .off) {
+    public init(id: String, trackIDs: [String] = [], title: String, artist: String, album: String? = nil, artwork: ArtworkSpec? = nil, isPlaying: Bool, isLoading: Bool = false, position: TimeInterval = 0, positionDate: Date = .now, duration: TimeInterval? = nil, isLive: Bool = false, isStation: Bool = false, hasSong: Bool = true, hasNeighbors: Bool = true, hasLyrics: Bool? = nil, isShuffled: Bool = false, repeatMode: RepeatDisplay = .off) {
         self.id = id
         self.trackIDs = trackIDs
         self.title = title
@@ -48,6 +54,9 @@ public struct NowPlaying: Hashable, Sendable {
         self.positionDate = positionDate
         self.duration = duration
         self.isLive = isLive
+        self.isStation = isStation || isLive
+        self.hasSong = hasSong && !isLive
+        self.hasNeighbors = hasNeighbors && !isLive
         self.hasLyrics = hasLyrics
         self.isShuffled = isShuffled
         self.repeatMode = repeatMode
@@ -174,6 +183,8 @@ public final class PlayerBarModel {
         var hasContent = false
         var isPlaying = false
         var isLive = false
+        var isStation = false
+        var hasNeighbors = false
         /// Es una canción que se puede buscar en una página: ni una emisora en directo ni una tarjeta que aún carga.
         var hasSong = false
         /// Lo que suena tiene letra, o puede tenerla.
@@ -202,8 +213,10 @@ public final class PlayerBarModel {
         updated.hasContent = nowPlaying != nil
         updated.isPlaying = nowPlaying?.isPlaying == true
         updated.isLive = nowPlaying?.isLive == true
-        updated.hasSong = nowPlaying.map { !$0.isLive && !$0.trackIDs.isEmpty } == true
-        updated.mayHaveLyrics = nowPlaying.map { !$0.isLive && $0.hasLyrics != false } ?? false
+        updated.isStation = nowPlaying?.isStation == true
+        updated.hasNeighbors = nowPlaying?.hasNeighbors == true
+        updated.hasSong = nowPlaying.map { $0.hasSong && !$0.trackIDs.isEmpty } == true
+        updated.mayHaveLyrics = nowPlaying.map { $0.hasSong && $0.hasLyrics != false } ?? false
         if updated != summary { summary = updated }
         marks.update(ids: nowPlaying?.trackIDs ?? [], mark: nowPlaying.map(TrackMark.init))
         if lyrics.isPresented, nowPlaying?.id != old?.id || nowPlaying?.trackIDs != old?.trackIDs { actions.showLyrics?() }
@@ -222,10 +235,10 @@ extension PlayerBarModel {
     var canOpenLyrics: Bool { summary.mayHaveLyrics && actions.showLyrics != nil }
     var canTogglePlayPause: Bool { summary.hasContent && actions.togglePlayPause != nil }
     var canStop: Bool { summary.hasContent && actions.stop != nil }
-    var canGoNext: Bool { summary.hasContent && !summary.isLive && actions.next != nil }
-    var canGoPrevious: Bool { summary.hasContent && !summary.isLive && actions.previous != nil }
-    var canToggleShuffle: Bool { summary.hasContent && !summary.isLive && actions.toggleShuffle != nil }
-    var canCycleRepeat: Bool { summary.hasContent && !summary.isLive && actions.cycleRepeat != nil }
+    var canGoNext: Bool { summary.hasContent && summary.hasNeighbors && actions.next != nil }
+    var canGoPrevious: Bool { summary.hasContent && summary.hasNeighbors && actions.previous != nil }
+    var canToggleShuffle: Bool { summary.hasContent && !summary.isStation && actions.toggleShuffle != nil }
+    var canCycleRepeat: Bool { summary.hasContent && !summary.isStation && actions.cycleRepeat != nil }
     var canChangeVolume: Bool { volume != nil && actions.setVolume != nil }
 
     func togglePlayPause() { if canTogglePlayPause { actions.togglePlayPause?() } }

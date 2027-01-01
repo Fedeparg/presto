@@ -67,12 +67,13 @@ public struct RootView: View {
         .background { CoveredFocus(isCovered: root.isLyricsFullScreen) }
         .overlay {
             ZStack {
-                if let player, root.isLyricsFullScreen { LyricsFullScreen(player: player, root: root).transition(Motion.fade) }
+                if let player, root.isLyricsFullScreen { LyricsFullScreen(player: player, root: root) }
             }
         }
         .preference(key: CoversToolbar.self, value: root.isLyricsFullScreen)
         .modifier(LibraryDialogs(root: root))
         .background { EscapeKey(model: root) }
+        .background { PanelMotionWindow(motion: root.panelMotion) }
         .modifier(TextSizing())
         .environment(root)
         .focusedSceneValue(root)
@@ -153,8 +154,6 @@ private struct PlayerOverlay: View {
             .padding(.leading, sidebar)
             .padding(.trailing, panel)
             .animation(Motion.shift(reduceMotion: reduceMotion), value: root.sidebarVisibility)
-            // La misma curva con la que se abre el panel, que es lo que la empuja.
-            .animation(PlayerMotion.moving(PlayerMotion.panel, reduceMotion: reduceMotion), value: hasPanel)
         let _ = BodyCount.add("PlayerOverlay")
     }
 }

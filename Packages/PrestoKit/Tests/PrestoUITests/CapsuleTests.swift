@@ -100,7 +100,7 @@ struct PanelRoomTests {
 }
 
 extension MountedTests {
-    /// «Reducir movimiento» no se puede poner en una vista de prueba: se le dice al modelo, como hace la ventana.
+    /// Del movimiento se encarga `PanelMotion`. Animada por SwiftUI, la página se recolocaría en cada fotograma.
     @MainActor struct SidebarFoldMotionTests {
         private final class Log { var animated: [Bool] = [] }
 
@@ -113,7 +113,7 @@ extension MountedTests {
             }
         }
 
-        @Test("Con «Reducir movimiento» la barra lateral se pliega sin animar", arguments: [false, true])
+        @Test("La barra lateral se pliega de una vez, sin que SwiftUI la anime", arguments: [false, true])
         func folds(reducesMotion: Bool) async {
             let player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", title: "Uno", artist: "Alguien", isPlaying: false, duration: 200))
             let root = RootModel(source: RecordingSource(), initialRoute: .home, player: player, isDebugPanelVisible: false, defaults: .temporary())
@@ -125,7 +125,7 @@ extension MountedTests {
             root.toggleQueue()
             #expect(!root.isSidebarShown)
             #expect(await mounted.until { !log.animated.isEmpty })
-            #expect(log.animated.allSatisfy { $0 == !reducesMotion }, "\(log.animated)")
+            #expect(!log.animated.contains(true), "\(log.animated)")
         }
     }
 }
@@ -162,6 +162,8 @@ extension MountedTests {
             let sidebar = try #require(mounted.views(NSSplitView.self).lazy.compactMap { $0.delegate as? NSSplitViewController }.first { $0.splitViewItems.first?.behavior == .sidebar })
             root.toggleQueue()
             #expect(await mounted.until { isCentered(in: mounted, between: 0, and: 760 - QueuePanel.width) })
+            // Lo que tarda el sistema en contestar que la ha ocultado.
+            try? await Task.sleep(for: .milliseconds(300))
             root.toggleQueue()
             #expect(await mounted.until { isPlaced(sidebar: true) })
             sidebar.toggleSidebar(nil)

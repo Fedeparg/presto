@@ -67,6 +67,18 @@ import Testing
         #expect(APIRequest.recentRadioStations(limit: 30).cacheKey == "/v1/me/recent/radio-stations?limit=30")
     }
 
+    /// Con lo que se sigue al acabarse la cola: nada de la cuenta, y ninguna emisora.
+    @Test func similarSongs() {
+        let signers = APIRequest.catalogSongArtists(ids: ["1", "2"])
+        checkKey(signers)
+        #expect(parts(signers).path == "/v1/catalog/{storefront}/songs" && signers["ids"] == "1,2" && signers["include"] == "artists")
+        let songs = APIRequest.catalogArtistsSongs(ids: ["3", "4"]), similar = APIRequest.catalogArtistsSongs(ids: ["3"], similar: true)
+        checkKey(songs)
+        #expect(parts(songs).path == "/v1/catalog/{storefront}/artists" && songs["ids"] == "3,4" && songs["views"] == "top-songs" && songs["limit[top-songs]"] == "20")
+        #expect(similar["views"] == "similar-artists,top-songs" && similar["fields[artists]"] == "name" && similar["omit[resource]"] == "autos")
+        #expect(![signers.requiresUserToken, songs.requiresUserToken, similar.requiresUserToken].contains(true))
+    }
+
     @Test func seeAll() throws {
         let madrid = try #require(TimeZone(identifier: "Europe/Madrid"))
         let winter = try #require(APIDate.timestamp("2026-12-30T00:00:00Z")), summer = try #require(APIDate.timestamp("2026-07-01T00:00:00Z"))

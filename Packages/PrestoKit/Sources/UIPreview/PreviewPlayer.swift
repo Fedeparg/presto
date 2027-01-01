@@ -46,6 +46,7 @@ final class PreviewPlayer {
             toggleAutoplay: { [unowned self] in
                 model.isAutoplayOn.toggle()
                 log.append("autoplay \(model.isAutoplayOn)")
+                followWithSimilar()
             },
             playLibraryMix: { [unowned self] in
                 log.append("mix")
@@ -61,6 +62,20 @@ final class PreviewPlayer {
                 model.nowPlaying?.positionDate = .now
             }
         )
+    }
+
+    /// Las canciones que se añaden solas al final de la cola, o ninguna.
+    private func followWithSimilar() {
+        var queue = model.queue
+        for entry in queue.upcoming where entry.isAutoplay { queue.remove(entry.id) }
+        if model.isAutoplayOn {
+            queue.insert((40..<50).map { number in
+                var entry = entry(PreviewData.track(number), artwork: nil)
+                entry.isAutoplay = true
+                return entry
+            }, at: .bottom)
+        }
+        model.queue = queue
     }
 
     // MARK: Desde las páginas

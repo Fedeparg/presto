@@ -7,21 +7,17 @@ struct QueuePanelOverlay: View {
     let root: RootModel
 
     var body: some View {
-        let isVisible = root.isQueueVisible
+        let isVisible = root.isQueueVisible || root.leavingPanel == .queue
         ZStack {
             if root.queueMount.isLoaded {
                 QueuePanel(player: player, isVisible: isVisible, mount: root.queueMount, root: root)
-                    // Entra entero: lo que cambie dentro mientras tanto va con el panel.
-                    .geometryGroup()
                     // Cerrado sigue creado un rato, transparente.
                     .opacity(isVisible ? 1 : 0)
                     .allowsHitTesting(isVisible)
                     .accessibilityHidden(!isVisible)
-                    .onChange(of: isVisible, initial: true) { if isVisible { root.queueAppeared() } }
-                    .transition(.opacity)
+                    .onChange(of: root.isQueueVisible, initial: true) { if root.isQueueVisible { root.queueAppeared() } }
             }
         }
-        .animation(PlayerMotion.panel, value: isVisible)
     }
 }
 
@@ -71,6 +67,9 @@ private struct QueueList: View {
     @PlayerClearance private var playerClearance
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// Al aparecer, el sistema enseña un momento la barra de desplazamiento y la funde a envío por fotograma: medio segundo
+    /// en el que el servidor de ventanas no da abasto. Entra sin ella.
+    @State private var showsIndicators = false
     /// Lo que mide la lista a lo alto.
     @State private var height: CGFloat = 0
 
@@ -100,7 +99,7 @@ private struct QueueList: View {
     private var bottomRoom: CGFloat {
         let queue = player.queue
         guard !queue.history.isEmpty, !queue.upcoming.isEmpty else { return playerClearance }
-        return max(playerClearance, height - CGFloat(queue.upcoming.count) * rowHeight)
+        return max(playerClearance, height - CGFloat(QueueLines(queue).count) * rowHeight)
     }
 
     init(player: PlayerBarModel, isVisible: Bool, isEmptied: Bool, root: RootModel?, isShowingHistory: Binding<Bool>) {
@@ -130,6 +129,7 @@ private struct QueueList: View {
         // Poner el número de `queueArrangement` como `id` de la lista o del `ForEach` no vale: con
         // 2.000 entradas da el aviso igual, o deja la app parada.
         let upcoming = arrangement == player.queueArrangement && !isEmptied ? [player.queueArrangement] : []
+        let lines = QueueLines(queue)
         ScrollViewReader { reader in
             List(selection: $selection.entry) {
                 if !queue.history.isEmpty, !isEmptied {
@@ -161,16 +161,18 @@ private struct QueueList: View {
                     .queueDropDestination(in: root, animation: dropAnimation) { _ in .bottom }
                 }
                 ForEach(upcoming, id: \.self) { _ in
-                    ForEach(queue.upcoming) { QueueRow(entry: $0, isPast: false, player: player) }
-                        .onMove(perform: player.actions.moveEntry == nil ? nil : { player.moveUpcoming(from: $0, to: $1) })
-                        .onDelete(perform: player.actions.removeEntry == nil ? nil : { player.removeUpcoming(at: $0) })
-                        .queueDropDestination(in: root, animation: dropAnimation) { index in
-                            queue.upcoming.indices.contains(index) ? .before(queue.upcoming[index].id) : .bottom
+                    ForEach(lines) { QueueLineRow(line: $0, player: player) }
+                        .onMove(perform: player.actions.moveEntry == nil ? nil : { player.moveUpcoming(from: lines.places(of: $0), to: lines.place(of: $1)) })
+                        .onDelete(perform: player.actions.removeEntry == nil ? nil : { player.removeUpcoming(at: lines.places(of: $0)) })
+                        .queueDropDestination(in: root, animation: dropAnimation) { line in
+                            let index = lines.place(of: line)
+                            return queue.upcoming.indices.contains(index) ? .before(queue.upcoming[index].id) : .bottom
                         }
                 }
             }
             .environment(\.defaultMinListRowHeight, rowHeight)
             .scrollContentBackground(.hidden)
+            .scrollIndicators(isVisible && showsIndicators ? .automatic : .never)
             .safeAreaPadding(.bottom, bottomRoom)
             // Que ese hueco no cuente para el alto mínimo. Sale del alto de la lista: con una o dos canciones
             // pendientes, la columna pedía cada vez un poco más, la lista crecía y vuelta a empezar, hasta que
@@ -212,7 +214,7 @@ private struct QueueList: View {
             .onChange(of: [height, bottomRoom]) { if scroll.isAtNext { showNext(with: reader) } }
             .onChange(of: player.queueArrangement) { _, new in arrangement = new }
             .onChange(of: arrangement) {
-                guard let first = player.queue.upcoming.first else { return }
+                guard let first = QueueLines(player.queue).first else { return }
                 reader.scrollTo(first.id, anchor: .top)
                 settle(with: reader)
             }
@@ -237,6 +239,12 @@ private struct QueueList: View {
                 if isVisible { settle(with: reader) }
                 if player.queue.upcoming.isEmpty { updateHeader() }
             }
+        }
+        .task(id: isVisible) {
+            showsIndicators = false
+            guard isVisible else { return }
+            try? await Task.sleep(for: .seconds(2 * PanelMotion.duration))
+            if !Task.isCancelled { showsIndicators = true }
         }
         .steadyDragRegion()
         .overlay {
@@ -280,7 +288,7 @@ private struct QueueList: View {
     }
 
     private func scrollToNext(with reader: ScrollViewProxy) {
-        if let first = player.queue.upcoming.first {
+        if let first = QueueLines(player.queue).first {
             reader.scrollTo(first.id, anchor: .top)
         } else if !player.queue.history.isEmpty {
             reader.scrollTo(Self.nothingNext, anchor: .bottom)
@@ -366,7 +374,7 @@ private struct QueueHeader: View {
 
     @ViewBuilder private var clear: some View {
         if player.actions.clearUpcoming != nil {
-            let isEmpty = player.queue.upcoming.isEmpty
+            let isEmpty = !player.queue.hasOwnUpcoming
             Button {
                 withAnimation(PlayerMotion.moving(PlayerMotion.control, reduceMotion: reduceMotion)) { player.clearUpcoming() }
                 QueueSpeech.cleared()

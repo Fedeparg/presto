@@ -10,7 +10,7 @@ struct MediaCardView: View {
     @Environment(\.textScale) private var textScale
 
     private static let lineHeight: CGFloat = 16
-    private static let textGap: CGFloat = 8
+    static let textGap: CGFloat = 8
 
     /// Líneas que caben a cada texto. Ampliado se parte antes de cortarse, y el hueco de debajo de la
     /// carátula crece con él.
