@@ -183,6 +183,11 @@ public final class PlayerEngine {
     /// Lo que se le da al servicio para que quite de su cola las pistas que no reconoce.
     static let rejectionTime = Duration.seconds(1)
     static let preparationDelay = Duration.milliseconds(120)
+    /// Lo mismo para cambiar la que ya hay preparada sin nada sonando: cada una es una cola nueva.
+    static let replacementDelay = Duration.milliseconds(300)
+    /// Lo que puede seguir cargando el servicio una canción de la que el sistema se ha quejado (visto: 31
+    /// veces de 36, menos de esto).
+    static let complaintTime = Duration.milliseconds(700)
     static let preparationLifetime = Duration.seconds(12)
     /// Lo que se espera para volver a pedir una canción que el sistema no ha reconocido. Lo más pronto que se ha visto
     /// funcionar son 0,42 s; para entonces ya la tiene cargada.
@@ -284,6 +289,8 @@ public final class PlayerEngine {
     @ObservationIgnored private var isPreparedAlone = false
     /// Lo que ha dicho el sistema al prepararla, si se ha quejado.
     @ObservationIgnored private var loneComplaint: (any Error)?
+    /// Cuándo se ha quejado el sistema de la última cola.
+    @ObservationIgnored private var complainedAt: ContinuousClock.Instant?
     @ObservationIgnored private var preparationTask: Task<Void, Never>?
     /// Tiene el ratón encima desde hace menos de `preparationDelay`.
     @ObservationIgnored private var waiting: PlayableTrack?
@@ -606,7 +613,7 @@ public final class PlayerEngine {
     /// suena. Si llegan varias seguidas solo se prepara la última, y caduca sola a los 12 s.
     public func prepare(_ track: PlayableTrack) {
         guard track.isPlayable, track.kind != .station, !isStation, prepared != track else { return }
-        prepare(track, after: Self.preparationDelay)
+        prepare(track, after: isPreparedAlone ? Self.replacementDelay : Self.preparationDelay)
     }
 
     private func prepare(_ track: PlayableTrack, after delay: Duration) {
@@ -644,7 +651,8 @@ public final class PlayerEngine {
             // De una en una: cambiar la cola a media preparación hace que la siguiente tarde
             // mucho más (medido: 2,3 s frente a 0,7).
             while let running = loneLoadTask { await running.value }
-            guard !Task.isCancelled, queue.current == nil else { return }
+            while !Task.isCancelled, timeToLoad > .zero { try? await clock.sleep(for: min(timeToLoad, .milliseconds(20))) }
+            guard !Task.isCancelled, queue.current == nil, loneLoadTask == nil else { return }
             loneLoadTask = Task { [weak self] in
                 await self?.loadAlone(track)
                 self?.loneLoadTask = nil
@@ -683,11 +691,13 @@ public final class PlayerEngine {
             prepared = track
             isPreparedAlone = true
             loneComplaint = nil
+            complainedAt = nil
             backend.setVolume(volume)
             loadTask = nil
             try await waitForLoad(backend, playing: false)
             interval.end()
         } catch {
+            noteComplaint(error)
             interval.end("no se pudo")
             // El sistema se ha quejado, pero la está cargando igual: sirve para el clic.
             if PlayerError(error, title: track.title).isTransient, backend.canPlayWhileLoading, isPreparedAlone, prepared == track {
@@ -726,6 +736,18 @@ public final class PlayerEngine {
     private var isSettled: Bool { backend.hasConfirmedQueue && backend.entryCount == window.slots.count }
 
     private var timeToSettle: Duration { lastEdit.map { max(Self.queueSettleTime - (clock.now - $0), .zero) } ?? .zero }
+
+    /// Lo que puede quedarle al servicio de cargar la cola que se le ha mandado, como mucho. Con el servicio caído, nada.
+    private var timeToLoad: Duration {
+        if backend.hasLostQueue { return .zero }
+        if loadTask != nil { return Self.queueSettleTime }
+        return complainedAt.map { max(Self.complaintTime - (clock.now - $0), .zero) } ?? .zero
+    }
+
+    /// La orden ha vuelto antes de que la cola cargue.
+    private func noteComplaint(_ error: any Error) {
+        if PlayerError(error, title: "").isTransient { complainedAt = clock.now }
+    }
 
     /// Se puede cambiar la cola del servicio. Con una orden suya sin contestar, o con la copia del sistema sin confirmar, el
     /// cambio se apoyaría en una entrada que puede no tener ya, y se cerraría.
@@ -898,12 +920,20 @@ public final class PlayerEngine {
         let tracks = window.slots.map(\.track)
         let seconds = isStation ? 0 : seconds
         // Un cambio que vaya de camino se apoya en la cola de ahora: si al llegar se encuentra otra, el servicio se cierra.
-        let wait = hasEditOut && !backend.hasConfirmedQueue ? timeToSettle : .zero
+        let editWait = hasEditOut && !backend.hasConfirmedQueue ? timeToSettle : .zero
+        // El servicio atiende las colas de una en una: la que se le mande ahora no quita la que esté cargando, se pone detrás,
+        // y la siguiente detrás de las dos (visto: 29 de 29). Esperando aquí no se tarda más, y de varias pulsaciones solo sale
+        // la última. Un reintento no espera: sale porque esa no acaba de cargar.
+        let waitsForLoad = retries.service && retries.preparation
+        let wait = max(editWait, waitsForLoad ? timeToLoad : .zero)
         if wait > .zero, isPlayQueued {
             isPlayQueued = false
             backend.pause()
         }
-        let isReady: @MainActor () -> Bool = { [weak self] in self?.backend.hasConfirmedQueue ?? true }
+        let isReady: @MainActor () -> Bool = { [weak self] in
+            guard let self else { return true }
+            return (!waitsForLoad || timeToLoad == .zero) && (editWait == .zero || backend.hasConfirmedQueue)
+        }
         begin(name, at: index, base: seconds, after: wait, unless: isReady, retries: retries, isFresh: true, isLoading: playing && !isStation, playing: playing) { [weak self] backend in
             // La de antes tenía ya la orden de sonar, y se oiría un momento mientras carga esta.
             if self?.isPlayQueued == true {
@@ -913,6 +943,7 @@ public final class PlayerEngine {
             self?.sendCrossfade()
             try backend.setQueue(tracks, startingAt: index)
             self?.loadTask = nil
+            self?.complainedAt = nil
             self?.lastEdit = self?.clock.now
             self?.hasEditOut = false
             self?.isWindowSent = true
@@ -1090,6 +1121,7 @@ public final class PlayerEngine {
                     return self.cancelOrder()
                 }
                 let failure = PlayerError(error, title: title)
+                self.noteComplaint(error)
                 // A la segunda, solo si parece que suena.
                 if failure.isTransient, order.retries.preparation || playing && backend.isPlaying {
                     // Puede estar sonando, o empezar mientras se espera para pedirla otra vez: se vigila como las demás.
@@ -1367,6 +1399,7 @@ public final class PlayerEngine {
     private func trustWindow(after order: Order) {
         (isWindowSent, isPlayQueued) = (true, false)
         finishLoading(order.id)
+        complainedAt = nil
     }
 
     private func finish(_ order: Order, _ metric: String, _ seconds: Double, after doubt: StartDoubt? = nil) {

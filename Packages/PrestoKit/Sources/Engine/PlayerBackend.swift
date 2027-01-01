@@ -104,17 +104,26 @@ extension PositionedPlayer {
     }
     func prepare() async throws {
         let queue = position.queueCount
-        try await sendPrepare()
+        try await noting(queue) { try await sendPrepare() }
         position.didLoad(queue)
     }
     func prepareAndPlay() async throws {
         let queue = position.queueCount
-        try await sendPrepareAndPlay()
+        try await noting(queue) { try await sendPrepareAndPlay() }
         position.didLoad(queue, isPlaying: true)
     }
     // No borra la posición guardada, así que no hay nada que esperar.
     func playLoaded() { sendPlayLoaded() }
+    private func noting(_ queue: Int, _ load: () async throws -> Void) async throws {
+        do { try await load() } catch {
+            if queue == position.queueCount, PlayerError(error, title: "").isTransient { position.hasComplaint = true }
+            throw error
+        }
+    }
     func play() async throws {
+        // MediaPlayer da por no preparada la cola de la que se ha quejado, y antes de sonar la manda entera otra vez: la
+        // música se corta (visto: `Stopped` justo después de un salto bueno). La orden suelta no.
+        if position.hasComplaint, canPlayWhileLoading { return playLoaded() }
         position.willOrder()
         try await sendPlay()
     }
