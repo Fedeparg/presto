@@ -197,6 +197,7 @@ private struct PlayingSong: View {
 
     @State private var scrub = PlaybackScrub()
     @State private var isHoveringLine = false
+    @State private var isWaitLong = false
     @Environment(\.openWindow) private var openWindow
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -213,7 +214,6 @@ private struct PlayingSong: View {
                         .id(song?.artwork)
                         .transition(.opacity)
                 }
-                .overlay { if song?.isLoading == true { LoadingVeil() } }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -236,6 +236,8 @@ private struct PlayingSong: View {
             .accessibilityAddTraits(.isStaticText)
             .accessibilityLabel(song?.spoken ?? PlayerSpeech.song(title: nil))
             .accessibilityValue(song?.status ?? "")
+            // A la derecha y no sobre la carátula, que ya es la de la canción pedida.
+            if song?.isLoading == true, isWaitLong { LoadingSign() }
             if song?.isLive == true { LiveBadge() }
             SongMenuButton(player: player, root: root, song: song?.hasMenu == true ? song?.id : nil)
                 .opacity(song == nil ? 0 : 1)
@@ -250,7 +252,7 @@ private struct PlayingSong: View {
             }
         }
         .animation(PlayerMotion.song, value: song?.id)
-        .animation(PlayerMotion.song, value: song?.isLoading)
+        .noticesLongWait(song?.isLoading == true, isLong: $isWaitLong)
         .overlay(alignment: .bottom) {
             if let song, !song.isLive {
                 PlaybackSlider(player: player, song: song.id, clock: song.clock, scrub: $scrub, isHovering: isHoveringLine, isVisible: root.isWindowVisible && !root.isLyricsFullScreen)
@@ -282,26 +284,6 @@ private struct PlayingSong: View {
             }
             .animation(PlayerMotion.control, value: showsTimes)
         }
-    }
-}
-
-/// Se ha pedido reproducir y aún no suena. El velo oscuro sale en el mismo fotograma; el
-/// indicador que gira, solo si la espera se nota, para que no parpadee en cada canción.
-private struct LoadingVeil: View {
-    @State private var isSlow = false
-
-    var body: some View {
-        RoundedRectangle(cornerRadius: 4, style: .continuous).fill(.black.opacity(0.45))
-            .overlay {
-                if isSlow { ProgressView().controlSize(.small).environment(\.colorScheme, .dark) }
-            }
-            .task {
-                try? await Task.sleep(for: .milliseconds(250))
-                if !Task.isCancelled { isSlow = true }
-            }
-            // El indicador es una vista de AppKit: sin esto se queda los clics de la carátula.
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
     }
 }
 
