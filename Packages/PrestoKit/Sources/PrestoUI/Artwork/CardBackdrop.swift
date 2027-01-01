@@ -118,31 +118,61 @@ struct CardTone: Equatable, Sendable {
     }
 }
 
-/// Con qué se escribe en una tarjeta grande: siempre en blanco, sobre el negro justo para que se lea.
+/// Con qué se escribe en una tarjeta grande: siempre en blanco, sobre la imagen o sobre un velo que la oscurece.
+///
+/// Música no pone ninguno, y en una imagen clara apenas se lee. Aquí el de siempre es suave y del color de la propia
+/// imagen: una naranja sigue siendo naranja. Lo que falta de contraste lo ayuda a salvar una sombra de la letra. Con
+/// «Aumentar contraste» es negro y llega a 7:1, sea cual sea la imagen.
 struct CardInk: Equatable {
-    /// Cuánto negro se pone detrás.
+    /// Cuánto velo se pone detrás, y de qué color.
     let veil: Double
+    let veilColor: HexColor
     /// El del antetítulo: el color de la tarjeta, aclarado, como en Música.
     let badge: Color
+    let hasShadow: Bool
 
     /// Lo que suma al color de debajo la letra translúcida de Música.
     private static let glow = 0.6
+    /// El contraste del texto con una imagen gris o blanca, y con una de color vivo, donde la letra destaca también
+    /// por el tono. Sin contar la sombra.
+    static let plainContrast = 3.2, vividContrast = 2.4
+    /// El antetítulo, que va teñido, llega a esta parte del contraste del blanco.
+    static let badgeShare = 0.88
 
     init(behind: (lightest: HexColor, average: HexColor), contrast: ColorSchemeContrast) {
-        // Algo por encima del mínimo: si no, con una imagen clara el antetítulo solo podría ser blanco.
-        veil = behind.lightest.veil(contrast: contrast == .increased ? 7 : 5)
         guard contrast != .increased else {
-            badge = .white
+            (veil, veilColor, badge, hasShadow) = (behind.lightest.veil(contrast: 7), .black, .white, false)
             return
         }
-        let ground = behind.lightest.veiled(veil), base = behind.average.veiled(veil)
+        let vividness = behind.average.vividness, shade = behind.average.shade
+        veil = behind.lightest.veil(contrast: Self.plainContrast + (Self.vividContrast - Self.plainContrast) * vividness, color: shade)
+        (veilColor, hasShadow) = (shade, veil > 0)
+        let ground = behind.lightest.mixed(with: shade, by: veil), base = behind.average.mixed(with: shade, by: veil)
+        let least = min(4.5, HexColor.white.contrast(with: ground) * Self.badgeShare)
         var ink = HexColor(red: min(1, base.red + Self.glow), green: min(1, base.green + Self.glow), blue: min(1, base.blue + Self.glow)), white = 0.0
         let tint = ink
-        while white < 1, ink.contrast(with: ground) < 4.5 {
+        while white < 1, ink.contrast(with: ground) < least {
             white = min(1, white + 0.05)
             ink = tint.mixed(with: .white, by: white)
         }
         badge = ink.color
+    }
+}
+
+private extension HexColor {
+    /// De 0, gris, a 1, un color puro. Uno casi negro no cuenta: su tono es ruido.
+    var vividness: Double {
+        let most = max(red, green, blue)
+        return most > 0 ? chroma / most * min(1, most * 2) : 0
+    }
+
+    /// El mismo tono, oscuro y algo más vivo. Mezclado con él, un color claro se oscurece sin ensuciarse, que es lo que
+    /// hace el negro: de naranja a marrón. El de un gris es negro.
+    var shade: HexColor {
+        let most = max(red, green, blue), depth = vividness / 2
+        guard most > 0 else { return .black }
+        func deep(_ value: Double) -> Double { max(0, 1 - (1 - value / most) * 1.25) * depth }
+        return HexColor(red: deep(red), green: deep(green), blue: deep(blue))
     }
 }
 

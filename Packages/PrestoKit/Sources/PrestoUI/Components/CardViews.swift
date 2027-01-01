@@ -76,14 +76,16 @@ struct CardHelp: ViewModifier {
 }
 
 /// Oscurece la imagen detrás del texto de una tarjeta, y mide lo que mida el texto: con la letra ampliada o con
-/// dos líneas de título tapa más. Es más oscuro que el de una cabecera (`HeroTextScrim`) porque la letra es pequeña.
+/// dos líneas de título tapa más.
 struct CardTextScrim: View {
-    /// `nil`: el de una imagen cualquiera, que podría ser blanca.
+    /// `nil`: el de una imagen cualquiera, que podría ser blanca. Es más oscuro que el de una cabecera
+    /// (`HeroTextScrim`) porque la letra es pequeña.
     var amount: Double?
+    var color = HexColor.black
+    /// Lo que sube por encima del texto hasta desaparecer.
+    let fade: CGFloat
 
     @Environment(\.colorSchemeContrast) private var contrast
-
-    private static let fade: CGFloat = 56
 
     /// Negro que hace falta para que un texto pequeño y blanco se lea sobre una imagen **blanca**: 4,5:1, el
     /// mínimo para letra pequeña, y más de 7:1 con «Aumentar contraste».
@@ -92,12 +94,12 @@ struct CardTextScrim: View {
     var body: some View {
         let amount = amount ?? Self.opacity(contrast)
         // Empieza y acaba despacio: un degradado recto que se para en seco deja a la vista una raya.
-        let stops = [0, 0.25, 0.5, 0.75, 1].map { Gradient.Stop(color: .black.opacity(amount * $0 * $0 * (3 - 2 * $0)), location: $0) }
+        let stops = [0, 0.25, 0.5, 0.75, 1].map { Gradient.Stop(color: color.color.opacity(amount * $0 * $0 * (3 - 2 * $0)), location: $0) }
         VStack(spacing: 0) {
-            LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom).frame(height: Self.fade)
-            Color.black.opacity(amount)
+            LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom).frame(height: fade)
+            color.color.opacity(amount)
         }
-        .padding(.top, -Self.fade)
+        .padding(.top, -fade)
     }
 }
 
@@ -105,10 +107,10 @@ extension HexColor {
     /// Con esa parte de negro encima.
     func veiled(_ amount: Double) -> HexColor { mixed(with: .black, by: amount) }
 
-    /// El negro justo que hay que ponerle encima para que un texto blanco llegue a ese contraste.
-    func veil(contrast: Double) -> Double {
+    /// Lo justo que hay que ponerle encima, de negro o de otro color oscuro, para que un texto blanco llegue a ese contraste.
+    func veil(contrast: Double, color: HexColor = .black) -> Double {
         var amount = 0.0
-        while amount < 1, HexColor.white.contrast(with: veiled(amount)) < contrast { amount = min(1, amount + 0.02) }
+        while amount < 1, HexColor.white.contrast(with: mixed(with: color, by: amount)) < contrast { amount = min(1, amount + 0.02) }
         return amount
     }
 }
@@ -134,7 +136,7 @@ struct TileCardView: View {
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding([.horizontal, .bottom], Self.margin)
-                        .background { if hasImage { CardTextScrim() } }
+                        .background { if hasImage { CardTextScrim(fade: size.height * 0.45) } }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }

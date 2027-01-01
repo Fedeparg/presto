@@ -19,6 +19,8 @@ struct LargeCardView: View {
     private static let textHeight: CGFloat = 96
     /// Hasta dónde sube el texto ampliado, en partes del alto: por encima se sigue viendo la imagen, y caben los botones.
     private static let textRoom: CGFloat = 0.75
+    /// Lo que sube el velo por encima del texto, en partes del alto.
+    private static let fade: CGFloat = 0.34
 
     var body: some View {
         let _ = BodyCount.add("LargeCardView")
@@ -32,8 +34,9 @@ struct LargeCardView: View {
                 .frame(width: size.width, height: size.height)
                 .overlay(alignment: .bottomLeading) {
                     text(ink, isLive: isLive)
+                        .shadow(color: .black.opacity(ink.hasShadow ? 0.3 : 0), radius: 3, y: 0.5)
                         // Antes del marco, que ocupa siempre lo mismo: el velo mide lo que mida el texto.
-                        .background { if ink.veil > 0 { CardTextScrim(amount: ink.veil) } }
+                        .background { if ink.veil > 0 { CardTextScrim(amount: ink.veil, color: ink.veilColor, fade: size.height * Self.fade) } }
                         .frame(maxHeight: size.height * Self.textRoom, alignment: .bottom)
                 }
                 .clipShape(shape)

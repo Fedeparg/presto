@@ -44,30 +44,49 @@ struct CardTextTests {
         let white = card(title, "Los Faros, Hotel Norte, DJ Persiana", badge: "Hecho para ti", hex: "ffffff", height: 1400)
         let with = try picture(LargeCardView(card: white, size: size), textScale: textScale)
         // El velo se mira en el margen, donde no hay letras.
-        let dark = (0..<with.high).filter { with.brightness(row: $0, column: 8) < 0.45 }
+        let dark = (0..<with.high).filter { with.brightness(row: $0, column: 8) < 0.6 }
         let top = try #require(dark.first), bottom = try #require(dark.last)
-        #expect(with.brightness(row: textScale == 1 ? with.high / 3 : 10, column: 8) > 0.97, "la imagen se ve limpia arriba")
+        #expect(with.brightness(row: textScale == 1 ? with.high / 3 : 10, column: 8) > (textScale == 1 ? 0.97 : 0.85), "la imagen se ve limpia arriba")
         #expect(bottom >= with.high - 3)
         // Antetítulo, dos líneas de título y una de subtítulo.
         #expect(CGFloat(bottom - top) >= 58 * textScale, "\(bottom - top) puntos de velo")
     }
 
-    /// 4,5:1 es el mínimo para una letra pequeña, también para la del antetítulo, que lleva color. Se recorren colores
-    /// de todo el espectro.
+    /// El velo de siempre es suave, y el de «Aumentar contraste» llega a 7:1. Se recorren colores de todo el espectro.
     @Test func todoElTextoSeLeeSobreCualquierColor() {
         let steps = stride(from: 0, through: 1, by: 0.125)
         for red in steps { for green in steps { for blue in steps {
             let color = HexColor(red: red, green: green, blue: blue)
             let usual = CardInk(behind: (color, color), contrast: .standard), strong = CardInk(behind: (color, color), contrast: .increased)
-            #expect(HexColor.white.contrast(with: color.veiled(usual.veil)) >= 5, "\(color)")
-            #expect(HexColor(usual.badge, in: EnvironmentValues()).contrast(with: color.veiled(usual.veil)) >= 4.49, "\(color)")
-            #expect(HexColor.white.contrast(with: color.veiled(strong.veil)) >= 7 && strong.badge == .white, "\(color)")
+            let ground = color.mixed(with: usual.veilColor, by: usual.veil), white = HexColor.white.contrast(with: ground)
+            #expect(white >= (color.chroma < 0.01 ? CardInk.plainContrast : CardInk.vividContrast) && usual.hasShadow == (usual.veil > 0), "\(color)")
+            #expect(HexColor(usual.badge, in: EnvironmentValues()).contrast(with: ground) >= min(4.5, white * CardInk.badgeShare) - 0.01, "\(color)")
+            #expect(HexColor.white.contrast(with: color.veiled(strong.veil)) >= 7 && strong.badge == .white && strong.veilColor == .black && !strong.hasShadow, "\(color)")
             // Nunca más negro que el que se pone a ciegas.
-            #expect(usual.veil <= CardTextScrim.opacity(.standard) && strong.veil <= CardTextScrim.opacity(.increased), "\(color)")
+            #expect(ground.luminance >= color.veiled(CardTextScrim.opacity(.standard)).luminance - 0.001 && strong.veil <= CardTextScrim.opacity(.increased), "\(color)")
         } } }
         // El velo a ciegas, sobre una imagen blanca.
         #expect(HexColor.white.contrast(with: HexColor.white.veiled(CardTextScrim.opacity(.standard))) >= 4.5)
         #expect(HexColor.white.contrast(with: HexColor.white.veiled(CardTextScrim.opacity(.increased))) >= 7)
+    }
+
+    /// Con negro, la naranja se volvía marrón y la amarilla, verde oliva.
+    @Test(arguments: ["F0932F", "F5C83C", "5DC53C", "F56AA0", "40C8E0"])
+    func laTarjetaConservaSuColor(hex: String) throws {
+        let color = try #require(HexColor(hex)), ink = CardInk(behind: (color, color), contrast: .standard), ground = color.mixed(with: ink.veilColor, by: ink.veil)
+        func look(_ color: HexColor) -> NSColor { NSColor(srgbRed: color.red, green: color.green, blue: color.blue, alpha: 1) }
+        #expect(abs(look(ground).hueComponent - look(color).hueComponent) < 0.04)
+        #expect(look(ground).saturationComponent >= look(color).saturationComponent && look(ground).brightnessComponent > look(color).brightnessComponent * 0.74, "\(ground)")
+    }
+
+    /// El degradado es una parte de la tarjeta: en una ventana ancha no se queda en una franja.
+    @Test func elVeloCreceConLaTarjeta() throws {
+        func fade(_ width: CGFloat) throws -> Int {
+            let size = CGSize(width: width, height: width * 4 / 3)
+            let with = try picture(LargeCardView(card: card("Azotea", nil, hex: "ffffff", height: 1400), size: size), textScale: 1)
+            return (0..<with.high).filter { (0.6..<0.97).contains(with.brightness(row: $0, column: 8)) }.count
+        }
+        #expect(try Double(fade(400)) > Double(fade(200)) * 1.7)
     }
 
     /// Como en Música: del color de la tarjeta, aclarado. Sobre una oscura no hace falta velo.
