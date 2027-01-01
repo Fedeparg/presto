@@ -111,48 +111,51 @@ final class CaptionPainter {
     }
 
     /// Lo que ya se ha mirado. Sin imagen: hay que usar `Text`.
-    private final class Entry {
+    private struct Entry {
         let image: CGImage?
-        init(_ image: CGImage?) { self.image = image }
-    }
-
-    private final class Box: NSObject {
-        let key: Key
-        init(_ key: Key) { self.key = key }
-        override var hash: Int { key.hashValue }
-        override func isEqual(_ object: Any?) -> Bool { (object as? Box)?.key == key }
+        let cost: Int
+        var lastUse: Int
     }
 
     private struct Painted: @unchecked Sendable { let key: Key, image: CGImage? }
 
-    private let cache = NSCache<Box, Entry>()
+    /// Un `NSCache` no vale: tras un aviso de memoria del sistema deja de guardar, también lo nuevo, y cada tarjeta se
+    /// pintaba otra vez en el hilo principal. Ante esos avisos ya lo vacía `purge()`.
+    private var cache: [Key: Entry] = [:]
+    private var cost = 0
+    private var uses = 0
+    private let limit: Int
     private var colors: [CaptionInk: CaptionInk.Colors] = [:]
     /// Cómo se ha pedido el último: así se pintan los que vienen.
     private var style: (width: CGFloat, scale: CGFloat, ink: CaptionInk)?
     private var underway: Set<Key> = []
 
     /// Los mismos que cabían en color, que necesitaban cuatro veces más.
-    init() { cache.totalCostLimit = 4 << 20 }
+    init(limit: Int = 4 << 20) { self.limit = limit }
 
     func image(of card: MediaCard, width: CGFloat, scale: CGFloat, ink: CaptionInk) -> CGImage? {
         style = (width, scale, ink)
         guard !card.isExplicit else { return nil }
         let key = Key(title: card.title, subtitle: card.subtitle, isCentered: card.shape == .circle, width: width, scale: scale, ink: ink)
-        if let entry = cache.object(forKey: Box(key)) { return entry.image }
+        if let entry = cache[key] {
+            uses += 1
+            cache[key]?.lastUse = uses
+            return entry.image
+        }
         let image = Self.paint(key, colors(of: ink))
         keep(image, for: key)
         return image
     }
 
     /// Suelta los que no se están viendo. Si hacen falta, se vuelven a pintar.
-    func purge() { cache.removeAllObjects() }
+    func purge() { (cache, cost) = ([:], 0) }
 
     /// Las que van a entrar.
     func prepare(_ cards: some Sequence<MediaCard>) {
         guard let style else { return }
         let keys = cards.filter { !$0.isExplicit && $0.opensSomething }
             .map { Key(title: $0.title, subtitle: $0.subtitle, isCentered: $0.shape == .circle, width: style.width, scale: style.scale, ink: style.ink) }
-            .filter { !underway.contains($0) && cache.object(forKey: Box($0)) == nil }
+            .filter { !underway.contains($0) && cache[$0] == nil }
         guard !keys.isEmpty else { return }
         underway.formUnion(keys)
         let colors = colors(of: style.ink)
@@ -163,7 +166,7 @@ final class CaptionPainter {
     }
 
     func isReady(_ card: MediaCard, width: CGFloat, scale: CGFloat, ink: CaptionInk) -> Bool {
-        cache.object(forKey: Box(Key(title: card.title, subtitle: card.subtitle, isCentered: card.shape == .circle, width: width, scale: scale, ink: ink))) != nil
+        cache[Key(title: card.title, subtitle: card.subtitle, isCentered: card.shape == .circle, width: width, scale: scale, ink: ink)] != nil
     }
 
     private func finish(_ painted: [Painted]) {
@@ -173,7 +176,17 @@ final class CaptionPainter {
         }
     }
 
-    private func keep(_ image: CGImage?, for key: Key) { cache.setObject(Entry(image), forKey: Box(key), cost: image.map { $0.bytesPerRow * $0.height } ?? 64) }
+    private func keep(_ image: CGImage?, for key: Key) {
+        uses += 1
+        let new = Entry(image: image, cost: image.map { $0.bytesPerRow * $0.height } ?? 64, lastUse: uses)
+        cost += new.cost - (cache.updateValue(new, forKey: key)?.cost ?? 0)
+        guard cost > limit else { return }
+        // Los que hace más que no se usan. Un cuarto de una vez, para no ordenarlos con cada tarjeta nueva.
+        for (key, entry) in cache.sorted(by: { $0.value.lastUse < $1.value.lastUse }) where cost > limit / 4 * 3 {
+            cache[key] = nil
+            cost -= entry.cost
+        }
+    }
 
     private func colors(of ink: CaptionInk) -> CaptionInk.Colors {
         if let known = colors[ink] { return known }
