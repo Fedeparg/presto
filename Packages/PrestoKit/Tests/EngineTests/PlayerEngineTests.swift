@@ -16,6 +16,7 @@ struct PlayerEngineTests {
         engine = PlayerEngine(backend: backend, clock: clock.engineClock)
         // Aquí se mira la ventana recién acabada cada orden. Lo que esperan esos cambios, en `AudioServiceTests`.
         (engine.quietTime, engine.refill) = (.zero, QueueWindow.lookahead)
+        engine.keepsQueue = false
     }
 
     /// Deja pasar la orden en curso, los avisos agrupados y la espera entre ediciones de la cola.
@@ -1245,7 +1246,7 @@ struct PlayerEngineTests {
         #expect(engine.hasPendingOrder)
         engine.pause()
         await settle()
-        #expect(!backend.log.contains("siguiente"))
+        #expect(!backend.isPlaying && engine.status == .paused)
         #expect(engine.currentTrack?.id == "X")
         #expect(engine.queue.text == "W|X|YZ")
         #expect(engine.position == 0, "no la de la canción de antes")
