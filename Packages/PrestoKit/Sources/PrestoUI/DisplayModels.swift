@@ -197,8 +197,10 @@ public struct TrackRow: Identifiable, Hashable, Sendable {
     public var hasLyrics: Bool?
     /// Su sitio en su álbum, si se sabe: para ordenar por artista o por álbum y para separar los discos.
     public var place: AlbumPlace?
+    /// Solo en las de la biblioteca.
+    public var genre: String?
 
-    public init(id: String, number: Int? = nil, title: String, artist: String, album: String? = nil, durationMs: Int? = nil, artwork: ArtworkSpec? = nil, isExplicit: Bool = false, isPlayable: Bool = true, albumRoute: Route? = nil, artists: [ArtistLink] = [], isVideo: Bool = false, hasLyrics: Bool? = nil, place: AlbumPlace? = nil) {
+    public init(id: String, number: Int? = nil, title: String, artist: String, album: String? = nil, durationMs: Int? = nil, artwork: ArtworkSpec? = nil, isExplicit: Bool = false, isPlayable: Bool = true, albumRoute: Route? = nil, artists: [ArtistLink] = [], isVideo: Bool = false, hasLyrics: Bool? = nil, place: AlbumPlace? = nil, genre: String? = nil) {
         self.id = id
         self.number = number
         self.title = title
@@ -213,6 +215,7 @@ public struct TrackRow: Identifiable, Hashable, Sendable {
         self.isVideo = isVideo
         self.hasLyrics = hasLyrics
         self.place = place
+        self.genre = genre
     }
 }
 

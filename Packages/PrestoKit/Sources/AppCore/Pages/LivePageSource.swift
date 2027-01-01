@@ -63,6 +63,7 @@ public final class LivePageSource: PageSource {
         }
     }
     let favoriteFeed: FavoriteFeed
+    let playCounts: PlayCountFeed
     /// La hora. Las pruebas la cambian.
     var now: () -> Date = Date.init
     /// Borra las imágenes guardadas. Lo pone la app: así ninguna prueba toca las del usuario.
@@ -82,6 +83,7 @@ public final class LivePageSource: PageSource {
         self.library = library
         sidebar = SidebarFeed(access: access, cache: cache, library: library)
         favoriteFeed = FavoriteFeed(access: access, store: library.store)
+        playCounts = PlayCountFeed(cache: cache, store: library.store)
         pins = SidebarDetail(name: "pins", recipe: Recipes.pins, empty: [], access: access, cache: cache)
         pinPresenter = PinPresenter(library: library.store)
         account = SidebarDetail(name: "account", recipe: Recipes.account, empty: .unnamed, access: access, cache: cache)
@@ -206,7 +208,7 @@ public final class LivePageSource: PageSource {
 
     /// Se sabe la tienda de la cuenta: Apple solo la da con la sesión abierta, y al cerrarse se olvida
     /// (`willForgetAccount`). Si se cerró con la app cerrada, se nota con la primera petición.
-    private var hasSession: Bool { access.context != nil }
+    var hasSession: Bool { access.context != nil }
 
     /// Empieza una vuelta de la sincronización: hay sesión y se sabe de quién es.
     private func roundStarted() {
@@ -926,6 +928,7 @@ public final class LivePageSource: PageSource {
         editor?.videos.reset()
         // Después de vaciar la biblioteca: antes volvería a leer de ella las estrellas de la anterior.
         favoriteFeed.reset()
+        playCounts.reset()
         loaders.values.forEach { $0.invalidate() }
         // Al arrancar sin saber de quién es la cuenta, lo normal es que sea la de siempre: la página
         // abierta se vuelve a pedir, pero no se quita de la vista.
