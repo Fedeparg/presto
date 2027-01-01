@@ -93,7 +93,7 @@ struct ShelfView: View {
         VStack(alignment: .leading, spacing: 1) {
             SectionTitle(title: shelf.title, seeAll: shelf.seeAll)
             if let subtitle = shelf.subtitle {
-                Text(verbatim: subtitle).prestoFont(.callout).foregroundStyle(.secondary).prestoLineLimit(1)
+                Text(verbatim: subtitle).prestoFont(.callout).foregroundStyle(PageInk.secondary).prestoLineLimit(1)
             }
         }
     }
@@ -140,7 +140,7 @@ struct SectionTitle: View {
             Button { if let open { open(seeAll) } else { root.open(seeAll) } } label: {
                 HStack(spacing: 5) {
                     label
-                    Image(systemName: "chevron.right").prestoFont(.subheadline.bold()).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right").prestoFont(.subheadline.bold()).foregroundStyle(PageInk.secondary)
                 }
                 .contentShape(Rectangle())
             }
@@ -157,6 +157,6 @@ struct SectionTitle: View {
     }
 
     private var label: some View {
-        Text(verbatim: title).prestoFont(font).minimumScaleFactor(0.7).prestoLineLimit(1).accessibilityAddTraits(.isHeader)
+        Text(verbatim: title).foregroundStyle(PageInk.primary).prestoFont(font).minimumScaleFactor(0.7).prestoLineLimit(1).accessibilityAddTraits(.isHeader)
     }
 }

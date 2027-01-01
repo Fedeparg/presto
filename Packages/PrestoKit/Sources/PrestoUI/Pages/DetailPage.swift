@@ -244,12 +244,14 @@ struct DetailHeaderView: View {
             VStack(alignment: alignment, spacing: 0) {
                 Spacer(minLength: 0)
                 title
+                    .foregroundStyle(PageInk.primary)
                     .prestoFont((isStacked ? Font.title : .largeTitle).bold())
                     .prestoLineLimit(3)
                     .minimumScaleFactor(0.7)
                     .accessibilityLabel([header.title, card?.isExplicit == true ? L10n.explicit.text : nil].compactMap(\.self).joined(separator: ", "))
                     .accessibilityAddTraits(.isHeader)
                 HeaderSubtitle(parts: header.subtitleParts, isCentered: isStacked)
+                    .foregroundStyle(PageInk.primary)
                     .font(.system(size: isStacked ? (subtitleSize * 0.7).rounded() : subtitleSize))
                     .prestoLineLimit(2)
                 if let caption = header.caption {

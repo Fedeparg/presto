@@ -4,7 +4,6 @@ import Testing
 @testable import PrestoUI
 
 @Suite("El color de una página")
-@MainActor
 struct CoverPaletteTests {
     /// Colores que da Apple con carátulas de verdad: oscuros, medios, claros y casi grises.
     static let covers = ["673e0f", "2f0d16", "8e211d", "5e3530", "1a68c1", "2f2369", "c28145", "436989", "f16e70", "eda8b0", "5b3c75", "497894", "ffe14d", "00ff66", "e0f0ff"]
@@ -25,9 +24,9 @@ struct CoverPaletteTests {
         let cover = try #require(HexColor(hex))
         for window in [ColorScheme.dark, .light] {
             let palette = try #require(CoverPalette(cover, in: window))
-            #expect(CoverPalette.secondaryContrast(palette.scheme, over: palette.background) >= 4.5, "el texto secundario")
-            let text = palette.background.mixed(with: palette.scheme == .dark ? .white : .black, by: 0.85)
-            #expect(text.contrast(with: palette.background) >= 5, "el principal")
+            #expect(palette.secondary.contrast(with: palette.background) >= 4.5, "el texto secundario")
+            #expect(palette.primary.contrast(with: palette.background) >= palette.secondary.contrast(with: palette.background), "el principal")
+            #expect(palette.background.mixed(with: palette.primary, by: palette.captionOpacity).contrast(with: palette.background) >= 4.5, "el de una tarjeta")
             // Se sigue reconociendo: conserva la mayor parte de su color. En oscuro, un verde o un amarillo muy vivos
             // no caben enteros en la pantalla.
             #expect(vividness(palette.background) >= vividness(cover) * (window == .light ? 0.6 : 0.4), "\(palette)")
@@ -40,6 +39,16 @@ struct CoverPaletteTests {
     func enOscuroEsElDeMúsica(cover: String, music: String) throws {
         let shown = try #require(CoverPalette(HexColor(cover), in: .dark)).background, wanted = try #require(HexColor(music))
         for (one, other) in [(shown.red, wanted.red), (shown.green, wanted.green), (shown.blue, wanted.blue)] { #expect(abs(one - other) <= 1.6 / 255, "\(shown)") }
+    }
+
+    /// Título y texto secundario de Música, medidos en sus capturas. El suavizado de las letras finas los mueve unos puntos.
+    @Test(arguments: [("ffffff", ColorScheme.light, "464646", nil), ("080d1e", .light, "f3f9ff", "898d9e"), ("fba28e", .dark, "fffbe8", "da8c7e")] as [(String, ColorScheme, String, String?)])
+    func elTextoEsElDeMúsica(cover: String, window: ColorScheme, title: String, quiet: String?) throws {
+        let palette = try #require(CoverPalette(HexColor(cover), in: window))
+        for (shown, music) in [(palette.primary, title), (palette.secondary, quiet)] {
+            guard let wanted = HexColor(music) else { continue }
+            for (one, other) in [(shown.red, wanted.red), (shown.green, wanted.green), (shown.blue, wanted.blue)] { #expect(abs(one - other) <= 7 / 255, "\(shown)") }
+        }
     }
 
     @Test func enOscuroLaPáginaSiempreEsOscura() throws {
@@ -101,7 +110,7 @@ struct CoverPaletteTests {
     }
 
     /// Música usa el de énfasis tal cual: 0070f4 en claro.
-    @Test func loElegidoSeLeeSobreUnaPáginaConColor() throws {
+    @Test @MainActor func loElegidoSeLeeSobreUnaPáginaConColor() throws {
         for scheme in [ColorScheme.light, .dark] {
             var environment = EnvironmentValues()
             environment.colorScheme = scheme

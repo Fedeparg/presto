@@ -59,8 +59,8 @@ struct CardRowSketch: View {
     }
 
     @ViewBuilder private func caption(_ card: MediaCard) -> some View {
-        if textScale == 1, direction == .leftToRight, card.opensSomething, let image = CaptionPainter.shared.image(of: card, width: side, scale: displayScale, ink: CaptionInk(isDark: scheme == .dark, isContrasted: contrast == .increased, isOnCover: palette != nil)) {
-            Image(decorative: image, scale: displayScale).renderingMode(.template).foregroundStyle(scheme == .dark ? Color.white : .black)
+        if textScale == 1, direction == .leftToRight, card.opensSomething, let image = CaptionPainter.shared.image(of: card, width: side, scale: displayScale, ink: CaptionInk(scheme, contrast, palette)) {
+            Image(decorative: image, scale: displayScale).renderingMode(.template).foregroundStyle(CaptionInk.tint(scheme, palette))
         } else {
             CardCaption(card: card, size: CGSize(width: side, height: textHeight - MediaCardView.textGap))
         }

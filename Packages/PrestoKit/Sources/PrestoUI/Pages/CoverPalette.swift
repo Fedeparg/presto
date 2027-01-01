@@ -11,6 +11,9 @@ import SwiftUI
 struct CoverPalette: Equatable {
     let background: HexColor
     let scheme: ColorScheme
+    /// Con qué se escribe encima. Música no usa los `textColor` que manda Apple (un cian, donde ella pinta casi blanco):
+    /// suma lo mismo a los tres canales del color de la página o, si es clara, lo resta.
+    let primary: HexColor, secondary: HexColor
 
     /// `nil`: Apple no manda color con esa carátula, y va el fondo de siempre. Los casi negros sí cuentan, como en
     /// Música; de los grises del todo no hay captura, y van igual.
@@ -18,26 +21,42 @@ struct CoverPalette: Equatable {
     init?(_ cover: HexColor?, in window: ColorScheme) {
         guard let cover else { return nil }
         guard window == .light else {
-            scheme = .dark
-            background = cover.darkened(to: Self.darkLightness)
+            self.init(background: cover.darkened(to: Self.darkLightness), scheme: .dark)
             return
         }
         let candidates = [ColorScheme.dark, .light].map { scheme in (scheme: scheme, mix: Self.mix(for: scheme, over: cover)) }
         // El que menos obligue a cambiar el color; a igualdad, texto blanco, como Música.
         let best = candidates[1].mix < candidates[0].mix ? candidates[1] : candidates[0]
-        scheme = best.scheme
-        background = cover.mixed(with: best.scheme == .dark ? .black : .white, by: best.mix)
+        self.init(background: cover.mixed(with: best.scheme == .dark ? .black : .white, by: best.mix), scheme: best.scheme)
     }
+
+    private init(background: HexColor, scheme: ColorScheme) {
+        (self.background, self.scheme) = (background, scheme)
+        func text(from offset: Double) -> (color: HexColor, offset: Double) {
+            let steps = stride(from: offset, through: 1, by: 0.005).lazy.map { (color: background.shifted(by: scheme == .dark ? $0 : -$0), offset: $0) }
+            return steps.first { $0.color.contrast(with: background) >= Self.minimumContrast } ?? (scheme == .dark ? .white : .black, 1)
+        }
+        let quiet = text(from: Self.secondaryOffset)
+        secondary = quiet.color
+        primary = text(from: max(quiet.offset, scheme == .dark ? Self.offsetOnDark : Self.offsetOnLight)).color
+        let main = primary, least = secondary.contrast(with: background)
+        captionOpacity = stride(from: 0.5, through: 1, by: 0.01).first { background.mixed(with: main, by: $0).contrast(with: background) >= least } ?? 1
+    }
+
+    /// Lo que suma o resta Música, medido en sus capturas: 234, 185 y 128 de 255. El secundario, en una página blanca, se
+    /// le queda en 3,95:1; ahí va un poco más fuerte.
+    private static let offsetOnDark = 234.0 / 255, offsetOnLight = 185.0 / 255, secondaryOffset = 128.0 / 255
 
     /// La claridad de la página en modo oscuro, en OKLab. La carátula que ya es más oscura no se aclara.
     static let darkLightness = 0.3
     /// Lo que se lee el texto secundario sobre el color: el mínimo de la WCAG para texto normal.
     static let minimumContrast = 4.5
-    /// Lo que cubre el texto secundario. El del sistema (la mitad) está pensado para blanco o negro: sobre un color
-    /// medio obligaría a oscurecerlo tanto que ya no sería el de la carátula.
+    /// Lo que cubriría un texto secundario blanco o negro para el que se busca el fondo. El del sistema (la mitad) está
+    /// pensado para blanco o negro: sobre un color medio obligaría a oscurecerlo tanto que ya no sería el de la carátula.
     static let secondaryOpacity = 0.75
-    /// Ese texto: el principal del sistema ya cubre un 85 %.
-    static let secondary = Color.primary.opacity(secondaryOpacity / 0.85)
+
+    /// El secundario como parte del principal: las tarjetas pintan los dos en una sola imagen de un color.
+    let captionOpacity: Double
 
     /// Lo que tiene que destacar un dibujo sobre el color, según la WCAG.
     static let minimumMarkContrast = 3.0
@@ -92,6 +111,12 @@ extension HexColor {
     func dimmed(to brightest: Double) -> HexColor {
         // A una claridad en OKLab, los colores muy vivos se recortan y quedan más luminosos que los demás.
         stride(from: oklab.lightness, to: 0, by: -0.01).lazy.map(darkened).first { $0.luminance <= brightest } ?? .black
+    }
+
+    /// Lo mismo a los tres canales, sin salirse.
+    func shifted(by amount: Double) -> HexColor {
+        func shift(_ channel: Double) -> Double { min(1, max(0, channel + amount)) }
+        return HexColor(red: shift(red), green: shift(green), blue: shift(blue))
     }
 
     func mixed(with other: HexColor, by amount: Double) -> HexColor {

@@ -36,11 +36,14 @@ enum SelectionInk: ShapeStyle {
     private static let brightest = 1.05 / 4.5 - 0.05
 }
 
-/// El texto secundario de la página, que sobre el color de una carátula cubre más que el del sistema.
+/// El texto de la página. Sobre el color de una carátula, el de `CoverPalette`.
 enum PageInk: ShapeStyle {
-    case secondary
+    case primary, secondary
 
-    func resolve(in environment: EnvironmentValues) -> AnyShapeStyle { environment.coverPalette == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(CoverPalette.secondary) }
+    func resolve(in environment: EnvironmentValues) -> AnyShapeStyle {
+        guard let palette = environment.coverPalette else { return self == .primary ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary) }
+        return AnyShapeStyle((self == .primary ? palette.primary : palette.secondary).color)
+    }
 }
 
 /// Las marcas de una fila que llevan su propio color. Sobre el de una carátula puede no verse, y entonces van como el
@@ -70,7 +73,7 @@ enum RowInk: ShapeStyle {
 
     func resolve(in environment: EnvironmentValues) -> AnyShapeStyle {
         switch self {
-        case .main: environment.isRowSelected ? AnyShapeStyle(SelectionInk.main) : AnyShapeStyle(.primary)
+        case .main: environment.isRowSelected ? AnyShapeStyle(SelectionInk.main) : AnyShapeStyle(PageInk.primary)
         case .detail: environment.isRowSelected ? AnyShapeStyle(SelectionInk.detail) : AnyShapeStyle(PageInk.secondary)
         }
     }
