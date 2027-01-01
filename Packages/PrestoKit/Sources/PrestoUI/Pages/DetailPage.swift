@@ -65,11 +65,9 @@ struct DetailPage: View {
         .environment(\.windowColorScheme, colorScheme)
         .background {
             if let palette {
-                // Como en Música, también por debajo de la barra lateral y del panel, que son de cristal; pero solo
-                // oscuro sobre oscuro. Los dos siguen en el modo de la ventana, y sobre un color claro o uno del
-                // modo contrario sus iconos, en el color de énfasis, no llegan al 3:1.
-                let reachesColumns = palette.scheme == .dark && colorScheme == .dark
-                palette.background.color.ignoresSafeArea(edges: reachesColumns ? .all : .vertical)
+                // Como en Música, también por debajo de la barra lateral y del panel, que son de cristal. En modo claro
+                // no: los dos llevan iconos en el color de énfasis, y sobre un color no llegan al 3:1.
+                palette.background.color.ignoresSafeArea(edges: colorScheme == .dark ? .all : .vertical)
             }
         }
     }
