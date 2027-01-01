@@ -15,6 +15,9 @@ enum ToolbarSelfTest {
                 UIAutomation.open(route)
                 await SelfTest.pause(1500)
                 let before = items
+                let fields = (SelfTest.window.toolbar?.items ?? []).compactMap { $0 as? NSSearchToolbarItem }.map(\.searchField.frame.width)
+                // En Buscar no hay: el campo está en la página.
+                if name != "Buscar" { SelfTest.check("a \(Int(width)), en \(name), el campo mide como en Música (\(fields))", fields.count == 1 && (fields[0] == 217 || width < 1000 && fields[0] < 217)) }
                 for (panel, toggle) in [("la letra", UIAutomation.toggleLyrics), ("la cola", UIAutomation.toggleQueue)] {
                     toggle()
                     await SelfTest.pause(900)
