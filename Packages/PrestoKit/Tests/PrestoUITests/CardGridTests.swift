@@ -21,7 +21,7 @@ struct CardGridTests {
         let place = GridPlace(), items = items(40), row = CardRow.holding(8, of: items, columns: 4)
         place.set(row, isMounted: true)
         #expect(!place.isSeen(row), "montada por adelantado")
-        place.set(row, isSeen: true)
+        place.set(row, sight: .whole)
         #expect(place.first(of: items, columns: 4) == 8)
         place.set(row, isMounted: false)
         #expect(!place.isSeen(row) && place.first(of: items, columns: 4) == nil)
@@ -29,6 +29,17 @@ struct CardGridTests {
         #expect(place.isSeen(row))
         // La misma tarjeta empieza otra fila con otras columnas, y no es esa.
         #expect(place.first(of: items, columns: 2) == nil)
+    }
+
+    /// La de arriba puede ir cortada por poco o por mucho: cuenta la primera entera.
+    @Test func unaFilaCortadaPorArribaNoEsLaPrimera() {
+        let place = GridPlace(), items = items(40)
+        func row(_ index: Int) -> CardRowID { CardRow.holding(index, of: items, columns: 4) }
+        for index in [8, 12] { place.set(row(index), isMounted: true) }
+        place.set(row(8), sight: .cutAbove)
+        #expect(place.first(of: items, columns: 4) == 8, "si no cabe otra, es esa")
+        place.set(row(12), sight: .whole)
+        #expect(place.first(of: items, columns: 4) == 12)
     }
 
     /// Al cambiar las columnas el sistema suelta el teclado a veces antes de decir que han cambiado, y a veces después.
@@ -150,6 +161,19 @@ struct CardGridTests {
         }
         let last = try #require(shelf.shown.first)
         #expect(shelf.columns == wide && abs(last - first) <= wide, "no se va yendo")
+    }
+
+    /// Da igual por dónde corte el borde a la fila de arriba: la primera entera sigue en la primera fila.
+    @Test(arguments: stride(from: 7_400, through: 8_600, by: 200).map(CGFloat.init)) func daIgualPorDóndeSeCorteLaFilaDeArriba(_ y: CGFloat) async throws {
+        let shelf = Shelf()
+        defer { shelf.mounted.close() }
+        #expect(await shelf.mounted.until { shelf.shown.first == 0 })
+        await shelf.scroll(to: y)
+        let first = try #require(shelf.shown.first)
+        for width in [560, 440, 640, 1000] as [CGFloat] {
+            await shelf.resize(width)
+            #expect(shelf.shown.prefix(shelf.columns).contains(first), "con \(shelf.columns) columnas")
+        }
     }
 
     @Test func arribaDelTodoSeSigueArriba() async {
