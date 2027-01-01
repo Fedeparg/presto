@@ -109,7 +109,7 @@ final class PageModel {
     /// La página pasa a ser la visible: se suscribe a la fuente. `paint` mide hasta que haya contenido pintado.
     /// Sin `subscribes` no pide nada: la de Buscar, mientras se busca en la biblioteca.
     func activate(paint interval: Metrics.Interval?, isReturn: Bool = false, subscribes: Bool = true) {
-        paint?.end("abandoned", label: paintLabel("abandonada"))
+        paint?.end("abandoned", label: paintLabel("abandoned"))
         (paint, self.isReturn) = (interval, isReturn)
         if state.content == nil, let cached = source.cachedState(for: route), cached.content != nil {
             state = cached
@@ -124,7 +124,7 @@ final class PageModel {
         subscription?.cancel()
         subscription = nil
         isReloading = false
-        paint?.end("abandoned", label: paintLabel("abandonada"))
+        paint?.end("abandoned", label: paintLabel("abandoned"))
         paint = nil
         if state.content != nil { origin = .retained }
     }
@@ -365,7 +365,7 @@ final class PageModel {
     func contentAppeared(isHeld: Bool = false) {
         if route != .search, let title = shown?.title, !title.isEmpty { say(title) }
         AfterCommit.run { [self] in
-            paint?.end(origin.rawValue, label: paintLabel(isHeld ? "montada" : "por montar"))
+            paint?.end(origin.rawValue, label: paintLabel(isHeld ? "held" : "built"))
             paint = nil
             PaintMonitor.shared.painted(.content)
             finishPainting()
@@ -375,7 +375,7 @@ final class PageModel {
     /// Un error también es una página terminada, aunque no cuenta como contenido pintado.
     func errorAppeared() {
         say([L10n.loadFailed.text, state.errorMessage].compactMap(\.self).joined(separator: ". "))
-        paint?.end("failed", label: paintLabel("fallida"))
+        paint?.end("failed", label: paintLabel("failed"))
         paint = nil
         AfterCommit.run { [self] in
             PaintMonitor.shared.painted(.content)
@@ -383,8 +383,11 @@ final class PageModel {
         }
     }
 
-    /// Lo que dice de ella el registro del sistema: «album nueva, por montar, cache».
-    func paintLabel(_ view: String) -> String { "\(route.kindName) \(isReturn ? "vuelta" : "nueva"), \(view), \(origin.rawValue)" }
+    /// What the system log says about it: "album new, built, cache". "held" means its view was still mounted.
+    func paintLabel(_ view: String) -> String { "\(route.kindName) \(isReturn ? "return" : "new"), \(view), \(origin.rawValue)\(Self.isRead ? ", read by accessibility" : "")" }
+
+    /// SwiftUI then keeps the whole VoiceOver tree, and opening a page takes more than twice as long. Only logged.
+    static var isRead = false
 
     private func finishPainting() {
         whenPainted?()
