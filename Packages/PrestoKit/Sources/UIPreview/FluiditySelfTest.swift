@@ -20,6 +20,8 @@ enum FluiditySelfTest {
     private static let environment = ProcessInfo.processInfo.environment
     private static let rounds = environment["PRESTO_FLUID_ROUNDS"].flatMap(Int.init) ?? 3
     private static let monitor = FrameMonitor()
+    /// Los millones de instrucciones que hace en un fotograma de 120 Hz el hilo principal de un M1 Pro con este trabajo.
+    private static let perFrame = 35.0
     /// Donde está el puntero: encima de una tarjeta y lejos de los bordes.
     private static let place = CGPoint(x: 700, y: 430)
     private static var report: [[String: Any]] = []
@@ -42,6 +44,8 @@ enum FluiditySelfTest {
         if wants("albumes") { await scroll("Álbumes", .libraryAlbums, flicks: 3) }
         if wants("playlist") { await scroll("Playlist", FluidityData.playlist, flicks: 3) }
         if wants("abrir") { await open(source: source) }
+        // Con `PRESTO_PROFILE`.
+        MainThreadProfiler.writeReport()
         if let path = environment["PRESTO_FLUID_JSON"], let data = try? JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]) { try? data.write(to: URL(filePath: path)) }
     }
 
@@ -116,6 +120,10 @@ enum FluiditySelfTest {
         var distance: Double
         var system: SystemUse
         var bodies: [String: Int]
+        /// Millones de instrucciones del hilo principal.
+        var instructions = 0.0
+        /// La vuelta más larga del medio segundo siguiente a pararse, en milisegundos: lo que se ha dejado para entonces.
+        var settling = 0.0
     }
 
     private static func measure(_ gesture: () async -> Double) async -> Reading {
@@ -130,12 +138,15 @@ enum FluiditySelfTest {
         // Con `PRESTO_PROFILE` y `PRESTO_PROFILE_METRICS=fluid.scroll`, en qué se va el hilo principal.
         let profile = Metrics.begin("fluid.scroll")
         monitor.start(in: window)
+        let counted = MainInstructions.now
         print("  · midiendo")
         let first = await gesture()
         await SelfTest.pause(120)
-        monitor.stop()
+        let instructions = MainInstructions.now - counted
         profile.end()
         let gpu = gauge.stop(), after = SystemMeter.read()
+        await SelfTest.pause(400)
+        monitor.stop()
         let moved = monitor.turns.filter { $0.isMoved && $0.end >= first }
         guard let start = moved.first?.start, let end = moved.last?.end, end > start else {
             SelfTest.check("la página se ha desplazado", false)
@@ -147,7 +158,8 @@ enum FluiditySelfTest {
         let hitch = turns.reduce(0) { $0 + max(0, $1.end - $1.start - period) } * 1000
         return Reading(
             turns: turns, refreshes: (end - start) / period, missed: missed, hitch: hitch / (end - start), response: (moved[0].end - first) * 1000,
-            seconds: end - start, distance: abs(clip.bounds.minY - startOffset), system: after.since(before, gpu: gpu), bodies: BodyCount.counts
+            seconds: end - start, distance: abs(clip.bounds.minY - startOffset), system: after.since(before, gpu: gpu), bodies: BodyCount.counts, instructions: instructions / 1e6,
+            settling: monitor.turns.filter { $0.start >= end }.map(\.milliseconds).max() ?? 0
         )
     }
 
@@ -161,10 +173,15 @@ enum FluiditySelfTest {
         func middle(_ value: (Reading) -> Double) -> Double { let sorted = readings.map(value).sorted(); return sorted[sorted.count / 2] }
         print("  \(name): perdidos \(text(missed / refreshes * 100)) % (\(Int(missed)) de \(Int(refreshes))), tirones \(text(middle(\.hitch))) ms/s; vuelta mediana \(text(percentile(0.5))), p95 \(text(percentile(0.95))), p99 \(text(percentile(0.99))), máx. \(text(turns.last!)) ms; > 8,3 ms: \(turns.count { $0 > 8.33 }), > 16,7: \(turns.count { $0 > 16.7 }), > 33: \(turns.count { $0 > 33 }); responde en \(text(middle(\.response))) ms (peor \(text(readings.map(\.response).max()!)))")
         print("      hilo principal ocupado \(text(busy)) ms/s (procesador \(text(main))); app entera \(text(middle(\.system.app))), decodificador \(text(middle(\.system.decoder))), servidor de ventanas \(text(middle(\.system.server))) ms/s; gráfica \(text(middle(\.system.gpu))) %; \(text(MemoryProbe.footprintMB())) MB, fallos de página \(Int(middle(\.system.faults)))/s, leídos del disco \(Int(middle(\.system.pageIns)))/s; \(Int(middle(\.distance))) pt")
+        // Cuántas instrucciones son, que no depende de lo ocupado que esté el Mac, y cuánto pasan de las que caben en un
+        // fotograma (`perFrame`), con la misma cuenta que los tirones: para comparar dos compilaciones sin tener el Mac libre.
+        let excess = readings.map { reading in reading.turns.reduce(0) { $0 + max(0, $1.instructions - perFrame) } / perFrame * 1000 / 120 / reading.seconds }
+        let heavy = readings.flatMap(\.turns).map(\.instructions).sorted()
+        print("      peso: \(excess.map(text).joined(separator: " ")) ms/s; \(text(middle(\.instructions))) M de instrucciones, p95 \(text(heavy[heavy.count * 95 / 100])), p99 \(text(heavy[heavy.count * 99 / 100])), máx. \(text(heavy.last ?? 0)) M por vuelta; al pararse, la vuelta más larga \(text(middle(\.settling))) ms")
         let bodies = readings.reduce(into: [String: Int]()) { $0.merge($1.bodies, uniquingKeysWith: +) }
         if !bodies.isEmpty { print("      [\(bodies.sorted { $0.value > $1.value }.prefix(12).map { "\($0.key) \($0.value / readings.count)" }.joined(separator: ", "))]") }
         report.append([
-            "caso": name, "perdidos": missed / refreshes * 100, "tirones": middle(\.hitch), "mediana": percentile(0.5), "p95": percentile(0.95), "p99": percentile(0.99), "max": turns.last!,
+            "caso": name, "peso": excess.sorted()[excess.count / 2], "instrucciones": middle(\.instructions), "pararse": middle(\.settling), "perdidos": missed / refreshes * 100, "tirones": middle(\.hitch), "mediana": percentile(0.5), "p95": percentile(0.95), "p99": percentile(0.99), "max": turns.last!,
             "responde": middle(\.response), "principal": main, "ocupado": busy, "app": middle(\.system.app), "decodificador": middle(\.system.decoder), "servidor": middle(\.system.server),
             "grafica": middle(\.system.gpu), "memoria": MemoryProbe.footprintMB(), "fallos": middle(\.system.faults),
         ])
@@ -257,6 +274,18 @@ enum FluiditySelfTest {
     }
 
     private static func text(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(value < 100 ? 1 : 0))) }
+}
+
+/// Las instrucciones que ha ejecutado el hilo que lo pregunta. No hay función pública: solo existe en esta app de pruebas.
+enum MainInstructions {
+    private static let counts: (@convention(c) (Int32, UnsafeMutableRawPointer, Int) -> Int32)? = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "thread_selfcounts").map {
+        unsafeBitCast($0, to: (@convention(c) (Int32, UnsafeMutableRawPointer, Int) -> Int32).self)
+    }
+    static var now: Double {
+        var values = [UInt64](repeating: 0, count: 2)
+        guard let counts, counts(1, &values, 16) == 0 else { return 0 }
+        return Double(values[0])
+    }
 }
 
 /// Lo que gastan la app, los decodificadores de vídeo y el servidor de ventanas.

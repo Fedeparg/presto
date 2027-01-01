@@ -11,6 +11,8 @@ final class FrameMonitor: NSObject {
         var start: Double
         var end: Double
         var cpu: Double
+        /// Millones de instrucciones.
+        var instructions = 0.0
         /// Lo que se vigila (el desplazamiento) ha cambiado en esta vuelta.
         var isMoved: Bool
 
@@ -25,7 +27,7 @@ final class FrameMonitor: NSObject {
 
     private var observers: [CFRunLoopObserver] = []
     private var link: CADisplayLink?
-    private var open: (start: Double, cpu: Double)?
+    private var open: (start: Double, cpu: Double, instructions: Double)?
     private var hasMoved = false
 
     nonisolated static var now: Double { CACurrentMediaTime() }
@@ -39,14 +41,14 @@ final class FrameMonitor: NSObject {
         link.add(to: .main, forMode: .common)
         self.link = link
         // La vuelta en la que se empieza a mirar ya está en marcha.
-        open = (Self.now, Self.cpu)
+        open = (Self.now, Self.cpu, MainInstructions.now)
         observe([.entry, .afterWaiting, .beforeTimers, .beforeSources], order: .min) { [self] in
-            if open == nil { open = (Self.now, Self.cpu) }
+            if open == nil { open = (Self.now, Self.cpu, MainInstructions.now) }
         }
         observe([.beforeWaiting], order: .max) { [self] in
             guard let open else { return }
             let end = Self.now
-            turns.append(Turn(start: open.start, end: end, cpu: Self.cpu - open.cpu, isMoved: hasMoved))
+            turns.append(Turn(start: open.start, end: end, cpu: Self.cpu - open.cpu, instructions: (MainInstructions.now - open.instructions) / 1e6, isMoved: hasMoved))
             hasMoved = false
             self.open = nil
         }
