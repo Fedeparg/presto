@@ -84,21 +84,18 @@ struct CoverPaletteTests {
         #expect(abs((HexColor("777777")?.contrast(with: .white) ?? 0) - 4.48) < 0.01)
     }
 
-    /// Lo que mide la barra lateral en claro sobre una página oscura, con el cristal a la mitad.
-    @Test func losColoresVivosSeLeenEnElCristalTeñido() throws {
+    /// Página, y lo que mide encima la barra lateral en claro en capturas de `UIPreview`.
+    @Test(arguments: [("080d1e", "888d9f"), ("1a68c1", "7fb7ff"), ("eda8b0", "ffcad3"), ("ffffff", "ededed")])
+    func losColoresVivosEnElCristalTeñido(cover: String, glass: String) throws {
         var environment = EnvironmentValues()
-        (environment.isOnTintedGlass, environment.isOverDarkPage) = (true, true)
-        for glass in ["8694c3", "b689a7", "88a2ab", "829db1", "919090"] {
-            let behind = try #require(HexColor(glass))
-            #expect(HexColor(GlassInk(color: .red, isText: true).resolve(in: environment), in: environment).contrast(with: behind) >= 4.5, "«Borrar» en \(glass)")
-        }
+        let page = try #require(CoverPalette(HexColor(cover), in: .light)), behind = try #require(HexColor(glass))
+        let blue = Color(red: 0, green: 0x7a / 255, blue: 1)
+        #expect(GlassInk(color: blue).resolve(in: environment) == blue && GlassInk(color: .red, isText: true).resolve(in: environment) == .red, "sin color")
+        environment.pageUnderGlass = page
+        #expect(HexColor(GlassInk(color: .red, isText: true).resolve(in: environment), in: environment).contrast(with: behind) >= 4.5, "«Borrar»")
         // El azul de Música, medido en una captura: 0055d1 sobre un álbum oscuro y sin tocar sobre uno claro.
-        let blue = Color(red: 0, green: 0x7a / 255, blue: 1), icon = HexColor(GlassInk(color: blue).resolve(in: environment), in: environment)
-        for (one, other) in [(icon.red, 0), (icon.green, 0x55), (icon.blue, 0xd1)] { #expect(abs(one * 255 - Double(other)) <= 6, "\(icon)") }
-        environment.isOverDarkPage = false
-        #expect(GlassInk(color: blue).resolve(in: environment) == blue && GlassInk(color: .red, isText: true).resolve(in: environment) != .red)
-        environment.isOnTintedGlass = false
-        #expect(GlassInk(color: .red, isText: true).resolve(in: environment) == .red)
+        let icon = HexColor(GlassInk(color: blue).resolve(in: environment), in: environment), music = try #require(HexColor(page.scheme == .dark ? "0055d1" : "007aff"))
+        for (one, other) in [(icon.red, music.red), (icon.green, music.green), (icon.blue, music.blue)] { #expect(abs(one - other) <= 6.0 / 255, "\(icon)") }
     }
 
     /// En Música, 97b9f6, 589fe2 y 6eb0ec según el cristal: siempre entre 4,6:1 y 4,8:1.

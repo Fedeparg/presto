@@ -14,6 +14,7 @@ Rama `trabajo/fase-10-tinte`. Equipo: macOS 27.3, pantalla con HDR. Todo con `UI
 | La cápsula en modo claro | Siempre clara | Oscura, con el texto blanco, sobre un álbum oscuro |
 | Texto de la página | El del sistema, blanco o negro | El color de la página, más claro u oscuro en una cantidad fija |
 | Fila elegida en un álbum | El azul del sistema para listas, `0063e1` | El de énfasis, `0070f4` |
+| Títulos de la barra lateral | Los que pone la lista, 2,2:1 sobre una página blanca | El secundario del sistema, 3,1:1, que es el de Música en claro y en oscuro |
 | Estrella de una favorita | Amarilla en todas partes, y en la cápsula no salía | Gris en los álbumes con color; amarilla en las demás listas y en la cápsula |
 | Duración de una canción | Cortada al segundo | Redondeada |
 | Ancho de la barra lateral | 238 puntos, 260 con los iconos grandes | 208, como la de Música |

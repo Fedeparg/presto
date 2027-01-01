@@ -48,7 +48,8 @@ struct SidebarView: View {
     }
 
     private func header(_ title: L10n) -> some View {
-        Text(verbatim: title.text).modifier(SidebarFont(isHeader: true)).accessibilityAddTraits(.isHeader)
+        // Como en Música. El que pone la lista por su cuenta es el terciario, más flojo.
+        Text(verbatim: title.text).foregroundStyle(.secondary).modifier(SidebarFont(isHeader: true)).accessibilityAddTraits(.isHeader)
     }
 
     private var selection: Binding<SidebarItem?> {
