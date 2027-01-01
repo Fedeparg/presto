@@ -36,7 +36,7 @@ struct LyricsStyle: Equatable {
     static func dimmed(_ contrast: ColorSchemeContrast, reduceTransparency: Bool = false, colorScheme: ColorScheme, isPanel: Bool = false) -> Double {
         if contrast == .increased { return 0.65 }
         if reduceTransparency { return 0.5 }
-        // En partes del verso que suena, que en claro tampoco llega a negro.
+        // En partes del verso que suena, que tampoco llega a negro ni a blanco.
         if isPanel { return 0.435 / LyricsTuning.brightest(colorScheme) }
         return colorScheme == .light ? 0.45 : 0.32
     }
