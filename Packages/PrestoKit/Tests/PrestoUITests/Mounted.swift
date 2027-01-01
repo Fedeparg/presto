@@ -20,11 +20,21 @@ final class Mounted {
     /// Sin una app en marcha que lo atienda, a veces cierra las pruebas. Solo se apaga en este proceso.
     private static let withoutAutofill: Void = UserDefaults.standard.register(defaults: ["NSAutoFillHeuristicsEnabled": false])
 
+    /// Con el puntero escondido, que es como lo deja el sistema al teclear en cualquier app hasta que se mueve el ratón,
+    /// SwiftUI no atiende a ningún ratón, tampoco al de mentira: estas pruebas fallaban según lo que estuviera haciendo
+    /// quien usa el Mac. Aquí se le dice siempre que se ve. Solo en este proceso; el puntero de verdad no se toca.
+    private static let withVisiblePointer: Void = {
+        guard let method = class_getClassMethod(NSCursor.self, NSSelectorFromString("_isHidden")) else { return }
+        let isHidden: @convention(block) (AnyObject) -> Bool = { _ in false }
+        method_setImplementation(method, imp_implementationWithBlock(isHidden))
+    }()
+
     /// - Parameter isAccessible: hace falta para mirar `elements`. SwiftUI no prepara lo que lee VoiceOver hasta que
     ///   se pide, y frena a las demás pruebas: solo se enciende donde se mira.
     init(_ view: some View, size: CGSize = CGSize(width: 900, height: 600), styleMask: NSWindow.StyleMask = .borderless, isAccessible: Bool = false, isKey: Bool = false) {
         _ = NSApplication.shared
         _ = Self.withoutAutofill
+        _ = Self.withVisiblePointer
         // Que el tabulador llegue también a los botones, lo tenga puesto el Mac o no.
         if isKey { UserDefaults.standard.register(defaults: ["AppleKeyboardUIMode": 3]) }
         self.isAccessible = isAccessible
