@@ -22,9 +22,11 @@ final class PanelMotion {
     private struct Place {
         let layer: CALayer
         weak var container: CALayer?
-        let position: CGPoint
-        let size: CGSize
-        let scroll: CGPoint
+        var position: CGPoint
+        var size: CGSize
+        var scroll: CGPoint
+        /// Adónde iba, si se estaba moviendo.
+        var target: (position: CGPoint, size: CGSize, scroll: CGPoint)?
     }
 
     /// Lo que ya no está, como la última fila al cerrar el panel, y se queda hasta que sale de la vista.
@@ -39,6 +41,8 @@ final class PanelMotion {
     private struct Column {
         let view: NSView
         let isHidden: Bool
+        /// Lo que le faltaba para estar en su sitio, si se estaba moviendo, y cuánto le iba a faltar al acabar.
+        var shift: (now: CGFloat, target: CGFloat)?
     }
 
     private enum Change { case none, panel(reducesMotion: Bool), whole }
@@ -65,7 +69,15 @@ final class PanelMotion {
         // Al abrir de golpe una columna que no cabe, el sistema ensancharía la ventana: que le hagan sitio las demás. SwiftUI
         // no deja elegirlo; ver `SidebarFoldsInPlace`.
         for item in splits.compactMap({ $0.delegate as? NSSplitViewController }).flatMap(\.splitViewItems) where item.behavior == .inspector { item.collapseBehavior = .useConstraints }
-        columns = splits.flatMap(\.arrangedSubviews).map { Column(view: $0, isHidden: $0.isHidden) }
+        let path = Self.path(reducesMotion: reducesMotion), isMoving = CACurrentMediaTime() < until
+        if case .none = pending {
+            columns = splits.flatMap(\.arrangedSubviews).map { view in
+                let animation = isMoving ? view.layer?.animation(forKey: path) as? CABasicAnimation : nil
+                return Column(view: view, isHidden: view.isHidden, shift: (animation?.toValue as? CGFloat).flatMap { target in
+                    (view.layer?.presentation()?.value(forKeyPath: path) as? CGFloat).map { (now: $0, target: target) }
+                })
+            }
+        }
         around(.panel(reducesMotion: reducesMotion), change)
     }
 
@@ -87,6 +99,12 @@ final class PanelMotion {
         end.setNeedsDisplay()
     }
 
+    /// Coloca ya lo que se acaba de cambiar, para que salga todo en la misma entrega.
+    ///
+    /// SwiftUI abre y cierra las columnas en la vuelta siguiente a la que se pone al día. Si se pone al día al entregar, esa
+    /// entrega ya lleva la barra y la cápsula en su sitio final y la columna llega en otra: se veía todo saltar y volver.
+    func settle() { if case .panel = pending { root?.layoutSubtreeIfNeeded() } }
+
     // MARK: Antes
 
     private var root: NSView? { window?.contentView.map { $0.superview ?? $0 } }
@@ -100,9 +118,29 @@ final class PanelMotion {
         let isMoving = CACurrentMediaTime() < until
         Self.walk(layer) { layer in
             let now = isMoving ? layer.presentation() ?? layer : layer
-            places[ObjectIdentifier(layer)] = Place(layer: layer, container: layer.superlayer, position: now.position, size: now.bounds.size, scroll: now.bounds.origin)
+            places[ObjectIdentifier(layer)] = Place(layer: layer, container: layer.superlayer, position: now.position, size: now.bounds.size, scroll: now.bounds.origin, target: isMoving ? (layer.position, layer.bounds.size, layer.bounds.origin) : nil)
             return true
         }
+    }
+
+    /// Con algo aún moviéndose, lo que se ha tardado en colocar lo de ahora ha seguido andando: sale de donde ya se ve. Las
+    /// capas no lo dicen, que hasta la entrega contestan lo mismo que al pulsar; todas llevan el mismo paso.
+    private func catchUp() {
+        func progress(_ time: TimeInterval) -> CGFloat { UnitCurve.easeInOut.value(at: min(max(1 - (until - time) / Self.duration, 0), 1)) }
+        let pressed = progress(asked)
+        guard pressed < 1 else { return }
+        let part = (progress(CACurrentMediaTime()) - pressed) / (1 - pressed)
+        func on(_ value: CGFloat, _ target: CGFloat) -> CGFloat { value + (target - value) * part }
+        func on(_ value: CGPoint, _ target: CGPoint) -> CGPoint { CGPoint(x: on(value.x, target.x), y: on(value.y, target.y)) }
+        for (id, place) in places {
+            guard let target = place.target else { continue }
+            var place = place
+            place.position = on(place.position, target.position)
+            place.size = CGSize(width: on(place.size.width, target.size.width), height: on(place.size.height, target.size.height))
+            place.scroll = on(place.scroll, target.scroll)
+            places[id] = place
+        }
+        for index in columns.indices { if let shift = columns[index].shift { columns[index].shift?.now = on(shift.now, shift.target) } }
     }
 
     /// Una lista que aparece enseña un momento su barra de desplazamiento, y el sistema la funde a envío por fotograma: medio
@@ -132,18 +170,21 @@ final class PanelMotion {
 
     private func play() {
         let kind = pending
-        let changed = columns.filter { $0.isHidden != $0.view.isHidden }
+        func isChanged(_ column: Column) -> Bool { column.isHidden != column.view.isHidden }
+        let changed = columns.filter(isChanged)
         if case .panel = kind, awaitsColumn, changed.isEmpty, CACurrentMediaTime() - asked < 0.3 {
-            // Algo ha hecho entregar antes de que el sistema mueva la columna: será en la siguiente.
-            return AfterCommit.run { [end] in end.setNeedsDisplay() }
+            // Se entrega antes de que el sistema mueva la columna, que lo hará al empezar la vuelta siguiente: con ella.
+            CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) { [end] in MainActor.assumeIsolated { end.setNeedsDisplay() } }
+            return CFRunLoopWakeUp(CFRunLoopGetMain())
         }
         pending = .none
         defer { (places, columns) = ([:], []) }
         guard let window, let root, let layer = root.layer else { return }
         if case .whole = kind { return Self.fade(layer) }
         guard case .panel(let reducesMotion) = kind else { return }
+        if asked < until { catchUp() }
         withoutActions {
-            for column in changed { slide(column.view, isLeaving: column.view.isHidden, reducesMotion: reducesMotion) }
+            for column in columns where isChanged(column) { slide(column.view, from: column.shift?.now, isLeaving: column.view.isHidden, reducesMotion: reducesMotion) }
             if !reducesMotion { move(layer, without: changed.flatMap { [$0.view] + Self.edges(of: $0.view) }) }
         }
         until = CACurrentMediaTime() + Self.duration
@@ -155,16 +196,17 @@ final class PanelMotion {
         fade.type = .fade
         fade.duration = 0.25
         fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        fade.fillMode = .backwards
         layer.add(fade, forKey: "presto.ventana")
     }
 
+    private static func path(reducesMotion: Bool) -> String { reducesMotion ? "opacity" : "transform.translation.x" }
+
     /// La columna entra o sale por el borde de la ventana que le toca.
-    private func slide(_ column: NSView, isLeaving: Bool, reducesMotion: Bool) {
+    private func slide(_ column: NSView, from now: CGFloat?, isLeaving: Bool, reducesMotion: Bool) {
         guard let layer = column.layer, let split = column.superview else { return }
-        let path = reducesMotion ? "opacity" : "transform.translation.x"
-        let isMoving = CACurrentMediaTime() < until
+        let path = Self.path(reducesMotion: reducesMotion)
         let away: CGFloat = reducesMotion ? 0 : column.frame.midX > split.bounds.midX ? column.frame.width : -column.frame.width, there: CGFloat = reducesMotion ? 1 : 0
-        let now = isMoving ? layer.presentation()?.value(forKeyPath: path) as? CGFloat : nil
         layer.removeAnimation(forKey: "hidden")
         add(path, from: now ?? (isLeaving ? there : away), to: isLeaving ? away : there, on: layer)
         if !isLeaving { for edge in Self.edges(of: column) { if let layer = edge.layer { add(path, from: now ?? away, to: there, on: layer) } } }
@@ -186,6 +228,8 @@ final class PanelMotion {
             // Con su reloj parado, como los puntos de la letra en pausa, una animación no acaba nunca.
             if layer.speed == 0 { return false }
             guard let old = places[ObjectIdentifier(layer)] else {
+                // El cristal de un botón de la barra lo rehace el sistema cuando quiere: está donde tiene que estar.
+                guard isInPage(layer) else { return false }
                 // Lo que no estaba, como las filas que ahora caben, viene de donde habría estado, o aparece.
                 if let container = layer.superlayer, let guess = siblings(in: container).guess(layer.position, layer.bounds.size, isBack: true) {
                     add("position", from: guess.position, to: layer.position, on: layer)
@@ -228,7 +272,7 @@ final class PanelMotion {
     /// Lo que ha quitado el cambio sale de la vista con lo que tenía al lado, en vez de desaparecer de golpe.
     private func keepGone() {
         for old in places.values where old.layer.superlayer == nil {
-            guard let container = old.container, container.superlayer != nil, let guess = siblings(in: container).guess(old.position, old.size, isBack: false) else { continue }
+            guard let container = old.container, container.superlayer != nil, isInPage(container), let guess = siblings(in: container).guess(old.position, old.size, isBack: false) else { continue }
             container.insertSublayer(old.layer, at: 0)
             old.layer.position = guess.position
             add("position", from: old.position, to: guess.position, on: old.layer)
@@ -241,6 +285,10 @@ final class PanelMotion {
             if let self, CACurrentMediaTime() >= until { removeGone() }
         }
     }
+
+    /// Si no es de la barra de herramientas. Ahí unos botones se apartan y otros no, así que lo que hacen los de al lado no
+    /// dice de dónde viene uno: el de volver cruzaba la ventana.
+    private func isInPage(_ layer: CALayer) -> Bool { sequence(first: layer, next: \.superlayer).contains { $0 === window?.contentView?.layer } }
 
     private func removeGone() {
         guard !gone.isEmpty else { return }
@@ -273,6 +321,8 @@ final class PanelMotion {
         animation.fromValue = from
         animation.toValue = to
         animation.duration = Self.duration
+        // El servidor puede pintar un fotograma antes de que empiece: sin esto, sería el del final.
+        animation.fillMode = .backwards
         animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         animation.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
         layer.add(animation, forKey: path)

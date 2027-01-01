@@ -263,6 +263,7 @@ final class RootModel {
             // Con movimiento propio las columnas se colocan de una vez: la que vuelve no espera a que se vaya la otra.
             makeRoomForPanel(isPanelGone: !isPanelVisible && panelMotion.canAnimate)
         }
+        panelMotion.settle()
         guard leavingPanel != nil else { return }
         leaving = Task { [weak self] in
             try? await Task.sleep(for: .seconds(PanelMotion.duration + 0.05))

@@ -8,7 +8,7 @@ import Synchronization
 /// y los tiempos medidos, y termina con código 1 si algo falla. Con
 /// `PRESTO_SELFTEST_ONLY=player` solo se prueba el reproductor y con `lyrics`, la letra (`lyrics-full`, solo a pantalla completa);
 /// con `motion`, las carátulas animadas; con `drag`, arrastrar y los menús de la barra lateral, y con `queue-drag`, arrastrar a la cola;
-/// con `songs`, la tabla de Canciones; con `drag-region`, que pasar de canción no deje la ventana esperando al servidor de ventanas, y con `song-paint`, cuánto se pinta al cambiar de canción.
+/// con `songs`, la tabla de Canciones; con `drag-region`, que pasar de canción no deje la ventana esperando al servidor de ventanas, con `song-paint`, cuánto se pinta al cambiar de canción, y con `panel-jump`, que abrir un panel no dé un salto antes de moverse.
 @MainActor
 enum SelfTest {
     private static var failures = 0
@@ -31,7 +31,7 @@ enum SelfTest {
     /// Las partes que se pueden probar solas, con `PRESTO_SELFTEST_ONLY`.
     private enum Part: String, CaseIterable {
         case shift, nav, memory, lyrics, lyricsFull = "lyrics-full", motion, motionCount = "motion-count", reposo, fluidez, memoria
-        case sidebar, drag, queueDrag = "queue-drag", video, player, panel, keys, mini, miniRoom = "mini-room", settings, text, pages, artists, front, menubar, menu, firstrun, selection, lists, songs, search, searchCost = "search-cost", info, cards, dragRegion = "drag-region", songPaint = "song-paint", panelPaint = "panel-paint", interlude, lyricsFade = "lyrics-fade", toolbar
+        case sidebar, drag, queueDrag = "queue-drag", video, player, panel, keys, mini, miniRoom = "mini-room", settings, text, pages, artists, front, menubar, menu, firstrun, selection, lists, songs, search, searchCost = "search-cost", info, cards, dragRegion = "drag-region", songPaint = "song-paint", panelPaint = "panel-paint", interlude, lyricsFade = "lyrics-fade", toolbar, panelJump = "panel-jump"
 
         /// Las demás empiezan antes de que las carátulas hayan tenido tiempo de cargarse.
         var waitsForArtwork: Bool { ![.shift, .nav, .memory, .lyrics, .lyricsFull, .motion, .motionCount, .reposo, .fluidez, .memoria].contains(self) }
@@ -89,6 +89,7 @@ enum SelfTest {
         case .interlude: await InterludeSelfTest.run()
         case .lyricsFade: await LyricsFadeSelfTest.run()
         case .toolbar: await ToolbarSelfTest.run()
+        case .panelJump: await PanelJumpSelfTest.run()
         }
     }
 
