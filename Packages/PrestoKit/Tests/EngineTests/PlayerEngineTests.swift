@@ -664,8 +664,8 @@ struct PlayerEngineTests {
             for t in stride(from: 0.05, to: 0.9, by: 0.01) { doubt.feed(elapsed: t, position: position + min(t, runs), base: 0, isPlaying: true) }
             return doubt
         }
-        #expect(!doubt(from: 0.3, runs: 5).hasSounded && doubt(from: 0.3, runs: 5).ranAt == nil)
-        #expect(!doubt(from: 0, runs: 0.4).hasSounded && doubt(from: 0, runs: 0.4).ranAt != nil)
+        #expect(!doubt(from: 0.3, runs: 5).hasSounded && doubt(from: 0.3, runs: 5).song.ranAt == nil)
+        #expect(!doubt(from: 0, runs: 0.4).hasSounded && doubt(from: 0, runs: 0.4).song.ranAt != nil)
         #expect(doubt(from: 0, runs: 5).hasSounded)
     }
 

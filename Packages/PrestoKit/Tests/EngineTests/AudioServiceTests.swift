@@ -37,6 +37,35 @@ struct AudioServiceTests {
 
     private var moves: [String] { service.log.filter { $0.hasPrefix("mover") } }
 
+    // MARK: Varias «siguiente» seguidas
+
+    /// Cada «sonar» tarda en volver una carga entera, aunque la canción ya suene por el anterior.
+    @Test("Pasando varias seguidas, deja de decir que carga al poco de sonar la pedida, sin esperar a que vuelva la orden", arguments: [(1, 350), (4, 350), (5, 350), (6, 350), (6, 430)])
+    func manyNext(times: Int, gap: Int) async throws {
+        await start("ABCDEFGHIJ")
+        for i in 0..<times {
+            if i > 0 { await clock.advance(milliseconds: gap) }
+            engine.skipToNext()
+        }
+        let song = try #require(engine.currentTrack?.id)
+        #expect(engine.status == .loading)
+        let asked = clock.now
+        var sounds: Double?, ends: Double?
+        for _ in 0..<5000 where sounds == nil || ends == nil {
+            await clock.advance(milliseconds: 1)
+            let elapsed = (clock.now - asked).seconds
+            if sounds == nil, service.isSounding, service.currentTitle?.title == song { sounds = elapsed }
+            if ends == nil, engine.status == .playing {
+                ends = elapsed
+                #expect(abs(engine.position - service.elapsed) < 0.1, "y dice por dónde va")
+            }
+        }
+        let late = try #require(ends) - #require(sounds)
+        #expect(late >= 0 && late < (times == 1 ? 0.15 : 0.65), "\(late) s")
+        await clock.advance(by: .seconds(4))
+        expect(song, 3...12, playing: true)
+    }
+
     // MARK: Una orden mientras otra espera noticias
 
     enum Gesture: CaseIterable { case pause, seek, click, pauseAndPlay }

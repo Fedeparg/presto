@@ -750,6 +750,8 @@ public final class PlayerEngine {
                 if waitsForService() { try await backend.waitForService() }
                 guard self?.order?.id == order.id else { return }
                 self?.order?.isSent = true
+                let watch = playing && !isSeek && base == 0 ? self?.watchClock(of: order) : nil
+                defer { watch?.cancel() }
                 try await action(backend)
             } catch {
                 guard let self, self.order?.id == order.id else { return }
@@ -804,6 +806,28 @@ public final class PlayerEngine {
             } else {
                 self.reading = Reading(position: base, at: clock.now, isRunning: false)
                 self.finishOrder(order)
+            }
+        }
+    }
+
+    /// Pasando varias canciones seguidas, la última orden puede tardar en volver una carga entera con la pedida ya sonando
+    /// por las anteriores. Solo deja de decir que carga: que suena de verdad lo confirma `confirm` cuando vuelva.
+    private func watchClock(of order: Order) -> Task<Void, Never> {
+        Task { [weak self, clock, backend] in
+            var song = OwnClock()
+            while (try? await clock.sleep(for: .milliseconds(30))) != nil {
+                guard let self, self.order?.id == order.id, status == .loading else { return }
+                guard backend.isPlaying, systemIndex == order.index else {
+                    song.stop()
+                    continue
+                }
+                // `time` no espera a que la posición llegue, y no le quita el sitio a quien sí lo hace.
+                let position = backend.time
+                song.feed(elapsed: (clock.now - order.at).seconds, position: position, base: order.base)
+                guard song.runTime > OwnClock.provingTime else { continue }
+                orderPosition = position
+                status = .playing
+                return
             }
         }
     }
