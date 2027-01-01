@@ -11,12 +11,12 @@
 | Modos de prueba y de medida | sí | no existen |
 | Edición de la biblioteca | ajuste, variable y modos automáticos | solo el ajuste del usuario |
 | Runtime reforzado | no | sí |
-| `get-task-allow` | sí, si no hay certificado local | no, ni ningún otro permiso (entitlement) |
+| `get-task-allow` | sí, si no hay certificado local | no. Solo el de la ubicación (`App/Presto.entitlements`, desde la fase 10) y ningún otro permiso (entitlement) |
 | Rutas de quien compila (tabla de depuración) | sí | no: `strip -S` antes de firmar |
 
 La condición es `PRESTO_PUBLICA` y va **al revés** de lo que se suele: el código de pruebas está dentro de `#if !PRESTO_PUBLICA`. Los ajustes de `project.yml` no llegan a los targets del paquete, solo los de la línea de órdenes de `xcodebuild`, y por la línea de órdenes se puede añadir una condición pero no quitar una puesta en `Package.swift`. Con una condición positiva, el autotest (`swift run -c release UIPreview`) se quedaría sin capturas ni recuentos si alguien olvidara añadirla.
 
-**Lo que eso no cubre:** una Release hecha por otro camino (Xcode, `xcodebuild` a mano, `Scripts/build.sh Release` a secas) lleva los modos de prueba. Lo que se reparte tiene que salir de `--publica`, que al terminar ejecuta `Scripts/comprueba-publicacion.sh` y falla si queda algo: variables, una ruta de `/Users/` en cualquier archivo de la app, cualquier permiso especial (los hay que dejan inyectar código aunque el runtime reforzado esté puesto), la firma rota o el runtime sin poner.
+**Lo que eso no cubre:** una Release hecha por otro camino (Xcode, `xcodebuild` a mano, `Scripts/build.sh Release` a secas) lleva los modos de prueba. Lo que se reparte tiene que salir de `--publica`, que al terminar ejecuta `Scripts/comprueba-publicacion.sh` y falla si queda algo: variables, una ruta de `/Users/` en cualquier archivo de la app, cualquier permiso especial que no sea el de la ubicación (los hay que dejan inyectar código aunque el runtime reforzado esté puesto), la firma rota o el runtime sin poner.
 
 **Lo que se sube es el zip de `Scripts/release.sh`, no la app que deja `build.sh`**: a esa le faltan las licencias y, si hay certificado local, va firmada con él, que fuera de este Mac no vale. Por eso el guion dice «Comprobada» y no «Lista para repartir».
 
@@ -50,6 +50,7 @@ Todas las que lee el código de la app (sin contar `UIPreview` ni `EngineProbe`,
 | `PRESTO_SNAPSHOT`, `_PHASE`, `_SIZE`, `PRESTO_APPEARANCE`, `PRESTO_PLAYER_PANEL` | **Capturar la ventana, con la biblioteca, sin permiso de grabación de pantalla** | No existen |
 | `PRESTO_DATA_DIR` | Llevar la base de datos y el token de la app a otra carpeta | No existe la variable (ver «Lo que queda fuera») |
 | `PRESTO_ROUTE`, `PRESTO_DEBUG_PANEL` | Elegir la pantalla; enseñar el botón del panel | No existen |
+| `PRESTO_CONCERTS_ZONE` (fase 10) | Pedir los conciertos de otra zona | No existe |
 | `PRESTO_ANIMATED_ARTWORK`, `PRESTO_MOTION_BRAKE`, `PRESTO_MOTION_MAXIMUM`, `PRESTO_FLAT_GLASS` | Ajustes de aspecto | No existen |
 | `PRESTO_BODY_COUNT`, `PRESTO_SELFTEST` | Contar repintados; apagar la edición | No existen |
 
@@ -95,7 +96,7 @@ No se ha abierto Presto ni tocado ninguna cuenta. Tampoco se ha pasado el autote
 6. Con Presto cerrado: `open -g -n <app> --env PRESTO_SNAPSHOT=/tmp/no.png` → abre como siempre y no escribe el archivo.
 7. Con la edición apagada en Ajustes y Presto cerrado: `open -g -n <app> --args -library.editing YES` → la edición sigue apagada. (Los argumentos se descartan al arrancar: antes mandaban sobre lo guardado. Comprobado en una prueba y con un programa mínimo, no en Presto.)
 
-El runtime reforzado no debería necesitar ningún permiso especial (entitlement) para MusicKit ni para la vista web, pero **no está comprobado**.
+El runtime reforzado no debería necesitar ningún permiso especial (entitlement) para MusicKit ni para la vista web, pero **no está comprobado**. Para la ubicación sí hace falta uno: [fase-10-conciertos.md](fase-10-conciertos.md).
 
 ## Al fusionar con `fase-7-publicacion`
 

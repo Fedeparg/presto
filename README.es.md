@@ -197,20 +197,28 @@ Apple Music, los servidores de las carátulas y los vídeos, y MusicKit de Apple
 videoclips. Apple recibe lo que recibe con cualquier uso de Apple Music, como lo que escuchas y los cambios que haces en tu
 biblioteca, según [su propia política de privacidad](https://www.apple.com/es/legal/privacy/).
 
+**Los conciertos cercanos** están apagados hasta que eliges dónde buscarlos, en Ajustes. Puedes escribir una ciudad o encender la
+ubicación del Mac: macOS te pregunta entonces, nunca al abrir Presto. Con la ubicación encendida, Presto lee una posición
+aproximada cada varias horas y la convierte en una zona de unos 39 × 20 km. Solo se envía esa zona, y solo a Apple Music, para
+pedir la fila de conciertos; la posición exacta ni se guarda ni se envía. Mientras escribes una ciudad, el texto va a Mapas de Apple
+para que proponga. Los enlaces para comprar entradas se abren en el navegador y son de otras empresas: Presto no les añade nada
+sobre ti.
+
 Lo que queda en tu Mac, sin cifrar:
 
 | Dónde, dentro de `~/Library` | Qué |
 | --- | --- |
-| `Application Support/Presto` | Una base de datos con la copia de tu biblioteca y respuestas de Apple Music guardadas (nombre y foto de tu cuenta, recomendaciones, páginas, resultados de búsqueda con lo que escribiste, letras); y, en un archivo aparte (`developer-token.json`), el token público del reproductor web |
+| `Application Support/Presto` | Una base de datos con la copia de tu biblioteca y respuestas de Apple Music guardadas (nombre y foto de tu cuenta, recomendaciones, conciertos de la zona elegida, páginas, resultados de búsqueda con lo que escribiste, letras); y, en un archivo aparte (`developer-token.json`), el token público del reproductor web |
 | `Caches/app.presto.Presto` | Carátulas y fotos, y las cachés de red que macOS guarda para la app |
-| `Preferences/app.presto.Presto.plist` | Ajustes y posición de las ventanas |
+| `Preferences/app.presto.Presto.plist` | Ajustes y posición de las ventanas; si usas los conciertos, la ciudad que elegiste y la última zona (de unos 39 × 20 km) donde estaba el Mac |
 | `HTTPStorages/app.presto.Presto*`, `WebKit/app.presto.Presto` | Carpetas que macOS crea a cualquier app que usa la red o una vista web |
 
 Presto no escribe en sus archivos tu contraseña ni el token de tu cuenta.
 
 **Cerrar la sesión** (en Ajustes) borra de tu Mac la copia de la biblioteca, las imágenes guardadas y las respuestas guardadas
 sobre tu cuenta, y deja la app Música y Apple Music como están. Conserva tus preferencias, el token público y las páginas
-y búsquedas del catálogo que tuviera guardadas, que pueden dejar ver qué miraste o buscaste.
+y búsquedas del catálogo que tuviera guardadas, que pueden dejar ver qué miraste o buscaste. La ciudad y el interruptor de la
+ubicación también son preferencias: al apagar la ubicación se borra la última zona, y la ✕ junto a la ciudad borra la ciudad.
 
 **Para borrarlo todo**, cierra Presto, mueve la app a la papelera y ejecuta esto en Terminal:
 
@@ -222,7 +230,8 @@ rm -rf ~/Library/HTTPStorages/app.presto.Presto*
 defaults delete app.presto.Presto
 ```
 
-Para retirar también el permiso, abre **Ajustes del Sistema → Privacidad y seguridad → Multimedia y Apple Music**.
+Para retirar también el permiso, abre **Ajustes del Sistema → Privacidad y seguridad → Multimedia y Apple Music**,
+y **Localización** en el mismo sitio si lo diste.
 
 ## Sugerencias y contribuciones
 

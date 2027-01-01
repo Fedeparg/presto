@@ -197,20 +197,27 @@ the servers that hold covers and videos, and Apple's MusicKit, including the scr
 what any use of Apple Music sends it, such as what you play and the changes you make to your library, under
 [its own privacy policy](https://www.apple.com/legal/privacy/).
 
+**Concerts near you** are off until you choose where to look, in Settings. You can type a city or turn on your Mac's location:
+macOS asks you then, never when Presto opens. With location on, Presto reads an approximate position every few hours and turns it
+into an area of about 39 × 20 km. Only that area is sent, and only to Apple Music, to get the row of concerts; the exact position is not
+saved or sent. While you type a city, the text goes to Apple Maps for suggestions. Links to buy tickets open in your browser and
+belong to other companies: Presto adds nothing about you to them.
+
 What stays on your Mac, unencrypted:
 
 | Where, inside `~/Library` | What |
 | --- | --- |
-| `Application Support/Presto` | A database with the copy of your library and saved Apple Music responses (your account name and picture, recommendations, pages, search results with what you typed, lyrics); and, in a separate file (`developer-token.json`), the web player's public token |
+| `Application Support/Presto` | A database with the copy of your library and saved Apple Music responses (your account name and picture, recommendations, concerts near the area you chose, pages, search results with what you typed, lyrics); and, in a separate file (`developer-token.json`), the web player's public token |
 | `Caches/app.presto.Presto` | Covers and pictures, and the network caches macOS keeps for the app |
-| `Preferences/app.presto.Presto.plist` | Settings and window positions |
+| `Preferences/app.presto.Presto.plist` | Settings and window positions; if you use concerts, the city you chose and the last area (about 39 × 20 km) where your Mac was |
 | `HTTPStorages/app.presto.Presto*`, `WebKit/app.presto.Presto` | Folders macOS creates for any app that uses the network or a web view |
 
 Presto does not write your password or your account's token to its files.
 
 **Signing out** (in Settings) deletes from your Mac the copy of your library, the saved pictures and the saved responses about
 your account, and leaves the Music app and Apple Music as they are. It keeps your preferences, the public token and the
-catalog pages and searches it had saved, which can show what you looked at or searched for.
+catalog pages and searches it had saved, which can show what you looked at or searched for. The city and the location switch are
+preferences too: turning location off deletes the last area, and the ✕ next to the city deletes the city.
 
 **To delete everything**, quit Presto, move the app to the Trash and run this in Terminal:
 
@@ -222,7 +229,8 @@ rm -rf ~/Library/HTTPStorages/app.presto.Presto*
 defaults delete app.presto.Presto
 ```
 
-To withdraw the permission too, open **System Settings → Privacy & Security → Media & Apple Music**.
+To withdraw the permission too, open **System Settings → Privacy & Security → Media & Apple Music**,
+and **Location Services** in the same place if you allowed it.
 
 ## Suggestions and contributions
 

@@ -119,6 +119,19 @@ El motivo de cada tarjeta va en `relationships.contents.data[].meta.reason.strin
 enseña con `explanation` en `attributes.display.decorations`. No se han visto cambios al quitar `displayFilter`. Más, en
 [`fases/fase-10-portada-datos.md`](fases/fase-10-portada-datos.md).
 
+### Conciertos
+
+- **La fila sola:** la misma ruta con `types=concerts`, `include[concerts]=venues,artists` y `geoHashLocation` contesta solo esa fila
+  (`kind: concerts-for-you`, 20 conciertos, unos 5,5 KB, 0,6–1,2 s). Sin conciertos cerca, o sin zona, la fila es
+  `MusicConcertsEmptyShelf` y trae un `editorial-items` que lleva a la web.
+- **Un concierto** (`concerts`): `name` («Artista @ Sala», o el nombre de la gira), `startISODateTime` en hora universal, `timezone`; sus relaciones
+  `artists` (uno, aunque toquen varios) y `venues` (`name` y `structuredAddress`, con campos que pueden faltar).
+- **«Ver todo»** (`…/{id}/view/see-all`) da los mismos 20, y también necesita la zona.
+- **La ficha:** `GET /v1/catalog/{tienda}/concerts/{id}` con `extend[concerts]=tickets,eventDataProviders`: `url` de su página, enlaces de
+  venta (`tickets[].vendor` y `url`) y de quién son los datos. No lleva la zona ni pide el token de usuario. 0,2 s.
+
+Probado el 1-1-2027 con zonas de Lisboa y Londres.
+
 ## Repetir la sonda
 
 ```

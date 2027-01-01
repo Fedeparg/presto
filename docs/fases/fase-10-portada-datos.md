@@ -17,7 +17,7 @@ Leído el 31-12-2026 con la cuenta del dueño. Las filas cambian con las horas y
 | 1 | Top Picks for You: emisoras, estados de ánimo, estrenos, directos | No | Sí, grandes, con su motivo | Sí, primera |
 | 2 | Recently Played, con «Ver todo» | Sí | Sí | Sí, segunda |
 | 3 | New Releases for You, con «Ver todo» | Sí | Sí | Sí, tercera |
-| 4 | Concerts | No | **No** (apartado 4) | Sin captura |
+| 4 | Concerts | No | Solo con una ciudad o la ubicación ([fase-10-conciertos.md](fase-10-conciertos.md)) | Sin captura |
 | 5 | Back in Rotation | No | Sí | Sin captura |
 | 6, 8, 12, 14, 15, 17, 19, 20, 22 | Géneros, novedades de un género y décadas | Sí, en otro orden | Sí | Sin captura |
 | 7 | Stations for You | Sí | Sí | Sin captura |
@@ -59,7 +59,7 @@ En «Recently Played», una emisora sin subtítulo dice ahora «Emisora»: con e
 
 | Qué | Por qué |
 | --- | --- |
-| **Conciertos** | Sin ubicación, la fila trae solo un enlace a la web para elegirla. Con `geoHashLocation` (cuatro caracteres, unos 20–40 km) e `include[concerts]=venues,artists` llegaron 20 conciertos en una prueba con un punto neutro. Falta pedir permiso de ubicación, o elegir ciudad en Ajustes, y una página de concierto: lo decide el dueño |
+| **Conciertos** | Sin ubicación, la fila trae solo un enlace a la web para elegirla. **Ya salen**, con una ciudad o la ubicación: [fase-10-conciertos.md](fase-10-conciertos.md) |
 | **El directo de vídeo** | La primera tarjeta de «Top Picks» era una emisión de vídeo (`mediaKind: video`). El motor pone emisoras de audio y no consta que pueda con ella: ofrecerla sería un botón que falla |
 | **Lo que no llevaría a ningún sitio** | Enlaces sin nombre, videoclips que no se pueden ver o subidos por el artista, emisoras sin parámetros para sonar |
 | **La tarjeta «Replay» del año** | Abre `replay.music.apple.com` en el navegador. Las playlists de Replay sí salen |

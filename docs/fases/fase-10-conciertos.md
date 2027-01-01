@@ -1,0 +1,78 @@
+# Fase 10 — Conciertos cerca, en Inicio
+
+Rama `trabajo/fase-10-conciertos`, sobre `trabajo/fase-10-portada-datos`. La fila de Conciertos de Música, con la ubicación del Mac o con una ciudad escrita en Ajustes. Sin ninguna de las dos, Inicio es el de antes y no se pide nada.
+
+## 1. La regla
+
+La decidió el dueño. Está en una sola función sin efectos, `ConcertLocation.choose`:
+
+| Interruptor en Presto | Permiso de macOS | Zona que se usa |
+| --- | --- | --- |
+| Encendido | Dado | **Siempre la ubicación**, aunque haya ciudad. La ciudad se conserva, y Ajustes dice que manda la ubicación |
+| Encendido | Negado, retirado o sin contestar | La ciudad, si la hay |
+| Apagado | El que sea | La ciudad, si la hay |
+| Sin ubicación y sin ciudad | | Ninguna: Inicio, sin la fila y sin pedirla |
+
+Retirar el permiso en Ajustes del Sistema con Presto abierto lo aplica en el momento: lo avisa `CLLocationManagerDelegate`.
+
+**Con permiso, pero sin una posición nueva** (acaba de abrirse, no hay wifi), vale **la última conocida**. Estar en otra ciudad es lo raro, y usar la escrita unos segundos en cada arranque cambiaría la fila dos veces. Si nunca ha habido ninguna, mientras tanto vale la ciudad, y Ajustes lo dice.
+
+## 2. Permiso y privacidad
+
+- El permiso se pide **al encender el interruptor** o con el botón «Permitir…» de Ajustes, nunca al abrir. Con el interruptor apagado ni siquiera se crea el gestor de ubicación.
+- Una lectura con precisión reducida (`kCLLocationAccuracyReduced`), sin seguimiento. Se repite como mucho cada 6 h, al abrir o al volver a la app; tras un fallo, a los 15 min.
+- La posición se convierte al llegar en una **zona de unos 39 × 20 km** (un geohash de cuatro caracteres, lo que admite la API: con seis contesta 400). La posición exacta no se guarda ni se envía.
+- La zona solo viaja en la petición de la fila. No va en la de la portada, ni en la ficha de un concierto, ni en la clave de la caché, ni en el panel de rendimiento. Al imprimir los tipos que la llevan no se ve.
+- La clave de la caché lleva un identificador al azar que cambia con la zona. No es un resumen (hash) de ella: con cuatro caracteres se probarían todos en un momento.
+- **Lo que sí queda en el Mac, sin cifrar:** en las preferencias, la ciudad y la última zona; en la caché, los conciertos recibidos, con sus salas y ciudades. Apagar la ubicación o perder el permiso borra la última zona. Cambiar de zona borra los conciertos guardados. Cerrar la sesión borra los conciertos, pero no la ciudad, que es un ajuste.
+- Lo que se escribe para buscar la ciudad va a Mapas de Apple (`MKLocalSearchCompleter`), y Ajustes lo dice.
+
+README, `SECURITY.md` y este documento dicen lo mismo.
+
+## 3. La petición
+
+Va aparte de la portada (`HomeRecipe`), por dos motivos: tarda más (0,8–1,2 s) y así la portada no la espera, y la zona no sale de ahí. Si falla, Inicio sale igual, sin error. La fila se pone donde Apple deja su hueco (la cuarta, el 31-12-2026). Lo que contesta la API está en [`API-SIN-DOCUMENTAR.md`](../API-SIN-DOCUMENTAR.md#conciertos).
+
+Al cambiar de zona, `LivePageSource.searchConcerts(_:)` quita la fila de antes en el momento, descarta lo que aún viniera en camino y pide la nueva. Lo demás de Inicio no se mueve.
+
+## 4. Qué se ve
+
+- **La fila:** foto del artista con una hoja de calendario, artista, sala, y ciudad con día y hora. La hora es la de la sala. Lo que no viene no se inventa.
+- **«Ver todo»:** los mismos 20 en rejilla. Apple no da más.
+- **La página de un concierto:** artista (lleva a su página), fecha, lugar y los enlaces de venta. Se abren en el navegador, y solo si son `https`. Presto no vende nada ni les añade datos.
+- **Ajustes › Conciertos:** el interruptor, qué manda ahora o qué falta, y la ciudad con las propuestas de Mapas debajo.
+
+VoiceOver lee la fecha completa y la hoja de calendario no se repite. Todo crece con el tamaño del texto.
+
+## 5. La firma
+
+Con el runtime reforzado, macOS niega la ubicación sin preguntar si la firma no lleva `com.apple.security.personal-information.location`. Está en `App/Presto.entitlements`, sola, y se usa en las dos variantes y al volver a firmar en `Scripts/release.sh`. No necesita certificado de desarrollador. `Scripts/comprueba-publicacion.sh` exige ahora **exactamente** ese permiso: falla si falta y falla si hay otro.
+
+El texto de la pregunta está en `Info.plist`, en los dos idiomas.
+
+**Aviso:** la app publicada va firmada *ad hoc*, y macOS puede tomar cada versión por una app distinta y olvidar el permiso. En ese caso Ajustes ofrece «Permitir…» y mientras tanto se usa la ciudad. No está comprobado.
+
+## 6. Pruebas
+
+- `swift test` entero: 2336 pruebas, en verde. Cubren la regla en todas sus combinaciones, también retirar y devolver el permiso con la app abierta; la conversión; que un fallo de los conciertos no estropea Inicio; y que al cambiar de zona la fila de antes se va, no vuelve si llega tarde y se borra de la caché.
+- Autotest de Ajustes en segundo plano: sin fallos. Los atajos y los clics en la barra lateral piden la ventana delante, y no se han probado.
+- Vista previa, con datos inventados: la fila, «Ver todo», la página y Ajustes, en claro y oscuro, en los dos idiomas y con la letra al 200 %. Ahí se vio que el menú de entradas no crecía; ya crece.
+- App real, con `PRESTO_CONCERTS_ZONE=eycs` (Lisboa) y una carpeta de datos aparte: «Ver todo» enseña los conciertos de esa zona, con foto, fecha, sala y ciudad, y la página de uno de ellos, la dirección y el menú de entradas. La fila de Inicio queda por debajo de lo que cabe en la captura: con datos reales no se ha visto.
+- Compilación pública: pasa `comprueba-publicacion.sh`. Lleva solo el permiso de la ubicación, los textos en los dos idiomas y el runtime reforzado.
+- VoiceOver no se ha escuchado: solo se ha comprobado qué textos recibe.
+
+## 7. Por comprobar en el Mac del dueño
+
+No se ha pedido el permiso ni se ha aceptado ningún diálogo. Falta:
+
+1. Abrir Presto: no debe preguntar nada.
+2. Ajustes › Conciertos: escribir una ciudad, elegirla y ver la fila en Inicio.
+3. Encender la ubicación: sale la pregunta de macOS con el texto de Presto. Al aceptar, Ajustes dice que manda la ubicación y la fila cambia.
+4. Con Presto abierto, quitarle el permiso en Ajustes del Sistema › Privacidad y seguridad › Localización: vuelve la ciudad. Darlo otra vez: vuelve la ubicación.
+5. Apagar el interruptor: vuelve la ciudad.
+6. Abrir un concierto y pulsar una entrada: se abre en el navegador.
+7. Al instalar la versión siguiente, mirar si macOS vuelve a preguntar.
+
+## 8. Cómo deshacerlo
+
+Sin tocar código: apagar el interruptor y borrar la ciudad. Del todo: revertir los commits de la rama; las claves `concerts.*` de las preferencias se quedan sin uso.
