@@ -25,6 +25,9 @@ struct ArtworkView: View {
     private final class Holder {
         var request: ArtworkRequest?
         var image: NSImage?
+        /// De qué carátula es y de qué tamaño se pidió, en píxeles.
+        var artwork: ArtworkSpec?
+        var width: CGFloat = 0
     }
 
     init(_ artwork: ArtworkSpec?, side: CGFloat, cornerRadius: CGFloat = 8, isCircle: Bool = false, hasBorder: Bool = true, placeholder: String = "music.note", loadSize: CGSize? = nil, prepare: (@MainActor (NSImage) async -> Void)? = nil) {
@@ -79,12 +82,19 @@ struct ArtworkView: View {
     /// ni recibir otra URL para el mismo elemento produce un parpadeo.
     private func image(for request: ArtworkRequest?) -> NSImage? {
         guard let request else { return nil }
-        if holder.request != request, let cached = request.cachedImage {
-            holder.request = request
-            holder.image = cached
-        }
+        if holder.request != request, let cached = request.cachedImage { keep(cached, from: request) }
         return holder.image
     }
+
+    private func keep(_ image: NSImage, from request: ArtworkRequest) {
+        (holder.request, holder.image, holder.artwork, holder.width) = (request, image, artwork, wantedWidth)
+    }
+
+    private var wantedWidth: CGFloat { (loadSize ?? size).width * displayScale }
+
+    /// La que ya hay es de esta carátula y basta: la ventana se ha estrechado. Más del doble de grande, reducirla al
+    /// pintar la estropea.
+    private var isEnough: Bool { holder.image != nil && holder.artwork == artwork && (wantedWidth...wantedWidth * 2).contains(holder.width) }
 
     private func load(_ request: ArtworkRequest?) async {
         guard let request else {
@@ -94,9 +104,14 @@ struct ArtworkView: View {
         }
         guard holder.request != request else { return }
         if holder.image != nil {
+            guard !isEnough else {
+                holder.request = request
+                return
+            }
             // Ya se ve algo: probablemente se está cambiando el tamaño de la ventana.
             // Se espera a que pare para no pedir una imagen por cada paso.
             try? await Task.sleep(for: .milliseconds(200))
+            await PageResizing.shared.settled()
             guard !Task.isCancelled else { return }
         }
         guard let image = try? await request.load(), !Task.isCancelled else { return }
@@ -104,9 +119,28 @@ struct ArtworkView: View {
             await prepare(image)
             guard !Task.isCancelled else { return }
         }
-        holder.request = request
-        holder.image = image
+        keep(image, from: request)
         revision += 1
+    }
+}
+
+/// Cuándo se ha dejado de cambiar el ancho de la página: arrastrando el borde de la ventana o al abrir un panel.
+@MainActor
+final class PageResizing {
+    static let shared = PageResizing()
+    /// Lo que tiene que llevar quieta.
+    static let settling = Duration.milliseconds(300)
+
+    private var last: ContinuousClock.Instant?
+
+    func changed() { last = .now }
+
+    func settled() async {
+        while let last, !Task.isCancelled {
+            let end = last + Self.settling
+            guard end > .now else { return }
+            try? await Task.sleep(until: end)
+        }
     }
 }
 

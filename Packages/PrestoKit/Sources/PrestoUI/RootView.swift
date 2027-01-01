@@ -108,6 +108,7 @@ private struct ContentArea: View {
                     // Instantáneo, como hace el sistema al cambiar de sección o de página: la nueva se
                     // ve entera en el primer fotograma y la anterior se suelta en ese momento.
                     .transition(.identity)
+                    .onChange(of: proxy.size.width) { PageResizing.shared.changed() }
                     // Un fijado que se saca de la barra lateral deja de estarlo.
                     .modifier(DropTarget(spot: .page, root: root))
             }

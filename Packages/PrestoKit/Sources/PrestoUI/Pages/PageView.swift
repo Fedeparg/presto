@@ -87,6 +87,7 @@ private struct PageContentView: View {
     /// Cuando la página ya está quieta, baja al disco lo que aparecerá con el primer scroll.
     private func prefetchArtwork() async {
         try? await Task.sleep(for: .milliseconds(400))
+        await PageResizing.shared.settled()
         guard !Task.isCancelled else { return }
         let requests = ArtworkForecast.requests(for: content, of: page.route, layout: layout, textScale: textScale, scale: displayScale)
         guard !requests.isEmpty else { return }
