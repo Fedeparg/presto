@@ -22,6 +22,10 @@ final class MotionPlayer {
     private(set) var turn = 0
     /// La capa ha pintado algo, aunque ahora esté fundiéndose.
     @ObservationIgnored private var hasFrame = false
+    /// Lo pone la vista que lo enseña.
+    @ObservationIgnored var spot: MotionSpot
+    /// Se está yendo para dejarle el sitio a otra que se ve más.
+    @ObservationIgnored private(set) var isYielding = false
 
     @ObservationIgnored private var endObserver: (any NSObjectProtocol)?
     @ObservationIgnored private var wholeObserver: Any?
@@ -53,7 +57,8 @@ final class MotionPlayer {
     /// Espera hasta el siguiente paso de un cambio de velocidad. Para poder pararlo a medias al probarlo.
     private let pace: @MainActor (ContinuousClock.Instant) async -> Void
 
-    init(patience: Duration = .seconds(15), canChangeSpeed: @escaping @MainActor (AVPlayerItem) -> Bool = { $0.canPlaySlowForward }, pace: @escaping @MainActor (ContinuousClock.Instant) async -> Void = MotionPlayer.pace) {
+    init(spot: MotionSpot = MotionSpot(), patience: Duration = .seconds(15), canChangeSpeed: @escaping @MainActor (AVPlayerItem) -> Bool = { $0.canPlaySlowForward }, pace: @escaping @MainActor (ContinuousClock.Instant) async -> Void = MotionPlayer.pace) {
+        self.spot = spot
         self.patience = patience
         self.canChangeSpeed = canChangeSpeed
         self.pace = pace
@@ -70,7 +75,7 @@ final class MotionPlayer {
     /// - Parameter target: píxeles que va a ocupar.
     func start(target: CGSize, settings: MotionSettings = .shared, source: () async -> URL?) async {
         if player != nil {
-            isResting = false
+            (isResting, isYielding) = (false, false)
             if hasFrame {
                 fadeIn()
                 speedUp()
@@ -142,6 +147,12 @@ final class MotionPlayer {
 
     /// Ya tiene sitio.
     func gotPlace() { turn += 1 }
+
+    /// Deja el sitio, fundiéndose si se ve, y vuelve a la cola.
+    func yieldPlace() {
+        isYielding = true
+        if spot.isOnScreen { fadeOut() } else { release() }
+    }
 
     /// El vídeo con la resolución que toca y sus fotogramas por segundo. `nil` si es una lista en la
     /// que ninguna sirve.
@@ -291,6 +302,10 @@ final class MotionPlayer {
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         endObserver = nil
         settings?.leave(self)
+        if isYielding {
+            isYielding = false
+            turn += 1
+        }
         guard let player else { return }
         if let wholeObserver { player.removeTimeObserver(wholeObserver) }
         wholeObserver = nil

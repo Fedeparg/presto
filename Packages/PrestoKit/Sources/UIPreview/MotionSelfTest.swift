@@ -226,9 +226,9 @@ enum MotionSelfTest {
         SelfTest.check("y se sueltan", settings.videos.isEmpty)
     }
 
-    /// Cuántas carátulas se ven a la vez en cada página y lo que cuestan si todas tienen vídeo. De aquí
-    /// sale el tope de seguridad. Con `PRESTO_SELFTEST_ONLY=motion-count`, `PRESTO_PREVIEW_MOTION=all` y
-    /// `PRESTO_MOTION_MAXIMUM=500`. Sin `PRESTO_PREVIEW_MOTION`, solo se mueven las mezclas, como en un Inicio normal.
+    /// Cuántas carátulas se ven a la vez en cada página y lo que cuestan si todas tienen vídeo. Con
+    /// `PRESTO_SELFTEST_ONLY=motion-count` y `PRESTO_PREVIEW_MOTION=all`; para contarlas sin tope, `PRESTO_MOTION_MAXIMUM=500`.
+    /// Sin `PRESTO_PREVIEW_MOTION`, solo se mueven las mezclas, como en un Inicio normal.
     /// `PRESTO_MOTION_SIZES=900x700,1512x949` cambia las ventanas.
     static func count() async {
         settings.treatsAppAsActive = true
@@ -251,7 +251,7 @@ enum MotionSelfTest {
                 await SelfTest.pause(6000)
                 let usage = await cpu(seconds: 4)
                 let frame = SelfTest.window.contentLayoutRect.size
-                print("  \(Int(frame.width))×\(Int(frame.height)) \(route.name): \(settings.videos.count) a la vista, \(settings.videos.count(where: \.isPlaying)) en marcha; app \(text(before)) → \(text(MemoryProbe.footprintMB())) MB, decodificador \(text(decoderMB)) MB, procesador \(text(usage)) ms/s")
+                print("  \(Int(frame.width))×\(Int(frame.height)) \(route.name): \(settings.videos.count) con vídeo, \(settings.videos.count(where: \.isPlaying)) en marcha; app \(text(before)) → \(text(MemoryProbe.footprintMB())) MB, decodificador \(text(decoderMB)) MB, procesador \(text(usage)) ms/s")
                 SelfTest.shot("count-\(Int(size.width))-\(route.name)")
             }
         }

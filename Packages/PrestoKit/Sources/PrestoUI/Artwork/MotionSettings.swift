@@ -7,12 +7,11 @@ import Observation
 @MainActor
 @Observable
 public final class MotionSettings {
-    public static let shared = MotionSettings()
+    public static let shared = MotionSettings(gathering: .milliseconds(250))
 
-    /// Tope de seguridad, no de diseño: se mueven todas las carátulas a la vista. En una cuadrícula a
-    /// pantalla completa se ven 24 en un portátil de 14 pulgadas y 66 en un monitor de 2560×1440.
-    /// Las que no caben se quedan con la carátula fija y hacen cola hasta que haya sitio.
-    nonisolated static let defaultMaximumVideos = 72
+    /// Cuántas se mueven a la vez en cada ventana: las que se ven en Música, que en una página pocas veces pasan de
+    /// cinco o seis. Las demás se quedan con la carátula fija y esperan: ver `arrange`.
+    nonisolated static let defaultMaximumVideos = 6
     /// Para medir con otro: `PRESTO_MOTION_MAXIMUM=8`.
     let maximumVideos: Int
 
@@ -43,8 +42,12 @@ public final class MotionSettings {
     @ObservationIgnored private var memoryTask: Task<Void, Never>?
     @ObservationIgnored private var powerObserver: NotificationToken?
     @ObservationIgnored private var players: [MotionPlayer] = []
-    /// Quienes se han quedado sin sitio, por orden de llegada. Dejar de verse los saca de la cola.
+    /// Quienes no tienen sitio, por orden de llegada. Dejar de verse los saca de la cola.
     @ObservationIgnored private var waiting: [Waiting] = []
+    /// Lo que se espera a que lleguen todas las de una página antes de repartir, para que los sitios no sean de las
+    /// que antes supieron si tenían vídeo. Cero: según llegan.
+    @ObservationIgnored private let gathering: Duration
+    @ObservationIgnored private var arranging: Task<Void, Never>?
 
     @ObservationIgnored private var lastScroll: ContinuousClock.Instant?
     @ObservationIgnored private var lastStart: ContinuousClock.Instant?
@@ -54,7 +57,7 @@ public final class MotionSettings {
     /// El aviso de energía se escucha aquí, y no en las carátulas, para que valga también el que
     /// llega cuando no hay ninguna en pantalla.
     init(
-        environment: [String: String] = ProcessInfo.processInfo.environment, memoryPause: Duration = .seconds(300),
+        environment: [String: String] = ProcessInfo.processInfo.environment, memoryPause: Duration = .seconds(300), gathering: Duration = .zero,
         notifications: NotificationCenter = .default, defaults: UserDefaults = .standard, readLowPower: @escaping @MainActor () -> Bool = { ProcessInfo.processInfo.isLowPowerModeEnabled }
     ) {
         animated = SwitchSetting(key: SwitchSetting.animatedArtworkKey, lock: Self.lock(environment), defaults: defaults)
@@ -65,6 +68,7 @@ public final class MotionSettings {
         maximumVideos = environment["PRESTO_MOTION_MAXIMUM"].flatMap(Int.init) ?? Self.defaultMaximumVideos
 #endif
         self.memoryPause = memoryPause
+        self.gathering = gathering
         self.readLowPower = readLowPower
         isLowPower = readLowPower()
         powerObserver = NotificationToken(.NSProcessInfoPowerStateDidChange, in: notifications) { [weak self] in
@@ -96,24 +100,61 @@ public final class MotionSettings {
     /// Tanto quien lo recibe como quien espera tiene que irse con `leave`.
     func claim(_ player: MotionPlayer) -> Bool {
         if players.contains(where: { $0 === player }) { return true }
-        guard players.count < maximumVideos else {
-            // Quien ya esperaba conserva su puesto.
-            if !waiting.contains(where: { $0.player === player }) { waiting.append(Waiting(player: player)) }
-            return false
+        if gathering == .zero, holders(in: player.spot.window).count < maximumVideos {
+            players.append(player)
+            return true
         }
-        players.append(player)
-        return true
+        // Quien ya esperaba conserva su puesto.
+        if !waiting.contains(where: { $0.player === player }) { waiting.append(Waiting(player: player)) }
+        rearrange()
+        return false
     }
 
-    /// Devuelve el sitio o deja la cola. El hueco pasa en el acto a quien más tiempo lleva
-    /// esperando, así que nadie se le puede adelantar mientras carga.
+    /// Devuelve el sitio o deja la cola. El hueco pasa a otra, que lo tiene desde ese momento: nadie se le puede
+    /// adelantar mientras carga.
     func leave(_ player: MotionPlayer) {
         waiting.removeAll { $0.player == nil || $0.player === player }
         guard let index = players.firstIndex(where: { $0 === player }) else { return }
         players.remove(at: index)
-        guard !waiting.isEmpty, let next = waiting.removeFirst().player else { return }
-        players.append(next)
-        next.gotPlace()
+        rearrange()
+    }
+
+    /// Una carátula se ve más o menos que antes, o está en otro sitio de la página.
+    func spotChanged() { rearrange() }
+
+    private func holders(in window: ObjectIdentifier?) -> [MotionPlayer] { players.filter { $0.spot.window == window } }
+
+    /// Reparte cuando la página lleve un momento quieta: mientras se desplaza, cada paso cambia lo que se ve.
+    private func rearrange() {
+        guard !waiting.isEmpty, arranging == nil else { return }
+        guard gathering > .zero else { return arrange() }
+        arranging = Task { [weak self, gathering] in
+            try? await Task.sleep(for: gathering)
+            await self?.settled()
+            self?.arranging = nil
+            self?.arrange()
+        }
+    }
+
+    /// Los sitios libres de cada ventana son para las que más se ven, empezando por arriba.
+    ///
+    /// Quien ya se mueve y se sigue viendo casi entera conserva el suyo aunque lleguen otras por encima: si no, con
+    /// cada desplazamiento se pararían unas y arrancarían otras. Una que se ha quedado asomando, o fuera, lo deja solo
+    /// si hay a quién dárselo.
+    private func arrange() {
+        waiting.removeAll { $0.player == nil }
+        for window in Set(waiting.map { $0.player?.spot.window }) {
+            let holders = holders(in: window)
+            let next = waiting.compactMap(\.player).filter { $0.spot.window == window }.enumerated()
+                .sorted { $0.element.spot == $1.element.spot ? $0.offset < $1.offset : $0.element.spot.comes(before: $1.element.spot) }.map(\.element)
+            let chosen = next.prefix(max(0, maximumVideos - holders.count))
+            let better = next.dropFirst(chosen.count).count { $0.spot.visibility == .mostly } - holders.count(where: \.isYielding)
+            let worst = holders.filter { !$0.isYielding && $0.spot.visibility < .mostly }.sorted { $1.spot.comes(before: $0.spot) }.prefix(max(0, better))
+            waiting.removeAll { waiting in chosen.contains { $0 === waiting.player } }
+            players += chosen
+            chosen.forEach { $0.gotPlace() }
+            worst.forEach { $0.yieldPlace() }
+        }
     }
 
     // MARK: Ritmo
@@ -179,6 +220,32 @@ public final class MotionSettings {
     public var videos: [Video] { players.compactMap(\.status) }
     /// Sitios ocupados: los de los vídeos que hay y los de quienes aún lo están cargando.
     var places: Int { players.count }
+}
+
+/// Dónde está una carátula que se puede mover, para saber a cuáles les toca.
+struct MotionSpot: Equatable {
+    enum Visibility: Int, Comparable {
+        case hidden, peeking, mostly
+        static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
+    }
+
+    var window: ObjectIdentifier?
+    var isOnScreen = true
+    /// Se ve al menos la mitad.
+    var isMostlyOnScreen = true
+    /// En la página, no en la pantalla: no cambia al desplazarla.
+    var origin = CGPoint.zero
+
+    /// La de una vista que aún no sabe si se ve.
+    static let unseen = MotionSpot(isOnScreen: false, isMostlyOnScreen: false)
+
+    var visibility: Visibility { !isOnScreen ? .hidden : isMostlyOnScreen ? .mostly : .peeking }
+
+    /// Primero las que se ven más, y después de arriba abajo y de izquierda a derecha.
+    func comes(before other: MotionSpot) -> Bool {
+        if visibility != other.visibility { return visibility > other.visibility }
+        return origin.y == other.origin.y ? origin.x < other.origin.x : origin.y < other.origin.y
+    }
 }
 
 /// Deja de escuchar al desaparecer.

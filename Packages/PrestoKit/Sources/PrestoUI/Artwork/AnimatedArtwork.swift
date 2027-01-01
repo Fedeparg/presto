@@ -24,7 +24,7 @@ private struct AnimatedArtwork: ViewModifier {
     @Environment(\.displayScale) private var displayScale
     @Environment(\.motionAccessibility) private var accessibility
     @Environment(\.appearsActive) private var appearsActive
-    @State private var motion = MotionPlayer()
+    @State private var motion = MotionPlayer(spot: .unseen)
     @State private var isOnScreen = false
 
     private var plan: MotionPlan {
@@ -66,7 +66,14 @@ private struct AnimatedArtwork: ViewModifier {
                 // margen por encima de la carátula, sí se cuenta en cuanto la carátula asoma.
                 Color.clear
                     .frame(width: size.width, height: size.height + PageLayout.playerClearance)
-                    .onScrollVisibilityChange(threshold: 0.1) { isOnScreen = $0 }
+                    .onScrollVisibilityChange(threshold: 0.1) { isVisible in
+                        isOnScreen = isVisible
+                        move { $0.isOnScreen = isVisible }
+                    }
+                    .onScrollVisibilityChange(threshold: 0.5) { isMostly in move { $0.isMostlyOnScreen = isMostly } }
+                    .onGeometryChange(for: CGPoint.self) { $0.frame(in: .named(PageSpace.name)).origin } action: { origin in
+                        move { $0.origin = CGPoint(x: origin.x.rounded(), y: origin.y.rounded()) }
+                    }
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
@@ -75,7 +82,14 @@ private struct AnimatedArtwork: ViewModifier {
             .onDisappear { motion.reset() }
     }
 
+    /// No repinta nada: solo cuenta al repartir los sitios.
+    private func move(_ change: (inout MotionSpot) -> Void) {
+        change(&motion.spot)
+        settings.spotChanged()
+    }
+
     private func follow(_ plan: MotionPlan) async {
+        motion.spot.window = ObjectIdentifier(root)
         switch plan {
         case .play:
             guard let source else { return }
