@@ -44,6 +44,27 @@ struct CardBackdropTests {
         #expect(try pixel(strip, middle, 0)[3] < 60, "y por arriba se va")
     }
 
+    /// En una carátula de rayas finas, lo que queda de las rayas: todo junto al borde y nada al final, sin ningún salto.
+    @Test("Lo borroso empieza poco a poco: el borde de la carátula no se nota en un dibujo nítido")
+    func blursGradually() throws {
+        let stripes = try image(630, 630) { context in
+            context.setFillColor(gray: 0, alpha: 1)
+            context.fill(CGRect(x: 0, y: 0, width: 630, height: 630))
+            context.setFillColor(gray: 1, alpha: 1)
+            for x in stride(from: 0, to: 630, by: 80) { context.fill(CGRect(x: x, y: 0, width: 40, height: 630)) }
+        }
+        let strip = try #require(CardBackdrop(stripes, isTall: false)?.reflection), seam = Int((Double(strip.width) * CardBackdrop.overlap).rounded())
+        let contrast = try (0..<strip.height).map { y in
+            let row = try (16..<48).map { try pixel(strip, $0, y)[0] }
+            return try #require(row.max()) - #require(row.min())
+        }
+        #expect(contrast[seam] > 180 && contrast[strip.height - 1] < contrast[seam] / 2, "\(contrast)")
+        #expect(zip(contrast[seam...], contrast[(seam + 1)...]).allSatisfy { $1 <= $0 + 6 && $0 - $1 < 45 }, "\(contrast)")
+        // Y encima de la carátula entra despacio.
+        let alpha = try (0...seam).map { try pixel(strip, 30, $0)[3] }
+        #expect(alpha[0] < 12 && zip(alpha, alpha.dropFirst()).allSatisfy { $0 <= $1 && $1 - $0 < 45 }, "\(alpha)")
+    }
+
     @Test("Una vertical llena la tarjeta y no se prolonga")
     func tall() throws {
         #expect(try #require(CardBackdrop(bands(), isTall: true)).reflection == nil)

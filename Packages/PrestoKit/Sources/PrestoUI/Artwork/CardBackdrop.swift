@@ -19,7 +19,7 @@ struct CardBackdrop: Sendable {
     static let overlap = CGFloat(above) / CGFloat(width)
     /// En píxeles: el ancho de la prolongación, lo que baja de la carátula y lo que sube sobre ella. Enteros, para que
     /// el borde de la carátula caiga entre dos.
-    private static let width = 63, below = width / 3, above = 8
+    private static let width = 63, below = width / 3, above = 14
 
     init(tone: CardTone) { (reflection, self.tone) = (nil, tone) }
 
@@ -32,7 +32,8 @@ struct CardBackdrop: Sendable {
         (reflection, self.tone) = (strip, tone)
     }
 
-    /// El reflejo de la parte de abajo, borroso, y transparente hacia arriba.
+    /// El reflejo de la parte de abajo, y transparente hacia arriba. Junto al borde de la carátula casi no está
+    /// borroso, y cada vez lo está más: de golpe, en un dibujo de líneas nítidas se veía dónde acababa la carátula.
     private static func strip(of image: CGImage) -> CGImage? {
         let side = CGFloat(width), height = below + above, below = CGFloat(below), above = CGFloat(above)
         guard let context = bitmap(width: width, height: height) else { return nil }
@@ -47,21 +48,46 @@ struct CardBackdrop: Sendable {
         context.scaleBy(x: 1, y: -1)
         context.draw(image, in: square)
         context.restoreGState()
-        guard let data = context.data else { return nil }
-        // Dos pasadas de un filtro triangular se parecen lo bastante a un desenfoque gaussiano.
-        var source = vImage_Buffer(data: data, height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: context.bytesPerRow)
-        for _ in 0..<2 {
-            guard let copy = malloc(context.bytesPerRow * height) else { return nil }
-            defer { free(copy) }
-            var target = vImage_Buffer(data: copy, height: source.height, width: source.width, rowBytes: source.rowBytes)
-            guard vImageTentConvolve_ARGB8888(&source, &target, nil, 0, 0, 7, 7, nil, vImage_Flags(kvImageEdgeExtend)) == kvImageNoError else { return nil }
-            memcpy(data, copy, context.bytesPerRow * height)
-        }
+        guard let sharp = context.makeImage(), let far = bitmap(width: width, height: height) else { return nil }
+        far.draw(sharp, in: CGRect(x: 0, y: 0, width: width, height: height))
+        guard blur(context, 3), blur(far, 9) else { return nil }
+        // Lo muy borroso va encima, desde la mitad de la prolongación hacia abajo.
+        fade(far, from: below * 0.4, to: below)
+        guard let blurred = far.makeImage() else { return nil }
+        context.draw(blurred, in: CGRect(x: 0, y: 0, width: width, height: height))
         // Opaca hasta el borde de la carátula y un píxel más, que al estirarla se mezcla con el siguiente; desde ahí se va.
-        context.setBlendMode(.destinationIn)
-        guard let fade = CGGradient(colorsSpace: nil, colors: [CGColor(gray: 0, alpha: 1), CGColor(gray: 0, alpha: 0)] as CFArray, locations: [0, 1]) else { return nil }
-        context.drawLinearGradient(fade, start: CGPoint(x: 0, y: below + 1), end: CGPoint(x: 0, y: below + above), options: .drawsBeforeStartLocation)
+        fade(context, from: below + 1, to: below + above)
         return context.makeImage()
+    }
+
+    /// Dos pasadas de un filtro triangular se parecen lo bastante a un desenfoque gaussiano.
+    /// - Parameter size: impar.
+    private static func blur(_ context: CGContext, _ size: UInt32) -> Bool {
+        guard let data = context.data, let copy = malloc(context.bytesPerRow * context.height) else { return false }
+        defer { free(copy) }
+        var source = vImage_Buffer(data: data, height: vImagePixelCount(context.height), width: vImagePixelCount(context.width), rowBytes: context.bytesPerRow)
+        var target = vImage_Buffer(data: copy, height: source.height, width: source.width, rowBytes: source.rowBytes)
+        for _ in 0..<2 {
+            guard vImageTentConvolve_ARGB8888(&source, &target, nil, 0, 0, size, size, nil, vImage_Flags(kvImageEdgeExtend)) == kvImageNoError else { return false }
+            memcpy(data, copy, context.bytesPerRow * context.height)
+        }
+        return true
+    }
+
+    /// Deja lo de debajo de `start` como está, y desde ahí hasta `end` lo vuelve transparente. Empieza y acaba
+    /// despacio: un degradado recto que se para en seco también se ve. Fila a fila, porque el degradado de Core
+    /// Graphics da un salto a la mitad cuando se dibuja en tan pocos píxeles.
+    private static func fade(_ context: CGContext, from start: CGFloat, to end: CGFloat) {
+        guard let pixels = context.data?.assumingMemoryBound(to: UInt8.self) else { return }
+        for row in 0..<context.height {
+            let y = CGFloat(context.height - row) - 0.5, way = min(1, max(0, (y - start) / (end - start)))
+            let strength = 1 - way * way * (3 - 2 * way)
+            guard strength < 1 else { continue }
+            for index in 0..<context.width * 4 {
+                let place = row * context.bytesPerRow + index
+                pixels[place] = UInt8((CGFloat(pixels[place]) * strength).rounded())
+            }
+        }
     }
 
     fileprivate static func bitmap(width: Int, height: Int) -> CGContext? {
