@@ -88,6 +88,32 @@ struct DetailPageMountedTests {
         #expect(shown.contrast(with: try #require(CoverPalette(HexColor(cover), in: isWindowDark ? .dark : .light)).background) >= 3, "\(shown)")
     }
 
+    /// «…» va gris como la duración, en reposo, que es un dibujo, y con el ratón encima, que es el menú.
+    @Test(arguments: ["ffffff", "080d1e"], [false, true])
+    func losPuntosDeUnaCanciónVanGrises(cover: String, isPointed: Bool) async throws {
+        UIAutomation.simulatesHover = isPointed
+        defer { UIAutomation.simulatesHover = false }
+        let header = DetailHeader(title: "Costa", subtitle: "Ana", artwork: ArtworkSpec(urlTemplate: "", backgroundHex: cover)), size = CGSize(width: 700, height: 600)
+        let (window, _, _) = await mount(.detail(header, tracks: [track(1)], more: []), size: size)
+        defer { window.close() }
+        window.window.appearance = NSAppearance(named: .aqua)
+        await window.settle(10)
+        let row = try #require(window.elements.first { $0.label.contains("Canción 1") }), y = window.window.frame.maxY - row.frame.midY
+        let view = try #require(window.window.contentView), bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        let scale = CGFloat(bitmap.pixelsWide) / size.width, palette = try #require(CoverPalette(HexColor(cover), in: .light))
+        var strongest = 1.0
+        for x in Int(630 * scale)..<Int(680 * scale) {
+            for y in Int((y - 8) * scale)..<Int((y + 8) * scale) {
+                guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                strongest = max(strongest, HexColor(red: color.redComponent, green: color.greenComponent, blue: color.blueComponent).contrast(with: palette.background))
+            }
+        }
+        // Son tres puntos pequeños y la copia no da el color exacto: basta con cuál de los dos es.
+        let grey = palette.secondary.contrast(with: palette.background), title = palette.primary.contrast(with: palette.background)
+        #expect(grey >= 4.49 && strongest > 3 && strongest < (grey + title) / 2, "\(strongest), y el gris \(grey)")
+    }
+
     /// Las cabeceras ordenan, dicen cómo está y solo salen donde hay columnas.
     @Test func lasCabecerasDeUnaPlaylistOrdenan() async throws {
         let rows = [("b", "Eva"), ("c", "Ana"), ("a", "Zoe")].map { TrackRow(id: $0.0, title: "Tema \($0.0)", artist: $0.1, album: "Costa", artwork: ArtworkSpec(urlTemplate: "")) }

@@ -64,6 +64,8 @@ Los iconos sobre un álbum oscuro no llegan a 3:1 en ninguna de las dos apps. Ll
 
 Sobre un álbum de color medio, el botón encendido de la cápsula se queda entre 3:1 y 4,5:1: más blanco no se distinguiría de los apagados.
 
+El «…» de las canciones va del gris de la duración; en Música, `808080` en el blanco y `777e8e` en el oscuro. La tabla de Canciones lo lleva en el de énfasis, también como Música.
+
 La estrella, gris en las filas de un álbum con color, es amarilla en la misma Música en la biblioteca por artistas y en la cápsula. En la cápsula solo sale si la canción es favorita, y no se pulsa.
 
 ## Lo que cuesta cambiar de álbum
