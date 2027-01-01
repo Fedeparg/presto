@@ -11,7 +11,10 @@ struct PanelTitlebarRoom: View {
     let root: RootModel
     @Environment(\.textScale) private var textScale
 
-    var body: some View { Room(width: root.isPanelVisible ? root.panelWidth(textScale: textScale) : 0) }
+    /// Con la letra a pantalla completa no se ve el panel, y el hueco le correría el volumen hacia dentro.
+    private var hasRoom: Bool { root.isPanelVisible && !root.isLyricsFullScreen }
+
+    var body: some View { Room(width: hasRoom ? root.panelWidth(textScale: textScale) : 0) }
 
     private struct Room: NSViewRepresentable {
         let width: CGFloat
