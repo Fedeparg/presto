@@ -386,6 +386,36 @@ extension ArtworkPipelineTests {
         #expect(asked.withLock { $0 } == 0)
     }
 
+    /// Lo que pasaba en Álbumes: cada ancho de ventana volvía a bajar las 780 carátulas.
+    @Test("Con una copia en el disco no se baja nada, mida lo que mida el hueco")
+    func aStoredCopyServesEverySize() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "PrestoUITests-\(UUID())")
+        ArtworkPipeline.configure(.init(directory: directory))
+        defer { ArtworkPipeline.configure(); try? FileManager.default.removeItem(at: directory) }
+        let host = "\(UUID()).invalid".lowercased(), artwork = ArtworkSpec(urlTemplate: "https://\(host)/{w}x{h}.jpg", width: 3000, height: 3000)
+        var downloads: [URL] = []
+        ArtworkPipeline.onDownload = { if $0.host() == host { downloads.append($0) } }
+        defer { ArtworkPipeline.onDownload = nil }
+        func request(_ side: CGFloat) throws -> ArtworkRequest { try #require(ArtworkRequest(artwork, size: CGSize(width: side, height: side), scale: 2)) }
+        let disk = try #require(ArtworkPipeline.pipeline.configuration.dataCache)
+        let context = try #require(CGContext(data: nil, width: 640, height: 640, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        let image = try #require(context.makeImage())
+        disk.storeData(try #require(NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [:])), for: try request(200).url.absoluteString)
+
+        for side in [40, 120, 180, 200, 320] as [CGFloat] {
+            let loaded = try await request(side).load()
+            #expect(width(loaded) == Int(side * 2), "reducida al hueco")
+            #expect(try request(side).cachedImage != nil, "la próxima vez sale de la memoria")
+        }
+        #expect(downloads.isEmpty)
+
+        // Mayor que la guardada: se enseña esa y se pide la buena, que aquí no llega.
+        var previews = 0
+        _ = try? await request(500).load { _ in previews += 1 }
+        let larger = try request(500).url
+        #expect(previews == 1 && downloads == [larger])
+    }
+
     @Test("Si la nueva admite tamaño, se pide al del hueco")
     func fillsTheSizeOfARenewedTemplate() async throws {
         let directory = temporary()
@@ -395,7 +425,7 @@ extension ArtworkPipelineTests {
         configure(server, directory: directory) { _ in template }
         // Las que admiten tamaño las baja Nuke: en su disco ya está justo la que toca, y no hace falta red.
         let disk = try #require(ArtworkPipeline.pipeline.configuration.dataCache as? DataCache)
-        disk.storeData(noise(80, 80), for: "https://is1-ssl.example.com/image/thumb/x/80x80bb.jpg")
+        disk.storeData(noise(160, 160), for: "https://is1-ssl.example.com/image/thumb/x/160x160bb.jpg")
         let old = try request(signed("vieja"), side: 40)
         #expect(width(try await old.load()) == 80)
         #expect(server.requests.count == 1, "solo la caducada")

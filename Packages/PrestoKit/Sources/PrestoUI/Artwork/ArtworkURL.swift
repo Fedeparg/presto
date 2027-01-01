@@ -43,6 +43,26 @@ enum ArtworkURL {
         )
     }
 
+    /// Los lados que se piden y se guardan, en píxeles: filas, tarjetas y fichas. Si cada hueco pidiera justo el suyo,
+    /// cada ancho de ventana sería otra dirección y se volvería a bajar todo. Al decodificar se reduce a lo que mide.
+    static let steps = [160, 640, 1280]
+
+    /// El menor escalón que cubre `side`. Más allá del último, que es la foto de un artista a lo ancho, de 640 en 640.
+    static func step(covering side: Int) -> Int {
+        steps.first { $0 >= side } ?? (side + 639) / 640 * 640
+    }
+
+    /// `target` con el lado mayor a `side`. La proporción se ajusta a dieciseisavos, por arriba: redondeando los
+    /// píxeles de cada tamaño de tarjeta, una de 16:9 pediría unas veces 360 de alto y otras 361.
+    static func scaled(_ target: PixelSize, to side: Int) -> PixelSize {
+        let long = max(target.width, target.height, 1)
+        func length(_ value: Int) -> Int {
+            let sixteenths = (Double(value) / Double(long) * 16 - 0.2).rounded(.up)
+            return Int((max(1, sixteenths) / 16 * Double(side)).rounded())
+        }
+        return PixelSize(width: length(target.width), height: length(target.height))
+    }
+
     /// Si la imagen llega ya recortada para llenar el tamaño pedido, en vez de encajada dentro.
     ///
     /// Lo decide el código que sigue a `{w}x{h}`. Comprobado pidiendo tamaños no cuadrados: `bb`
