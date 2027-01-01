@@ -209,6 +209,107 @@ struct AudioServiceTests {
         expect(song, place...place + 4, playing: true)
     }
 
+    nonisolated static let loads = [300, 700, 1300, 2500]
+    nonisolated static let pauses = [10, 50, 100, 200, 300, 600]
+
+    /// Al poner la cola el sistema sigue diciendo que suena, por la canción de antes, y no es que la hayan reproducido desde
+    /// fuera: cuando la nueva cargue hay que callarla, tarde lo que tarde.
+    @Test("Con una sonando se pone otra lista y se pausa mientras carga: no suena ni dice que suena", arguments: loads, pauses)
+    func pausedWhileTheOldOneStillCounts(load: Int, after: Int) async {
+        // Pausar sin más, volver al principio («Detener») y la primera canción, sin nada sonando antes.
+        for (isFirst, goesBack) in [(false, false), (false, true), (true, false), (true, true)] {
+            let clock = ManualClock(), service = FakeService(clock: clock), engine = PlayerEngine(backend: service, clock: clock.engineClock)
+            if !isFirst {
+                engine.play(tracks("ABCDE"))
+                await clock.advance(by: .seconds(6))
+            }
+            service.loadTime = .milliseconds(load)
+            service.clearLog()
+            engine.play(tracks("XYZ"), startingAt: 1)
+            await clock.advance(milliseconds: after)
+            engine.pause()
+            if goesBack { engine.seek(to: 0) }
+            var sounding = 0, shown = 0
+            // Más que cualquier plazo del motor: tampoco puede acabar en un aviso.
+            for _ in 0..<2000 {
+                await clock.advance(milliseconds: 10)
+                if service.isSounding { sounding += 1 }
+                if engine.status != .paused { shown += 1 }
+            }
+            let what: Comment = "primera \(isFirst), al principio \(goesBack): \(service.log)"
+            #expect(sounding == 0 && shown == 0 && engine.failureCount == 0 && !engine.hasPendingOrder, what)
+            #expect(service.log.count { $0.hasPrefix("cola") } == 1 && engine.currentTrack?.id == "Y" && engine.position < 1, what)
+            engine.resume()
+            await clock.advance(by: .seconds(5))
+            #expect(engine.status == .playing && service.isSounding && service.currentTitle?.title == "Y" && engine.failureCount == 0, what)
+        }
+    }
+
+    /// El sistema dice que suena un poco antes de que vuelva la orden: es por ella, no desde fuera.
+    @Test("Pausada mientras carga, suena un momento antes de que vuelva la orden: se calla, y nunca dice que suena", arguments: [true, false])
+    func pausedAndTheOrderReturnsLate(isFirst: Bool) async {
+        if !isFirst { await start() }
+        service.returnTime = .milliseconds(150)
+        engine.play(tracks("XYZ"))
+        await clock.advance(milliseconds: 100)
+        engine.pause()
+        for _ in 0..<400 {
+            await clock.advance(milliseconds: 10)
+            #expect(engine.status == .paused)
+        }
+        #expect(service.heard.last == "X" && !service.isSounding && engine.failureCount == 0)
+    }
+
+    @Test("Pausar mientras carga y reanudar: lo que se haga después desde fuera se recoge en el acto")
+    func resumedAfterPausingWhileLoading() async {
+        engine.play(tracks("ABC"))
+        await clock.advance(milliseconds: 100)
+        engine.pause()
+        await clock.advance(milliseconds: 100)
+        engine.resume()
+        await settle()
+        #expect(engine.status == .playing)
+        service.changeOutside(by: 1)
+        await clock.advance(milliseconds: 50)
+        #expect(engine.currentTrack?.id == "B" && engine.status == .playing)
+    }
+
+    /// Las teclas, los auriculares o el Centro de Control, justo después de la pausa, mientras carga o mucho después.
+    @Test("Pausar mientras carga y reproducir desde fuera: suena, y lo dice", arguments: loads, [0, 20, 200, 700, 3000])
+    func externalPlayAfterPausingWhileLoading(load: Int, after: Int) async {
+        for goesBack in [false, true] {
+            let clock = ManualClock(), service = FakeService(clock: clock), engine = PlayerEngine(backend: service, clock: clock.engineClock)
+            engine.play(tracks("ABCDE"))
+            await clock.advance(by: .seconds(6))
+            service.loadTime = .milliseconds(load)
+            service.clearLog()
+            engine.play(tracks("XYZ"), startingAt: 1)
+            await clock.advance(milliseconds: 100)
+            engine.pause()
+            if goesBack { engine.seek(to: 0) }
+            await clock.advance(milliseconds: after)
+            Task { try? await service.sendPlay() }
+            await clock.advance(by: .seconds(6))
+            let what: Comment = "al principio \(goesBack): \(service.log)"
+            #expect(engine.status == .playing && service.isSounding && engine.currentTrack?.id == "Y" && engine.failureCount == 0, what)
+            #expect(service.log.count { $0.hasPrefix("cola") } == 1 && abs(engine.position - service.elapsed) < 0.1, what)
+        }
+    }
+
+    /// Si el sistema dice que suena desde que se lo piden, aunque esté cargando, al volver la orden ya no se calla.
+    @Test("Reproducir desde fuera mientras carga, y el sistema lo dice en el acto: no se calla al acabar de cargar")
+    func externalPlayShownWhileLoading() async {
+        engine.play(tracks("ABC"))
+        await clock.advance(milliseconds: 100)
+        engine.pause()
+        await clock.advance(milliseconds: 300)
+        service.showPlaying()
+        await clock.advance(milliseconds: 500)
+        #expect(engine.status == .playing)
+        await clock.advance(by: .seconds(3))
+        #expect(engine.status == .playing && service.isSounding && engine.failureCount == 0)
+    }
+
     enum SeekWhileLoading: CaseIterable { case playing, prepared, resumed, twice, replaced, paused, thenPaused, preparedAndPaused }
 
     @Test("Mover la barra antes de que la cola esté cargada, si el sistema no hace caso: acaba en el sitio pedido", arguments: SeekWhileLoading.allCases, [true, false])
