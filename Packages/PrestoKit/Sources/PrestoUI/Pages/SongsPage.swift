@@ -5,7 +5,8 @@ import SwiftUI
 ///
 /// No es `Table`, que al recorrerla perdía la cuarta parte de los fotogramas: cada una de sus celdas es una vista entera. Aquí
 /// las canciones van dibujadas de unas pocas en unas pocas (`SongBlock`) y lo que se pulsa es una sola pieza que está donde
-/// esté el ratón (`SongHands`). Las cifras, en `docs/fases/fase-10-tabla-canciones.md`.
+/// esté el ratón (`SongHands`). Tampoco es una lista perezosa, que no suelta lo que ya ha montado: los dibujos son los que
+/// caben en la ventana y pocos más, y al desplazarse los que salen por un lado entran por el otro. Las cifras, en `docs/fases/fase-10-tabla-canciones.md`.
 struct SongsPage: View {
     let title: String
     let tracks: [TrackRow]
@@ -14,33 +15,34 @@ struct SongsPage: View {
     @Environment(RootModel.self) private var root
     @Environment(\.pageLayout) private var layout
     @Environment(\.textScale) private var textScale
+    @Environment(\.accessibilityVoiceOverEnabled) private var usesVoiceOver
+    @Environment(\.accessibilitySwitchControlEnabled) private var usesSwitchControl
     @PlayerClearance private var playerClearance
     @State private var place = SongPlace()
     @State private var position: ScrollPosition
+    /// Los anchos que se han cambiado. Vacío: llenan la página.
+    @State private var chosen: [ListSort.Field: CGFloat]
 
     init(title: String, tracks: [TrackRow], page: PageModel) {
         (self.title, self.tracks, self.page) = (title, tracks, page)
         _position = State(initialValue: page.scrollOffset > 0 ? ScrollPosition(y: page.scrollOffset) : ScrollPosition())
+        _chosen = State(initialValue: SongWidths(defaults: page.memory.defaults).load())
     }
 
     var body: some View {
         let _ = BodyCount.add("SongsPage")
-        let columns = SongColumns(width: layout.width, scale: textScale, showsPlays: page.songPlays?.isKnown == true)
+        let columns = SongColumns(width: layout.width, scale: textScale, showsPlays: page.songPlays?.isKnown == true, chosen: chosen)
         ScrollView(.vertical) {
-            LazyVStack(spacing: 0) {
-                ForEach(0..<SongBlock.count(tracks.count), id: \.self) { block in
-                    let rows = SongBlock.rows(block, of: tracks.count)
-                    SongBlock(first: rows.lowerBound, tracks: Array(tracks[rows]), columns: columns, page: page, root: root, place: place)
-                        .frame(height: CGFloat(rows.count) * columns.rowHeight)
-                }
-            }
-            .overlay(alignment: .topLeading) { SongHandsLayer(tracks: tracks, columns: columns, page: page, place: place) }
+            rows(columns)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+                .frame(height: CGFloat(tracks.count) * columns.rowHeight, alignment: .topLeading)
+                .overlay(alignment: .topLeading) { SongHandsLayer(tracks: tracks, columns: columns, page: page, place: place) }
         }
         .contentMargins(.bottom, playerClearance, for: .scrollContent)
         .scrollEdgeEffectHidden(true, for: .top)
         .scrollPosition($position)
         .onScrollGeometryChange(for: SongPlace.Sight.self) {
-            SongPlace.Sight(offset: $0.contentOffset.y + $0.contentInsets.top, height: $0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom)
+            SongPlace.Sight(offset: $0.contentOffset.y + $0.contentInsets.top, height: $0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom, covered: $0.contentInsets.bottom)
         } action: { old, new in
             // Las primeras medidas llegan antes de recuperar la posición y la pisarían.
             if place.isTracking { page.scrollOffset = max(0, new.offset) }
@@ -48,7 +50,7 @@ struct SongsPage: View {
         }
         .onContinuousHover(coordinateSpace: .global) { place.hover($0) }
         .background { WindowAnchor(place: place) }
-        .safeAreaInset(edge: .top, spacing: 0) { if !tracks.isEmpty { SongHeader(columns: columns, page: page) } }
+        .safeAreaInset(edge: .top, spacing: 0) { if !tracks.isEmpty { SongHeader(columns: columns, page: page, resize: resize) } }
         // Las columnas van de izquierda a derecha, que es como se dibujan.
         .environment(\.layoutDirection, .leftToRight)
         .overlay { if tracks.isEmpty { EmptyListNotice(page: page).centeredAbovePlayer() } }
@@ -58,14 +60,36 @@ struct SongsPage: View {
         .onChange(of: page.arrangements) {
             if !page.request.isFiltering, let selected = page.selectedTrack { reveal(selected, centered: true) } else { position.scrollTo(y: 0) }
         }
-        .onChange(of: tracks.count, initial: true) { place.count = tracks.count }
-        .onChange(of: columns.rowHeight, initial: true) { place.rowHeight = columns.rowHeight }
+        .onChange(of: [CGFloat(tracks.count), columns.rowHeight], initial: true) { place.measure(count: tracks.count, rowHeight: columns.rowHeight) }
         .onAppear {
             place.appear(root: root, page: page)
             root.source.loadPlays()
-            AfterCommit.run { place.isTracking = true }
+            AfterCommit.run { place.track() }
         }
         .onDisappear { place.disappear() }
+    }
+
+    @ViewBuilder private func rows(_ columns: SongColumns) -> some View {
+        if usesVoiceOver || usesSwitchControl {
+            // VoiceOver avanza de un elemento al siguiente, y lo que no está puesto no existe para él: la perezosa va poniendo más.
+            LazyVStack(spacing: 0) {
+                ForEach(0..<SongBlock.count(tracks.count), id: \.self) { SongBlock(slot: SongSlot(block: $0), tracks: tracks, columns: columns, page: page, root: root, place: place) }
+            }
+        } else {
+            ZStack(alignment: .topLeading) {
+                ForEach(place.slots) { slot in
+                    SongBlock(slot: slot, tracks: tracks, columns: columns, page: page, root: root, place: place)
+                        .modifier(SongSlotPlace(slot: slot, height: CGFloat(SongBlock.size) * columns.rowHeight))
+                }
+            }
+        }
+    }
+
+    /// - Parameter isDone: se ha soltado. Hasta entonces no se guarda.
+    private func resize(_ widths: [ListSort.Field: CGFloat], isDone: Bool) {
+        // Las que ahora no caben conservan el suyo.
+        chosen = widths.isEmpty ? [:] : chosen.merging(widths) { $1 }
+        if isDone { SongWidths(defaults: page.memory.defaults).save(chosen) }
     }
 
     private func reveal(_ row: Int, centered: Bool = false) {
@@ -85,14 +109,20 @@ final class SongPlace {
         var offset: CGFloat = 0
         /// Lo que se ve entre la cabecera y la cápsula.
         var height: CGFloat = 0
+        /// Y lo que tapa la cápsula, que también se ve por detrás.
+        var covered: CGFloat = 0
     }
 
     /// La fila con el ratón encima. Mientras la tabla se mueve, ninguna.
     private(set) var pointed: Int?
 
-    @ObservationIgnored var count = 0
-    @ObservationIgnored var rowHeight: CGFloat = 24
-    @ObservationIgnored var isTracking = false
+    /// Los dibujos que hay puestos. Solo cambia al cambiar el alto de la ventana; al desplazarse cambia lo que lleva cada uno.
+    private(set) var slots: [SongSlot] = []
+
+    @ObservationIgnored private(set) var count = 0
+    @ObservationIgnored private(set) var rowHeight: CGFloat = 24
+    /// La página ya se ha visto: su posición se apunta, y se dibuja también lo de los lados.
+    @ObservationIgnored private(set) var isTracking = false
     @ObservationIgnored private(set) var sight = Sight()
     /// Dónde está el principio de la tabla, en la ventana. Se apunta en cada paso, sin avisar a nadie.
     @ObservationIgnored nonisolated(unsafe) var origin = CGPoint.zero
@@ -123,8 +153,36 @@ final class SongPlace {
         leave()
     }
 
+    func track() {
+        isTracking = true
+        fill()
+    }
+
+    func measure(count: Int, rowHeight: CGFloat) {
+        (self.count, self.rowHeight) = (count, rowHeight)
+        fill()
+    }
+
+    /// Los trozos que se ven y un par por cada lado, de uno en uno: con más se abre más tarde y se ocupa más, y avanzando de
+    /// varios en varios cada salto cuesta un parón. Las cifras, en el documento.
+    private func fill() {
+        let height = CGFloat(SongBlock.size) * rowHeight, total = SongBlock.count(count)
+        // Antes de medir la página, los de una ventana corriente. Los de los lados, cuando ya se ve.
+        let visible = Int(((sight.height > 0 ? sight.height + sight.covered : 800) / height).rounded(.up)) + 1, spare = isTracking ? Self.spare : 0
+        let needed = min(total, visible + 2 * spare), first = max(0, min(Int(max(0, sight.offset) / height) - spare, total - needed)), window = first..<(first + needed)
+        // Los que ya están en su sitio no se tocan; los que se han quedado fuera se llevan los que faltan.
+        let present = Set(slots.map(\.block))
+        var missing = window.filter { !present.contains($0) }[...]
+        let free = slots.filter { !window.contains($0.block) }
+        for slot in free { if let block = missing.popFirst() { slot.block = block } }
+        if !missing.isEmpty { slots += missing.map(SongSlot.init) } else if slots.count > needed { slots.removeAll { !window.contains($0.block) } }
+    }
+
+    private static let spare = 2
+
     func look(_ new: Sight, hasMoved: Bool) {
         sight = new
+        fill()
         guard hasMoved else { return }
         MotionSettings.shared.scrolled()
         leave()
@@ -204,6 +262,21 @@ final class SongPlace {
     }
 }
 
+/// Un dibujo de los puestos, y el trozo que lleva ahora.
+@MainActor
+@Observable
+final class SongSlot: Identifiable {
+    fileprivate(set) var block: Int
+    init(block: Int) { self.block = block }
+}
+
+private struct SongSlotPlace: ViewModifier {
+    let slot: SongSlot
+    let height: CGFloat
+
+    func body(content: Content) -> some View { content.offset(y: CGFloat(slot.block) * height) }
+}
+
 private struct WindowAnchor: NSViewRepresentable {
     let place: SongPlace
 
@@ -227,7 +300,8 @@ struct SongBlock: View {
     /// Cuántas: menos vistas que poner al desplazarse, y sin repintar de más al elegir una.
     static let size = 4
 
-    let first: Int
+    let slot: SongSlot
+    /// Todas.
     let tracks: [TrackRow]
     let columns: SongColumns
     let page: PageModel
@@ -237,10 +311,12 @@ struct SongBlock: View {
     @State private var voice = SongVoices.Ticket()
 
     static func count(_ rows: Int) -> Int { (rows + size - 1) / size }
-    static func rows(_ block: Int, of count: Int) -> Range<Int> { block * size..<min(count, (block + 1) * size) }
+    static func rows(_ block: Int, of count: Int) -> Range<Int> { min(count, block * size)..<min(count, (block + 1) * size) }
 
     var body: some View {
         let _ = BodyCount.add("SongBlock")
+        // Al quitar canciones, un trozo puede quedarse sin ninguna antes de que se recoloquen.
+        let rows = Self.rows(slot.block, of: self.tracks.count), first = rows.lowerBound, tracks = Array(self.tracks[rows])
         let source = root.source, selection = page.selection, plays = columns[.plays] == nil ? nil : page.songPlays
         let looks = tracks.enumerated().map { index, track in
             let row = first + index
@@ -261,7 +337,7 @@ struct SongBlock: View {
                 }
             }
             .overlay {
-                if voice.isReady {
+                if voice.block == slot.block {
                     VStack(spacing: 0) {
                         ForEach(tracks.indices, id: \.self) { index in
                             SongVoice(track: tracks[index], row: first + index, plays: looks[index].plays, page: page).equatable()
@@ -271,7 +347,8 @@ struct SongBlock: View {
                     .allowsHitTesting(false)
                 }
             }
-            .onAppear { place.voices.add(voice) }
+            .frame(height: CGFloat(tracks.count) * columns.rowHeight)
+            .onChange(of: slot.block, initial: true) { place.voices.add(voice, for: slot.block) }
             .onDisappear { place.voices.remove(voice) }
             .onChange(of: tracks.map(\.id), initial: true) {
                 for (index, track) in tracks.enumerated() { source.loadFavorite(of: track, at: first + index, in: page.route) }
@@ -475,19 +552,23 @@ private extension View {
 final class SongVoices {
     @MainActor
     @Observable
-    final class Ticket { fileprivate(set) var isReady = false }
+    final class Ticket {
+        /// El trozo que los tiene puestos.
+        fileprivate(set) var block: Int?
+    }
 
-    private var waiting: [Ticket] = []
+    private var waiting: [(ticket: Ticket, block: Int)] = []
     private var lastEntry = ContinuousClock.now
     private var task: Task<Void, Never>?
 
-    func add(_ ticket: Ticket) {
-        guard !ticket.isReady else { return }
+    func add(_ ticket: Ticket, for block: Int) {
+        remove(ticket)
+        guard ticket.block != block else { return }
         if CardHands.shared.areNeeded {
-            ticket.isReady = true
+            ticket.block = block
             return
         }
-        waiting.append(ticket)
+        waiting.append((ticket, block))
         lastEntry = .now
         guard task == nil else { return }
         task = Task { [weak self] in
@@ -495,7 +576,7 @@ final class SongVoices {
         }
     }
 
-    func remove(_ ticket: Ticket) { waiting.removeAll { $0 === ticket } }
+    func remove(_ ticket: Ticket) { waiting.removeAll { $0.ticket === ticket } }
 
     /// - Returns: si queda alguno.
     private func advance() -> Bool {
@@ -503,7 +584,10 @@ final class SongVoices {
             task = nil
             return false
         }
-        if ContinuousClock.now - lastEntry >= GridPace.calm { waiting.removeFirst().isReady = true }
+        if ContinuousClock.now - lastEntry >= GridPace.calm {
+            let next = waiting.removeFirst()
+            next.ticket.block = next.block
+        }
         return true
     }
 }
@@ -544,6 +628,10 @@ struct SongHeader: View {
     let columns: SongColumns
     /// La página que se ordena. Sin ella (el esqueleto), solo son los títulos.
     var page: PageModel?
+    var resize: (_ widths: [ListSort.Field: CGFloat], _ isDone: Bool) -> Void = { _, _ in }
+
+    /// Cómo estaban al empezar a arrastrar: cada paso se cuenta desde ahí.
+    @State private var before: SongColumns?
 
     var body: some View {
         let height = SongColumns.headerHeight(columns.scale)
@@ -555,6 +643,7 @@ struct SongHeader: View {
             }
             ForEach(columns.columns, id: \.field) { column in divider.frame(height: height).offset(x: column.x) }
             if let last = columns.columns.last { divider.frame(height: height).offset(x: last.x + last.width) }
+            if page != nil { ForEach(columns.columns, id: \.field) { column in handle(column).frame(width: Self.grip, height: height).offset(x: column.x + column.width - Self.grip / 2) } }
         }
         .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .topLeading)
         .overlay(alignment: .bottom) { Rectangle().fill(.separator).frame(height: 1) }
@@ -565,6 +654,28 @@ struct SongHeader: View {
 
     private var divider: some View { Rectangle().fill(.separator).frame(width: 1).padding(.vertical, 5).allowsHitTesting(false) }
 
+    private static let grip: CGFloat = 9
+
+    /// La raya de la derecha de una columna, que se arrastra para cambiarle el ancho. Con doble clic, todas como al principio.
+    private func handle(_ column: SongColumns.Column) -> some View {
+        Color.clear
+            .contentShape(Rectangle())
+            .pointerStyle(.columnResize)
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { drag in
+                        if before == nil { before = columns }
+                        if let before { resize(before.resized(column.field, by: drag.translation.width), false) }
+                    }
+                    .onEnded { drag in
+                        if let before { resize(before.resized(column.field, by: drag.translation.width), true) }
+                        before = nil
+                    }
+            )
+            .simultaneousGesture(TapGesture(count: 2).onEnded { resize([:], true) })
+            .accessibilityHidden(true)
+    }
+
     @ViewBuilder private func title(_ column: SongColumns.Column) -> some View {
         let sort = page?.shownSort.flatMap { $0.field == column.field ? $0 : nil }
         if let page {
@@ -574,6 +685,14 @@ struct SongHeader: View {
                 .accessibilityLabel("\(L10n.sortBy.text) \(column.field.title.text)")
                 .accessibilityInputLabels([Text(verbatim: column.field.title.text)])
                 .accessibilityValue(sort?.direction.text ?? "")
+                // El ancho, sin el ratón.
+                .accessibilityAdjustableAction { direction in
+                    switch direction {
+                    case .increment: resize(columns.resized(column.field, by: 20 * columns.scale), true)
+                    case .decrement: resize(columns.resized(column.field, by: -20 * columns.scale), true)
+                    default: break
+                    }
+                }
         } else {
             label(column, nil)
         }

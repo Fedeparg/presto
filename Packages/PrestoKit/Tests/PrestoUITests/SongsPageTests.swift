@@ -99,7 +99,7 @@ struct SongsPageTests {
 
     private func place(offset: CGFloat = 0) -> SongPlace {
         let place = SongPlace()
-        (place.count, place.rowHeight) = (1000, 24)
+        place.measure(count: 1000, rowHeight: 24)
         place.look(.init(offset: offset, height: 480), hasMoved: false)
         place.origin = CGPoint(x: 200, y: 80 - offset)
         return place
@@ -122,6 +122,38 @@ struct SongsPageTests {
         #expect(place.offset(toSee: 500, centered: true) == CGFloat(500 * 24 + 12 - 240))
         #expect(place.offset(toSee: 0, centered: true) == 0)
         #expect(place.offset(toSee: 999, centered: true) == CGFloat(24_000 - 480))
+    }
+
+    /// Los dibujos puestos son siempre los mismos y cubren lo que se ve, con algo de margen.
+    @Test func losDibujosSeReutilizan() {
+        let place = place()
+        #expect(place.slots.count == 6, "al abrir, solo los que se ven")
+        place.track()
+        let slots = place.slots
+        for offset in stride(from: CGFloat(0), through: 23_520, by: 208) {
+            let before = slots.map(\.block)
+            place.look(.init(offset: offset, height: 480), hasMoved: false)
+            let shown = Set(slots.map(\.block)), needed = Int(offset / 96)...Int(min(23_999, offset + 479) / 96)
+            #expect(place.slots.elementsEqual(slots) { $0 === $1 } && shown.count == slots.count && needed.allSatisfy(shown.contains), "\(offset)")
+            #expect(zip(before, slots).count { $0 != $1.block } <= 3, "solo cambian los que salen")
+        }
+        #expect(slots.count <= 10)
+        place.measure(count: 3, rowHeight: 24)
+        #expect(place.slots.map(\.block) == [0])
+        place.measure(count: 0, rowHeight: 24)
+        #expect(place.slots.isEmpty)
+    }
+
+    /// Al saltar, lo que hay que ver está puesto en la misma pasada: si no, se vería un hueco.
+    @Test func alSaltarNoQuedaHueco() async throws {
+        let (mounted, _, _) = mount()
+        defer { mounted.close() }
+        #expect(await mounted.until { !source.askedTracks.isEmpty })
+        let scroll = try #require(mounted.views(NSScrollView.self).first), asked = source.askedTracks.count
+        scroll.contentView.scroll(to: CGPoint(x: 0, y: 3000 - scroll.contentInsets.top))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        mounted.window.contentView?.layoutSubtreeIfNeeded()
+        #expect(Set(source.askedTracks.dropFirst(asked)).isSuperset(of: (126..<145).map(String.init)))
     }
 
     @Test func losTrozosTienenTodasLasFilas() {

@@ -29,4 +29,21 @@ struct SongColumnsTests {
         }
         #expect(fields(SongColumns(width: 420, scale: 1, showsPlays: true)).contains(.artist))
     }
+
+    /// Como en Música: cambiar una no mueve las demás, y lo que sobra queda a la derecha.
+    @Test func cambiarUnaNoCambiaLasDemás() {
+        let before = SongColumns(width: 1100, scale: 1, showsPlays: true)
+        let widths = before.resized(.artist, by: -60)
+        let after = SongColumns(width: 1100, scale: 1, showsPlays: true, chosen: widths)
+        for column in after.columns { #expect(column.width == (before[column.field]?.width ?? 0) - (column.field == .artist ? 60 : 0), "\(column.field)") }
+        #expect(end(after) == end(before) - 60)
+        #expect(before.resized(.time, by: -500)[.time] == SongColumns.minimum(.time, 1))
+    }
+
+    @Test func seRecuerdan() {
+        let defaults = UserDefaults.temporary()
+        #expect(SongWidths(defaults: defaults).load().isEmpty)
+        SongWidths(defaults: defaults).save([.title: 300, .plays: 52])
+        #expect(SongWidths(defaults: defaults).load() == [.title: 300, .plays: 52])
+    }
 }
