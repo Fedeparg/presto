@@ -114,6 +114,17 @@ struct NowPlayingMotionTests {
         #expect(await stage.mounted.until { stage.motion.sheet == nil })
     }
 
+    /// SwiftUI puede repintar en el mismo aviso: tiene que encontrarse la etapa nueva, y no la que había.
+    @Test func whoeverIsToldOfAStageAlreadyFindsIt() {
+        final class Seen: @unchecked Sendable { var stages: [NowPlayingMotion.Stage] = [] }
+        let motion = NowPlayingMotion(), seen = Seen()
+        for isShown in [true, false] {
+            withObservationTracking { _ = motion.covers } onChange: { MainActor.assumeIsolated { seen.stages.append(motion.stage) } }
+            motion.show(isShown, reducesMotion: true) {}
+        }
+        #expect(seen.stages == [.open, .closed])
+    }
+
     @Test func changingYourMindTurnsItAround() async throws {
         let stage = try #require(await Stage()), root = stage.root
         defer { stage.mounted.close() }

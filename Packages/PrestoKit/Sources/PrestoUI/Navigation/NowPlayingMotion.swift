@@ -12,7 +12,19 @@ import SwiftUI
 final class NowPlayingMotion {
     enum Stage { case closed, rising, open, falling }
 
-    private(set) var stage = Stage.closed
+    /// Se avisa con ella ya puesta. `@Observable` avisa antes, y SwiftUI, si tiene otra transacción pendiente, repinta en ese
+    /// momento: lo de debajo se quedaba con la etapa anterior, y el volumen, corrido lo que mide el panel.
+    private(set) var stage: Stage {
+        get {
+            access(keyPath: \.stage)
+            return current
+        }
+        set {
+            current = newValue
+            withMutation(keyPath: \.stage) {}
+        }
+    }
+    @ObservationIgnored private var current = Stage.closed
 
     /// Existe, aunque se esté yendo.
     var isMounted: Bool { stage != .closed }

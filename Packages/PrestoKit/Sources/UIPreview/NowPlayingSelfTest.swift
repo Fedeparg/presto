@@ -140,6 +140,9 @@ enum NowPlayingSelfTest {
         SelfTest.check("a medio camino vuelve sin llegar arriba ni saltar (\(highest) de \(before.height))", highest > 0 && highest < before.height && isSorted(edges[...turn].reversed()) && isSorted(Array(edges[turn...])) && edges.last == before.height)
     }
 
+    /// Cómo queda abierta la primera vez, sin ningún panel.
+    private static var open: Rows?
+
     private static func check(_ shots: [Shot], isOpening: Bool, _ name: String, _ round: Int) {
         save(shots, "\(name)-\(round)")
         // Lo que había al abrir, y lo que queda al cerrar: por encima del borde de la hoja, nada puede ser distinto.
@@ -149,7 +152,10 @@ enum NowPlayingSelfTest {
         SelfTest.check("\(name): la hoja va de un borde al otro sin saltos ni nada suelto", isSorted(isOpening ? edges.reversed() : edges) && edges.first == starts && edges.last == page.height - starts)
         if edges.last != page.height - starts || !isSorted(isOpening ? edges.reversed() : edges) { print("    \(zip(shots, edges).map { "\(Int($0.at * 1000)):\($1)" }.joined(separator: " "))") }
         if let moved = zip(shots, edges).first(where: { $1 != starts })?.0 { latencies[name, default: []].append(moved.at) }
-        guard isOpening, let arrived = shots.first(where: { $0.at > 0.8 }), let last = shots.last else { return }
+        guard isOpening, let end = shots.last.map({ Rows($0.image) }) else { return }
+        // Con un panel debajo o sin él, arriba queda lo mismo: el volumen no se corre.
+        if let open { SelfTest.check("\(name): los controles de arriba quedan en su sitio", end.edge(against: open) > 60) } else { open = end }
+        guard let arrived = shots.first(where: { $0.at > 0.8 }), let last = shots.last else { return }
         // Al llegar, sus controles pasan de la hoja a la barra de título.
         SelfTest.check("\(name): al llegar no cambia nada de la barra de título", Rows(arrived.image).edge(against: Rows(last.image)) > 60)
     }
