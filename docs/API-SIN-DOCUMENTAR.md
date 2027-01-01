@@ -20,8 +20,8 @@ Puede cambiar sin aviso: si algo deja de ir, se repite la sonda.
 | Emisora por su id construido | `GET /v1/catalog/{sf}/stations/ra.{id de la canción o del artista}` | | 200 | 0,2 s | | No doc. |
 | Créditos | `GET /v1/catalog/{sf}/songs/{id}/credits` | | 200, grupos | 0,2 s | | No doc. |
 | Créditos junto a la canción | `GET /v1/catalog/{sf}/songs/{id}?include=credits` | | 200 | 0,2 s | | No doc. |
-| Sugerir menos | `PUT /v1/me/ratings/songs/{id}` | `{"type":"rating","attributes":{"value":-1}}` | 200, con la valoración | 0,2 s | 0,2 s | DOC |
-| Deshacerlo | `DELETE /v1/me/ratings/songs/{id}` | | 204 | 0,2 s | 0,2 s | DOC |
+| Sugerir menos | `PUT /v1/me/ratings/songs/{id}`, también `albums` y `playlists` | `{"type":"rating","attributes":{"value":-1}}` | 200, con la valoración | 0,2 s | 0,2 s | DOC |
+| Deshacerlo | `DELETE /v1/me/ratings/songs/{id}`, y lo mismo | | 204 | 0,2 s | 0,2 s | DOC |
 | Leer la valoración | `GET /v1/me/ratings/songs?ids={id}` | | 200; sin valoración, `data` vacío | 0,2 s | | DOC |
 | Añadir un vídeo | `POST /v1/me/library?ids[music-videos]={id}&representation=ids` | | 200, con su `i.…` | 0,7 s | 0,6 s | DOC |
 | Quitar un vídeo | `DELETE /v1/me/library/music-videos/{i.…}` | | 204 | 0,4 s | 0,3 s | No doc. |
@@ -59,8 +59,8 @@ biblioteca.
 `roleNames[]` y, a veces, `artwork`. El título ya viene traducido según `l=` y en mayúsculas. **No hace falta el token de
 usuario**: contesta lo mismo con él y sin él, al contrario que la letra. Las 150 canciones preguntadas tenían créditos.
 
-**Sugerir menos.** No mete la canción en la biblioteca. De una en una y sin valoración, `GET …/ratings/songs/{id}`
-contesta 404.
+**Sugerir menos.** Igual en canciones, álbumes y playlists del catálogo (probado el 1-1-2027): no los mete en la
+biblioteca, y de uno en uno y sin valoración, `GET …/ratings/{clase}/{id}` contesta 404.
 
 **Vídeos.** Mientras estuvo, en la cuenta solo cambió la lista de vídeos: ni canciones, ni álbumes, ni artistas. Era un
 vídeo sin álbum y de artistas que ya estaban. Al quitarlo, su `i.…` pasa a contestar 404.
@@ -94,7 +94,7 @@ deshacer el cambio en pantalla conviene mirar si sigue en la lista.
 | `PATCH …/pins/{id}?action=play\|shuffle` | Presto ignora esa acción |
 | Borrar algo que está fijado | Podía dejar un fijado sin dueño |
 | Borrar una carpeta con playlists dentro | Según Apple, en Música se borran también. Presto debería vaciarla antes |
-| «Sugerir menos» en álbumes y playlists, y sobre un favorito | Apple lo documenta para los dos, pero solo se ha probado una canción sin valoración. La parte `sugerir-menos` de la sonda ya prueba los tres |
+| «Sugerir menos» sobre un favorito | Solo se ha probado en lo que no tenía valoración |
 | Quitar un vídeo con álbum, o el único de su artista | Quitar lo último de un álbum puede dejarlo vacío en la lista (`fases/fase-5-letras.md`) |
 | Qué contesta una canción sin créditos | No ha salido ninguna en las listas. Según terceros, 404 |
 | Que la emisora suene | La sonda no reproduce nada |

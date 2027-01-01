@@ -123,8 +123,8 @@ El contenido de cada menú está en `Support/MenuBar.swift`, y el de «Canción�
 - El orden de lo que no tiene captura.
 - Los textos en español frente a los de Música: las capturas están en inglés. «Mostrar álbum en la biblioteca», «Mostrar en Apple Music» y los «Compartir …» son traducción nuestra.
 - Los submenús de Música: en las capturas están cerrados. Los de Presto se quedan como estaban, con sus iconos.
-- «Sugerir menos» en álbumes y playlists con una cuenta: `Scripts/api-probe.sh --contra-mi-cuenta sugerir-menos` lo pone y lo quita en una canción, un álbum y una playlist que no estén en la biblioteca ni tengan valoración, y comprueba que queda como estaba.
-- Nada se ha probado con una cuenta. Que la dirección `music.apple.com/{país}/station/{id}` abre la emisora se ha visto con una pública (Apple Music 1), no con una personal.
+- «Sugerir menos» sí se ha probado con una cuenta: la parte `sugerir-menos` de la sonda lo puso y lo quitó en una canción, un álbum y una playlist, y todo quedó como estaba. Falta hacerlo desde el menú.
+- Lo demás no se ha probado con una cuenta. Que la dirección `music.apple.com/{país}/station/{id}` abre la emisora se ha visto con una pública (Apple Music 1), no con una personal.
 - El menú de la app real, con los ojos y con VoiceOver.
 - «Enter Full Screen»: la pone macOS al final de «View» y en segundo plano no sale.
 - Pulsar los atajos nuevos con la ventana delante: el autotest los manda con la app detrás, también ⌘. con un diálogo abierto.
