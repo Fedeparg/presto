@@ -281,7 +281,8 @@
 "info.no" = "No";
 
 /* Phase 9: keep playing when the queue ends */
-"queue.autoplay" = "Autoplay";
+"queue.autoplay" = "AutoPlay";
+"queue.autoplayNote" = "Similar songs will play";
 
 /* Botones de una página que no se ha podido cargar. */
 "action.openPrestoSettings" = "Open Presto Settings";

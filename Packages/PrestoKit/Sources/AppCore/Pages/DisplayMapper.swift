@@ -13,7 +13,8 @@ enum DisplayMapper {
         return ArtworkSpec(urlTemplate: artwork.urlTemplate, width: artwork.width, height: artwork.height, backgroundHex: artwork.bgColor)
     }
 
-    /// Dónde buscar su carátula en movimiento. Lo de la biblioteca, si está en el catálogo.
+    /// Dónde buscar su carátula en movimiento. Lo de la biblioteca, si está en el catálogo. La de un álbum solo se
+    /// mueve al abrirlo, como en Música: su tarjeta no la lleva.
     private static func motion(_ album: Album) -> MotionSource? {
         MotionSource(.album, catalogID: album.type.isLibrary ? album.catalog?.data.first?.id ?? album.playParams?.catalogId : album.id)
     }
@@ -34,7 +35,7 @@ enum DisplayMapper {
         switch resource {
         case .album(let album):
             guard !album.isReference else { return nil }
-            return MediaCard(id: album.id, title: album.name, subtitle: album.artistName.nilIfEmpty, artwork: artwork(album.artwork), isExplicit: album.contentRating == .explicit, route: .album(id: album.id, library: album.type.isLibrary), motion: motion(album))
+            return MediaCard(id: album.id, title: album.name, subtitle: album.artistName.nilIfEmpty, artwork: artwork(album.artwork), isExplicit: album.contentRating == .explicit, route: .album(id: album.id, library: album.type.isLibrary))
         case .playlist(let playlist):
             guard !playlist.isReference else { return nil }
             return MediaCard(id: playlist.id, title: playlist.name, subtitle: (playlist.curatorName ?? playlist.catalog?.data.first?.curatorName)?.nilIfEmpty, artwork: artwork(playlist.artwork), route: .playlist(id: playlist.id, library: playlist.type.isLibrary), motion: motion(playlist))
@@ -49,7 +50,7 @@ enum DisplayMapper {
             guard !song.isReference else { return nil }
             return MediaCard(id: song.id, title: song.name, subtitle: song.artistName.nilIfEmpty, artwork: artwork(song.artwork), isExplicit: song.contentRating == .explicit, playable: track(resource, showsArtwork: true, showsNumber: false).map(Playable.track))
         case .musicVideo(let video):
-            return MediaCard(id: video.id, title: video.name, subtitle: video.artistName.nilIfEmpty, artwork: artwork(video.artwork), isExplicit: video.contentRating == .explicit, playable: playable(video))
+            return MediaCard(id: video.id, title: video.name, subtitle: video.artistName.nilIfEmpty, artwork: artwork(video.artwork), shape: .wide, isExplicit: video.contentRating == .explicit, playable: playable(video))
         case .curator(let curator):
             guard !curator.isReference else { return nil }
             // Las categorías se llaman «Apple Music Dance»; su nombre corto es «Dance».
@@ -251,7 +252,7 @@ enum DisplayMapper {
         }
         guard let route = card.route ?? album.map({ .album(id: $0.id, library: $0.type.isLibrary) }) else { return nil }
         return SidebarPin(
-            id: card.id, title: card.title, artwork: card.artwork, shape: card.shape, route: route,
+            id: card.id, title: card.title, artwork: card.artwork, shape: card.shape == .circle ? .circle : .square, route: route,
             track: card.route == nil ? track(resource, showsArtwork: true, showsNumber: false) : nil
         )
     }

@@ -102,7 +102,7 @@ public struct MediaCard: Identifiable, Hashable, Sendable {
     public var playable: Playable?
     /// Antetítulo de una tarjeta destacada, p. ej. «PLAYLIST ACTUALIZADA».
     public var badge: String?
-    /// De dónde sacar la carátula en movimiento. `nil` si no se anima.
+    /// De dónde sacar la carátula en movimiento. `nil` si no se anima, como las de los álbumes.
     public var motion: MotionSource?
     /// `false` en una tarjeta grande que no escribe su nombre porque ya está en la imagen, como los mixes
     /// personales. VoiceOver y la ayuda lo dicen siempre.
@@ -556,7 +556,24 @@ extension MediaCard.Shape {
     }
 }
 
+extension Shelf {
+    /// Solo vídeos: van apaisados.
+    var isOfVideos: Bool { style == .cards && items.areVideos }
+}
+
+extension [MediaCard] {
+    var areVideos: Bool { !isEmpty && allSatisfy { $0.shape == .wide } }
+}
+
 extension MediaCard {
+    /// Un vídeo entre álbumes va cuadrado como ellos: en una fila o una rejilla todas miden lo mismo de alto.
+    var inMixedRow: MediaCard {
+        guard shape == .wide else { return self }
+        var card = self
+        card.shape = .square
+        return card
+    }
+
     /// Se puede reproducir sin entrar en ella.
     var isPlayable: Bool {
         if isOffAir() { return false }

@@ -244,11 +244,15 @@ struct MotionSourceMappingTests {
         #expect(try motion("p.1") == nil && motion("p.1", globalID: "pl.u-1") == nil)
     }
 
-    @Test func albumCardsUseTheCatalogIdentifier() throws {
-        func motion(_ album: [String: Any]) throws -> MotionSource? { DisplayMapper.card(.album(try Sample.decode(Album.self, album)))?.motion }
-        #expect(try motion(Sample.album("1", library: false)) == MotionSource(kind: .album, id: "1"))
-        #expect(try motion(Sample.album("l.1", relationships: ["catalog": Sample.page([Sample.album("9", library: false)])])) == MotionSource(kind: .album, id: "9"))
-        #expect(try motion(Sample.album("l.1")) == nil)
+    /// Como en Música: la de un álbum solo se mueve con el álbum abierto.
+    @Test func albumCardsStayStill() async throws {
+        func card(_ album: [String: Any]) throws -> MediaCard { try #require(DisplayMapper.card(.album(try Sample.decode(Album.self, album)))) }
+        #expect(try card(Sample.album("1", library: false)).motion == nil)
+        #expect(try card(Sample.album("l.1", relationships: ["catalog": Sample.page([Sample.album("9", library: false)])])).motion == nil)
+
+        let store = LocalStore.inMemory()
+        try await store.library.write { _ = try $0.save([LibraryAlbumRecord(id: "l.1", title: "Disco", artist: "Alguien", catalogID: "9")]) }
+        #expect(LibraryMapper.card(try #require(try store.library.album(id: "l.1"))).motion == nil)
     }
 
     @Test func savedPlaylistsAnimateInTheLibraryToo() async throws {

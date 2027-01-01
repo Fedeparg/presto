@@ -83,7 +83,7 @@ Los pesos están en `LibraryMix.Weight` y los demás números, justo debajo.
 
 ## Canciones parecidas según Apple: por ahora, no
 
-- **Emisora de una canción** (la de la reproducción automática): Apple devuelve la emisora, no sus canciones. No se puede cruzar con la biblioteca.
+- **Emisora de una canción**: Apple devuelve la emisora, no sus canciones. No se puede cruzar con la biblioteca.
 - **Artistas parecidos** (`similar-artists`, en la página de un artista): sí serviría para puntuar, en una petición por mezcla. No está puesto: cambiar la cola después de haberla enseñado sería peor que no hacerlo, así que solo valdría para las 25 siguientes. Si de oído las mezclas de un género grande quedan revueltas, es lo primero que añadiría.
 
 ## Cómo está hecho

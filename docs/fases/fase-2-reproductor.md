@@ -57,7 +57,7 @@ Cosas que no están documentadas por Apple y que costaron experimentos:
 
 - **Insertar una entrada en la posición 0 de la cola tumba el servicio de audio del sistema** (`RemotePlayerService`, error `contentItemID.length > 0`). El motor no inserta nunca ahí.
 - **Tras caerse, el servicio renace con el volumen a 1,0.** El motor reaplica el volumen con cada cola nueva.
-- **Saltar antes de que el servicio asimile un cambio de la cola la rompe.** El motor espera a que lo confirme: las entradas que pone Presto vuelven con otro identificador. Como mucho, 350 ms.
+- **Saltar antes de que el servicio asimile un cambio de la cola la rompe.** El motor espera a que lo confirme: las entradas que pone Presto vuelven con otro identificador. Como mucho, 1,5 s: con 350 ms se ponía una cola nueva cuando el servicio tardaba 400. Si se pone dos veces la misma cola, el servicio se queda con la primera y sus identificadores no cambian (`QueueConfirmation`).
 - **Cambiar la cola apoyándose en una entrada que el servicio ya no tiene también lo tumba** (`MPSectionedIdentifierList addDataSource:…afterItem:`). Justo después de una cola nueva, MusicKit sigue enseñando las entradas de la anterior (visto: 380 ms después). El motor solo la retoca con todo confirmado y sin nada a medio contestar, y una cola nueva espera al cambio que vaya de camino.
 - **`affectsListeningHistory = false` no es un «modo privado».** Se probó creyendo que evitaba ensuciar el historial; lo que hizo fue quitar del historial reciente las canciones reproducidas así. No se usa.
 - **El sistema solo precarga la entrada inmediatamente siguiente.** Por eso la canción preparada se coloca pegada a la actual, sin aparecer en nuestra cola.

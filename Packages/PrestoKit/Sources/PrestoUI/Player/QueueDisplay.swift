@@ -12,8 +12,10 @@ public struct QueueEntry: Identifiable, Hashable, Sendable {
     public var artwork: ArtworkSpec?
     public var durationMs: Int?
     public var isExplicit: Bool
+    /// La ha puesto la reproducción automática, y no el usuario.
+    public var isAutoplay: Bool
 
-    public init(id: String, title: String, artist: String, album: String? = nil, artwork: ArtworkSpec? = nil, durationMs: Int? = nil, isExplicit: Bool = false) {
+    public init(id: String, title: String, artist: String, album: String? = nil, artwork: ArtworkSpec? = nil, durationMs: Int? = nil, isExplicit: Bool = false, isAutoplay: Bool = false) {
         self.id = id
         self.title = title
         self.artist = artist
@@ -21,6 +23,7 @@ public struct QueueEntry: Identifiable, Hashable, Sendable {
         self.artwork = artwork
         self.durationMs = durationMs
         self.isExplicit = isExplicit
+        self.isAutoplay = isAutoplay
     }
 
     /// Entrada para una canción de una página. En un álbum las canciones no traen carátula
@@ -37,7 +40,7 @@ public struct QueueEntry: Identifiable, Hashable, Sendable {
 public enum QueuePlace: Hashable, Sendable {
     /// Justo después de lo que suena.
     case next
-    /// Al final.
+    /// Al final de lo que ha puesto el usuario, delante de lo que haya añadido la reproducción automática.
     case last
     /// Debajo de la última que se ve, donde se ha soltado. Con la lista acabada no es lo mismo que `last`: lo que se
     /// enseña vuelve a estar pendiente, y esto va detrás.
@@ -66,6 +69,9 @@ public struct QueueDisplay: Hashable, Sendable {
         self.sourceTitle = sourceTitle
     }
 
+    /// Cuántas de las últimas ha puesto la reproducción automática. Las que el usuario haya dejado delante de una suya no cuentan.
+    var autoplayCount: Int { upcoming.reversed().prefix(while: \.isAutoplay).count }
+
     // Todas las operaciones devuelven si han cambiado algo. Una entrada que ya no está (la
     // canción ha avanzado mientras el usuario hacía clic) no es un error: no pasa nada.
 
@@ -93,10 +99,14 @@ public struct QueueDisplay: Hashable, Sendable {
         return true
     }
 
+    /// Hay algo pendiente que ha puesto el usuario.
+    var hasOwnUpcoming: Bool { upcoming.count > autoplayCount }
+
+    /// Quita lo que ha puesto el usuario. Lo de la reproducción automática se va apagándola.
     @discardableResult
     public mutating func clearUpcoming() -> Bool {
-        guard !upcoming.isEmpty else { return false }
-        upcoming = []
+        guard hasOwnUpcoming else { return false }
+        upcoming.removeFirst(upcoming.count - autoplayCount)
         return true
     }
 
@@ -139,7 +149,8 @@ public struct QueueDisplay: Hashable, Sendable {
     private func index(of place: QueuePlace) -> Int {
         switch place {
         case .next: 0
-        case .last, .bottom: upcoming.count
+        case .last: upcoming.count - autoplayCount
+        case .bottom: upcoming.count
         case .before(let id): upcoming.firstIndex { $0.id == id } ?? (current?.id == id || history.contains { $0.id == id } ? 0 : upcoming.count)
         }
     }

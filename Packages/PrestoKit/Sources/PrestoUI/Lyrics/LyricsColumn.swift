@@ -197,10 +197,37 @@ private struct LyricsScroller: View {
     let showsTranslation: Bool
     let showsPronunciation: Bool
     @PlayerClearance private var playerClearance
+    /// Cuántas filas más se han montado ya, y de qué canción.
+    @State private var grown: (song: ObjectIdentifier, rows: Int)?
 
     nonisolated fileprivate static let top: CGFloat = 24
+    /// Las que se montan de primeras, contando desde la que suena: llenan el panel y la pantalla completa. Montar las 70 u 80
+    /// de una canción de una vez paraba la app 160 ms justo al empezar a sonar (medido).
+    private static let firstRows = 20
+    private static let moreRows = 20
 
     private var follower: LyricsFollower? { song?.follower }
+
+    /// Las filas montadas. Las que faltan van por debajo, así que al llegar no mueven nada.
+    private var rowCount: Int {
+        guard let song else { return 0 }
+        let total = song.follower.lyrics.lines.count, more = grown?.song == ObjectIdentifier(song) ? grown?.rows ?? 0 : 0
+        guard Self.firstRows + more < total else { return total }
+        // Mirarlo solo mientras faltan: después, cada cambio de línea volvería a evaluar la lista.
+        return min(total, (song.follower.scrollRequest?.line ?? 0) + Self.firstRows + more)
+    }
+
+    private func mountRest() async {
+        guard let song else { return }
+        // Pasado el cambio de canción.
+        try? await Task.sleep(for: .milliseconds(500))
+        var rows = 0
+        while !Task.isCancelled, Self.firstRows + rows < song.follower.lyrics.lines.count {
+            rows += Self.moreRows
+            grown = (ObjectIdentifier(song), rows)
+            try? await Task.sleep(for: .milliseconds(80))
+        }
+    }
 
     var body: some View {
         let _ = song == nil ? () : BodyCount.add("LyricsScroller")
@@ -213,17 +240,17 @@ private struct LyricsScroller: View {
                     // Son unas decenas de textos.
                     if let song, let follower {
                         LyricsStack(spacing: style.spacing, follower: follower) {
-                            ForEach(follower.lyrics.lines) { line in
+                            ForEach(follower.lyrics.lines.prefix(rowCount)) { line in
                                 LyricRow(line: line, follower: follower, style: style, showsTranslation: showsTranslation, showsPronunciation: showsPronunciation, canSeek: canSeek) {
                                     seek(to: line.index)
                                 }
                                 .equatable()
                             }
-                            if !follower.lyrics.songwriters.isEmpty {
+                            if !follower.lyrics.songwriters.isEmpty, rowCount == follower.lyrics.lines.count {
                                 Text(verbatim: L10n.writtenBy.text(follower.lyrics.songwriters.formatted(.list(type: .and).locale(L10n.locale))))
                                     .prestoFont(.callout)
                                     .foregroundStyle(.secondary)
-                                    .modifier(Glides(glide: follower.glides[follower.lyrics.lines.count]))
+                                    .modifier(RowMotion(glide: follower.glides[follower.lyrics.lines.count]))
                             }
                         }
                         .background { if !style.crossfades { FadesIn() } }
@@ -253,6 +280,7 @@ private struct LyricsScroller: View {
             }
         }
         .modifier(FollowsPlayback(player: player, root: root, song: isShown ? song : nil))
+        .task(id: song) { await mountRest() }
     }
 
     private func seek(to line: Int) {
@@ -487,8 +515,7 @@ private struct LyricRow: View, Equatable {
         // Las estrofas se separan algo más que las líneas. Lo que se funde al cambiar de línea es
         // solo la opacidad: la lista no se vuelve a montar.
         .padding(.top, startsSection ? style.spacing * 0.6 : 0)
-        .modifier(DistanceBlur(look: look, effects: effects, style: style))
-        .modifier(Glides(glide: follower.glides[line.index]))
+        .modifier(RowMotion(glide: follower.glides[line.index], look: look, blur: effects.blur(distance: look.distance, style: style)))
     }
 
     private var extras: LyricsExtras { follower.extras.shown(translation: showsTranslation, pronunciation: showsPronunciation) }
@@ -515,17 +542,15 @@ private struct LyricRow: View, Equatable {
         // Sin sílabas (letra por líneas, o una línea suelta que no las trae) se enciende entera.
         let isSung = isActive && !part.syllables.isEmpty && (!isSweptOnly || effects.isAnimated)
         return Text(verbatim: part.text)
-            // Lo que se rellena no se funde al encenderse: ya sale atenuado y se va encendiendo.
-            .animation(part.syllables.isEmpty ? Motion.replace : nil) {
-                $0.opacity(isSung ? 0 : isActive ? 1 : effects.dimmed)
-            }
+            // De golpe: el fundido entre encendida y apagada es el de la fila entera (`RowMotion`).
+            .opacity(isSung ? 0 : isActive ? 1 : effects.dimmed)
             // Encima y no en su lugar: el tamaño de la línea sigue siendo el de este texto, que no
             // cambia. Si dependiera del que se anima, la lista entera se recolocaría en cada
             // fotograma (un tercio más de procesador, medido).
             .overlay(alignment: line.isTrailing ? .topTrailing : .topLeading) {
                 if isSung {
                     SungText(part: part, follower: follower, line: line.index, isBackground: isBackground, size: size)
-                        .transition(.asymmetric(insertion: .identity, removal: Motion.fade))
+                        .transition(.identity)
                 }
             }
             .font(.system(size: size, weight: weight))

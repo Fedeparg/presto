@@ -282,6 +282,7 @@
 
 /* Fase 9: seguir al acabarse la cola */
 "queue.autoplay" = "Reproducción automática";
+"queue.autoplayNote" = "Se reproducirán similares";
 
 /* Botones de una página que no se ha podido cargar. */
 "action.openPrestoSettings" = "Abrir Ajustes de Presto";

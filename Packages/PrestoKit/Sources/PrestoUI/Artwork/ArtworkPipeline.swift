@@ -190,6 +190,9 @@ struct ArtworkRequest: Hashable {
         return nil
     }
 
+    @concurrent
+    private static func remove(_ url: URL, from disk: any DataCaching) async { disk.removeData(for: url.absoluteString) }
+
     /// Si en el disco hay una copia que cubre el hueco. Solo mira si existe el archivo.
     func isStored(in disk: any DataCaching) -> Bool {
         decodeSize == nil && enough.contains { disk.containsData(for: $0.absoluteString) }
@@ -292,7 +295,7 @@ struct ArtworkRequest: Hashable {
                 } catch {
                     try Task.checkCancellation()
                     // El archivo no es una imagen: fuera, y como si no estuviera.
-                    disk.removeData(for: stored.url.absoluteString)
+                    await Self.remove(stored.url, from: disk)
                 }
             }
         }
