@@ -4,7 +4,7 @@
 #
 #   Scripts/fluidez.sh                 compila en Release y mide con la ventana aparcada detrás (unos 4 minutos)
 #   Scripts/fluidez.sh --delante       lo mismo con la ventana delante: es la cifra buena. No hay que tocar el Mac
-#   Scripts/fluidez.sh --corto         una sola vuelta (con --delante, alrededor de un minuto)
+#   Scripts/fluidez.sh --corto         una sola vuelta (con --delante, alrededor de un minuto y medio)
 #   Scripts/fluidez.sh --variantes     lo repite sin vídeos, sin carátulas y sin cristal, para ver qué pesa cada cosa
 #   Scripts/fluidez.sh --sin-compilar  usa lo que ya está compilado
 #   Scripts/fluidez.sh --casos inicio,albumes,playlist,abrir
