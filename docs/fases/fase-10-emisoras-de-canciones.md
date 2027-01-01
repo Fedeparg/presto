@@ -35,6 +35,16 @@ Apple no documenta ningún límite de saltos ni qué error daría `skipToNextEnt
 - Varios clics seguidos se piden de uno en uno, y cuentan todos.
 - Saltar desde la última entrada acaba la reproducción (eso sí está documentado). Si Apple aún no ha puesto la siguiente, se espera hasta 3 segundos; después se pide igual.
 
+## La «entrada inesperada»
+
+Al prepararla, el sistema puede quejarse de que la primera entrada no es la que se le dio. En una emisora eso es lo normal: Apple la cambia por su primera canción. Por eso:
+
+- Si ya enseña una canción de la emisora, está cargada: no se pone otra cola, que empezaría con otra canción. Solo se le pide sonar.
+- Si no la enseña, se esperan 3 segundos antes de pedirla otra vez, y no los 0,5 o 1,5 de una canción.
+- Después de la queja, la orden de sonar que sigue a un salto va suelta, como con las canciones ([fase 2](fase-2-reproductor.md)).
+
+Recién puesta la emisora, el sistema puede enseñar todavía lo que sonaba antes: durante 2 segundos no se toma por una canción suya.
+
 ## Dónde está
 
 | Pieza | Dónde |

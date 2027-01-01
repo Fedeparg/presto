@@ -69,11 +69,15 @@ final class StationPlayback {
     /// La que sonaba al pedir el salto en marcha. Mientras el sistema siga en ella, lo que diga es de antes.
     @ObservationIgnored private var leaving: StationEntry?
     @ObservationIgnored private var namelessSince: ContinuousClock.Instant?
+    /// Lo que enseñaba el sistema al poner la emisora, y cuándo: lo sigue enseñando un rato.
+    @ObservationIgnored private var previous: (entry: StationEntry, at: ContinuousClock.Instant)?
 
     /// Lo que se espera a que Apple ponga otra detrás: saltar desde la última entrada acaba la reproducción.
     static let refillTime = Duration.seconds(3)
     /// Lo que puede tardar en cambiar de canción después de aceptar el salto, y en total.
     static let changeTime = Duration.seconds(4), skipTime = Duration.seconds(10)
+    /// Lo que puede seguir enseñando el sistema lo que sonaba antes de la emisora (visto: 380 ms).
+    static let echoTime = Duration.seconds(2)
     /// Lo que se deja puesta la canción de antes si la nueva llega sin nombre.
     static let namelessTime = Duration.seconds(3)
 
@@ -95,14 +99,26 @@ final class StationPlayback {
         (task, sending, isSkipping) = (nil, nil, false)
         self.station = station
         (steps, leaving, namelessSince) = ([], nil, nil)
+        previous = station == nil ? nil : backend.stationEntries.current.map { ($0, clock.now) }
         if entry != nil { entry = nil }
         if hasSongs { hasSongs = false }
+    }
+
+    /// El sistema ya ha cambiado la emisora por una canción suya: la ha cargado, diga lo que diga al prepararla. Que la primera
+    /// entrada no sea la que se le dio es lo normal en una emisora.
+    var hasTuned: Bool {
+        guard let station, station.isLive != true, let now = backend.stationEntries.current, now.song != nil else { return false }
+        return previous.map { !now.isSame(as: $0.entry) } ?? true
     }
 
     /// Mira qué suena. Devuelve si ha cambiado la canción, y si hay que volver a mirar pronto.
     @discardableResult
     func read() -> (hasChanged: Bool, isPending: Bool) {
         guard let station, station.isLive != true, let now = backend.stationEntries.current else { return (false, false) }
+        if let previous {
+            if now.isSame(as: previous.entry), clock.now - previous.at < Self.echoTime { return (false, true) }
+            self.previous = nil
+        }
         if let leaving {
             guard !now.isSame(as: leaving) else { return (false, false) }
             self.leaving = nil
@@ -147,6 +163,9 @@ final class StationPlayback {
             PlayerLog.failure(PlayerLog.describe(problem.error, cause: problem.cause) + " · al pasar de canción en una emisora", cause: problem.cause)
             skipError = problem.error
             skipFailures += 1
+            backend.skipWasLost()
+            // Un salto que no sale puede haberla parado.
+            if links?.shouldSound() == true { Task.immediate { [backend] in try? await backend.play() } }
         }
         read()
         links?.settled()

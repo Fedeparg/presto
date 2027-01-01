@@ -203,6 +203,9 @@ public final class PlayerEngine {
     /// Lo mismo con la orden de sonar ya dada, que el servicio cumple en cuanto carga aunque se haya quejado (visto 10
     /// veces, entre 0,45 y 0,68 s después). Pedirla otra vez justo entonces la corta nada más empezar.
     static let queuedRetryDelay = Duration.milliseconds(1500)
+    /// En una emisora de canciones, la queja es lo normal: la entrada que se le da deja de estar en cuanto Apple pone la
+    /// primera canción. Pedirla otra vez sería empezar con otra, así que se le da más tiempo.
+    static let stationRetryDelay = Duration.seconds(3)
     /// Recién puesta una cola, el sistema dice un momento que no tiene ninguna. Si dura más, es que se ha perdido.
     static let lostTime = 0.3
     static let orderTimeout = 12.0
@@ -1321,7 +1324,7 @@ public final class PlayerEngine {
             if isStation {
                 // Una emisora no tiene posición fiable: basta con que el sistema diga que suena.
                 let isOld = doubt.map { !$0.wasSilent && elapsed - $0.since < Self.retryDelay.seconds } ?? false
-                if !isOld, backend.isPlaying, backend.currentIndex != nil || backend.currentTitle != nil { return finish(order, metric, elapsed, after: doubt) }
+                if !isOld || station.hasTuned, backend.isPlaying, backend.currentIndex != nil || backend.currentTitle != nil { return finish(order, metric, elapsed, after: doubt) }
             } else if isLanding {
                 // Reanudada antes de que acabe el salto: lo que suena es todavía la de antes.
                 waitingSince = elapsed
@@ -1385,7 +1388,15 @@ public final class PlayerEngine {
             }
             if let now = doubt, !now.hasSounded {
                 let isHopeless = inquiry?.problem != nil && !backend.isPlaying
-                if isHopeless || inquiry?.isDone == true && now.isSettled(at: elapsed, after: (isPlayQueued ? Self.queuedRetryDelay : Self.retryDelay).seconds) {
+                if isStation, station.hasTuned, now.isSettled(at: elapsed, after: Self.retryDelay.seconds) {
+                    // No es una queja: la emisora ya está cargada, con otra sería otra canción. Solo falta que suene.
+                    (doubt, inquiry) = (nil, nil)
+                    PlayerLog.recovery(describe(now.failure, cause: now.cause, step: "la emisora ya tiene canción"), cause: now.cause)
+                    trustWindow(after: order)
+                    try? await backend.play()
+                    continue
+                }
+                if isHopeless || inquiry?.isDone == true && now.isSettled(at: elapsed, after: retryDelay.seconds) {
                     return prepareAgain(order, playing: true, after: now, problem: inquiry?.problem)
                 }
             }
@@ -1399,6 +1410,12 @@ public final class PlayerEngine {
             }
             try? await clock.sleep(for: .milliseconds(15))
         }
+    }
+
+    /// Cuánto se espera, tras una queja, para pedirla otra vez.
+    private var retryDelay: Duration {
+        if isStation, currentTrack?.isLive == false { return Self.stationRetryDelay }
+        return isPlayQueued ? Self.queuedRetryDelay : Self.retryDelay
     }
 
     /// Lo que suena es lo pedido: se le parece, o el sistema tiene toda la ventana y va por su sitio. Esto último porque

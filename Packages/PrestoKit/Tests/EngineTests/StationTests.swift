@@ -199,6 +199,7 @@ struct StationTests {
         #expect(engine.stationHasSongs)
         backend.radioSongs = [StationEntry(id: "1", title: "Programa de la mañana")]
         await start(radio("ra.2", isLive: nil))
+        await clock.advance(by: .seconds(3))
         #expect(!engine.stationHasSongs && engine.stationEntry?.title == "Programa de la mañana")
     }
 
@@ -212,5 +213,76 @@ struct StationTests {
     @Test func laCarátulaDeLaWebSeHacePlantilla() throws {
         #expect(StationEntry.template(try #require(URL(string: "https://example.com/a/600x600bb.jpg"))) == "https://example.com/a/{w}x{h}bb.jpg")
         #expect(StationEntry.template(try #require(URL(string: "musicKit://artwork/a/600x600"))) == nil)
+    }
+}
+
+/// Lo mismo con el servicio que borra la posición con cada orden, y que se queja de la entrada que se le da.
+@MainActor
+@Suite("Emisoras de canciones, con el servicio de audio")
+struct StationServiceTests {
+    private let clock = ManualClock()
+    private let service: FakeService
+    private let engine: PlayerEngine
+
+    init() {
+        service = FakeService(clock: clock)
+        service.radioSongs = radioSongs("KLMN")
+        engine = PlayerEngine(backend: service, clock: clock.engineClock)
+    }
+
+    private var queuesSent: Int { service.log.count { $0.hasPrefix("cola ra") } }
+
+    /// La entrada inicial deja de ser la emisora en cuanto Apple pone la primera canción: eso es lo normal, no una queja.
+    @Test(arguments: [false, true], [true, false]) func laEntradaInesperadaNoPoneOtraCola(isAfterSongs: Bool, canPlayWhileLoading: Bool) async {
+        service.canPlayWhileLoading = canPlayWhileLoading
+        if isAfterSongs {
+            engine.play(tracks("AB"))
+            await clock.advance(by: .seconds(6))
+            service.clearLog()
+        }
+        service.mismatches = 1
+        engine.play([radio()])
+        await clock.advance(by: .seconds(6))
+        #expect(queuesSent == 1 && service.isSounding && engine.status == .playing && engine.failureCount == 0)
+        #expect(engine.stationEntry?.title == "K" && engine.stationHasSongs)
+
+        service.clearLog()
+        engine.skipToNext()
+        #expect(engine.stationEntry?.title == "L")
+        await clock.advance(by: .seconds(3))
+        #expect(service.isSounding && engine.status == .playing && engine.stationEntry?.title == "L" && abs(engine.position - service.elapsed) < 0.1)
+        if canPlayWhileLoading { #expect(queuesSent == 0, "la orden de sonar va suelta: la otra mandaría la cola entera") }
+        #expect(service.hangs.isEmpty && service.aborts.isEmpty && service.editCount == 0)
+    }
+
+    @Test(arguments: [0, 1]) func unSaltoRechazadoNoPierdeLaPosición(mismatches: Int) async {
+        service.mismatches = mismatches
+        engine.play([radio()])
+        await clock.advance(by: .seconds(40))
+        service.refusesRadioSkips = true
+        engine.skipToNext()
+        await clock.advance(by: .seconds(2))
+        #expect(engine.stationSkipFailures == 1 && engine.stationEntry?.title == "K" && engine.status == .playing && service.isSounding)
+        #expect(service.elapsed > 30 && abs(engine.position - service.elapsed) < 0.2)
+        engine.refreshPosition()
+        await clock.advance(by: .seconds(5))
+        #expect(abs(engine.position - service.elapsed) < 0.2)
+    }
+
+    /// Con otra emisora o una lista, lo de la anterior no se queda puesto ni se toca su cola antes de tiempo.
+    @Test func deUnaEmisoraAUnaListaYAlRevés() async {
+        engine.play([radio()])
+        await clock.advance(by: .seconds(5))
+        service.nextTime = .seconds(1)
+        engine.skipToNext()
+        engine.play(tracks("ABCDEF"))
+        #expect(engine.stationEntry == nil)
+        await clock.advance(by: .seconds(6))
+        #expect(service.currentTitle?.title == "A" && service.isSounding && engine.status == .playing)
+        engine.append(tracks("XYZ"))
+        engine.play([radio("ra.2")])
+        #expect(engine.stationEntry == nil)
+        await clock.advance(by: .seconds(6))
+        #expect(engine.stationHasSongs && service.isSounding && service.aborts.isEmpty && service.hangs.isEmpty)
     }
 }

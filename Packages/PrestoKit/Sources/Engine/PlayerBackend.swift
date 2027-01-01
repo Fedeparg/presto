@@ -52,6 +52,8 @@ protocol PlayerBackend: AnyObject {
     func stop()
     func skipToNext() async throws
     func skipToPrevious() async throws
+    /// El último salto no se ha hecho: la canción sigue por donde iba.
+    func skipWasLost()
     /// Pasa a una entrada cualquiera. También para el hilo principal hasta que contesta el servicio.
     func select(_ index: Int)
 
@@ -74,6 +76,7 @@ protocol PlayerBackend: AnyObject {
 
 extension PlayerBackend {
     func loadLibrary() {}
+    func skipWasLost() {}
     var stationEntries: StationEntries {
         StationEntries(current: currentTitle.map { StationEntry(id: $0.title, title: $0.title, subtitle: $0.subtitle) })
     }
@@ -102,6 +105,7 @@ extension PositionedPlayer {
     var time: TimeInterval { position.time }
     func sampleTime() async -> (position: TimeInterval, at: ContinuousClock.Instant) { await position.sample() }
     func waitForService() async throws { try await position.waitForService() }
+    func skipWasLost() { position.orderWasLost() }
 
     func setQueue(_ tracks: [PlayableTrack], startingAt index: Int) throws {
         position.willChangeQueue()

@@ -21,6 +21,10 @@ final class PositionReader {
     private let clock: EngineClock
 
     private var last: TimeInterval = 0
+    /// Por dónde iba al dar la última orden.
+    private var before: (position: TimeInterval, at: ContinuousClock.Instant)?
+    /// Esa orden no se ha cumplido. La posición la ha borrado igual, y el servicio puede no mandar otra.
+    private var isLost = false
     /// Desde cuándo falta la posición. Las esperas cuentan desde aquí: una emisora que no la mandara, o un servicio
     /// colgado, cuesta una espera por orden y no una por lectura.
     private var missingSince: ContinuousClock.Instant?
@@ -53,7 +57,10 @@ final class PositionReader {
 
     /// La del sistema si la tiene; si no, la última que se sabe. No espera nunca.
     var time: TimeInterval {
-        guard isKnown else { return last }
+        guard isKnown else {
+            guard isLost, let before else { return last }
+            return before.position + (isPlaying() ? (clock.now - before.at).seconds : 0)
+        }
         let saved = read()
         // En las emisoras en directo es NaN.
         let time = saved.isFinite ? saved : 0
@@ -70,7 +77,10 @@ final class PositionReader {
     /// Se va a dar una orden, que borra lo que tenga guardado el sistema.
     /// - Parameter position: dónde deja la canción. Sin decirlo, donde esté.
     func willOrder(from position: TimeInterval? = nil) {
-        last = position ?? (isFromOldQueue ? last : time)
+        // Una cola de la que el sistema se ha quejado sigue contando como sin cargar aunque suene.
+        let now = isFromOldQueue && !isSaved() ? last : time
+        (before, isLost) = ((now, clock.now), false)
+        last = position ?? (isFromOldQueue ? last : now)
         missingSince = nil
         hasAnswered = false
         (isFromOldQueue, mayBeStale, oldMark) = (false, false, nil)
@@ -96,6 +106,9 @@ final class PositionReader {
 
     func serviceAnswered() { hasAnswered = true }
 
+    /// La última orden no se ha cumplido: la canción sigue por donde iba.
+    func orderWasLost() { isLost = true }
+
     /// Antes de una orden que para el hilo principal hasta que el servicio conteste: espera a tener noticias suyas
     /// desde la orden anterior. Lanza `serviceInterrupted` si no contesta, y entonces la orden no se puede dar.
     func waitForService() async throws {
@@ -111,7 +124,7 @@ final class PositionReader {
             guard mark() !== oldMark else { return false }
             (mayBeStale, self.oldMark) = (false, nil)
         }
-        (hasBeenSaved, isBlind, missingSince) = (true, false, nil)
+        (hasBeenSaved, isBlind, missingSince, isLost) = (true, false, nil, false)
         // Aunque luego la borre una orden de fuera, que puede no traer otra: pausar lo que ya está en pausa.
         hasAnswered = true
         return true

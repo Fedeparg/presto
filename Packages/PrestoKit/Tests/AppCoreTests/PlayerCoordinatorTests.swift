@@ -729,7 +729,7 @@ struct PlayerCoordinatorTests {
         #expect(bar.nowPlaying?.isLive == true && !bar.canGoNext)
         backend.radioSongs = radioSongs("A")
         coordinator.playStation(radio)
-        await settle()
+        await settle(3000)
         #expect(bar.nowPlaying?.isLive == false && bar.canGoNext && bar.nowPlaying?.title == "A")
     }
 }
