@@ -461,7 +461,7 @@ enum OpenPanel: CaseIterable {
         #expect(await rig.until { !$0.root.navigation.canGoBack && $0.root.editing.prompt == nil && $0.root.editing.draft.isEmpty })
         #expect(bar.queue.upcoming.isEmpty && bar.queue.history.isEmpty && bar.nowPlaying == nil && video.log.last == "close")
         #expect(!root.isQueueVisible && !root.isLyricsVisible && !root.isLyricsFullScreen)
-        #expect(!root.canToggleQueue && !root.canToggleLyrics && !root.canToggleLyricsFullScreen)
+        #expect(!root.canToggleQueue && !root.canToggleLyrics && !root.canToggleNowPlaying)
         #expect(await rig.until { _ in mini.panel == nil }, "el minirreproductor también")
         #expect(await rig.until { _ in wipes.withLock { $0 } == 1 })
 

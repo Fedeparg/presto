@@ -350,7 +350,8 @@ final class RootModel {
     /// los paneles están debajo.
     var canToggleQueue: Bool { !isLyricsFullScreen && (isQueueVisible || hasContent || player?.summary.hasQueue == true) }
     var canToggleLyrics: Bool { !isLyricsFullScreen && (isLyricsVisible || mayHaveLyrics) }
-    var canToggleLyricsFullScreen: Bool { isLyricsFullScreen || mayHaveLyrics }
+    /// Sin letra se abre con la cola.
+    var canToggleNowPlaying: Bool { isLyricsFullScreen || hasContent }
     private var mayHaveLyrics: Bool { player?.summary.mayHaveLyrics == true }
     private var hasContent: Bool { player?.summary.hasContent == true }
 
@@ -393,7 +394,10 @@ final class RootModel {
         }
     }
 
-    /// Desde la carátula de la cápsula o el minirreproductor. Una canción sin letra se abre con la cola al lado.
+    /// Desde el menú.
+    func toggleNowPlaying() { if isLyricsFullScreen { toggleLyricsFullScreen() } else { openNowPlaying() } }
+
+    /// Desde la carátula de la cápsula, el menú o el minirreproductor. Una canción sin letra se abre con la cola al lado.
     func openNowPlaying() {
         guard hasContent, !isLyricsFullScreen else { return }
         toggleLyricsFullScreen()

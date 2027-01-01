@@ -968,16 +968,28 @@ struct RootPlayerTests {
     @Test func whatIsOpenCanAlwaysBeClosed() {
         let root = window()
         root.player?.nowPlaying = nil
-        #expect(!root.canToggleQueue && !root.canToggleLyrics && !root.canToggleLyricsFullScreen)
+        #expect(!root.canToggleQueue && !root.canToggleLyrics && !root.canToggleNowPlaying)
         root.player?.nowPlaying = playing()
-        #expect(root.canToggleQueue && root.canToggleLyrics && root.canToggleLyricsFullScreen)
+        #expect(root.canToggleQueue && root.canToggleLyrics && root.canToggleNowPlaying)
         root.toggleQueue()
         root.player?.nowPlaying = nil
         #expect(root.canToggleQueue && !root.canToggleLyrics)
         root.toggleLyrics()
         #expect(root.canToggleLyrics && !root.canToggleQueue)
         root.toggleLyricsFullScreen()
-        #expect(root.canToggleLyricsFullScreen && !root.canToggleLyrics, "a pantalla completa solo se sale de ella")
+        #expect(root.canToggleNowPlaying && !root.canToggleLyrics, "a pantalla completa solo se sale de ella")
+    }
+
+    /// Como la carátula: una canción sin letra, o una emisora, se abre con la cola.
+    @Test(arguments: [(nil, false, .lyrics), (true, false, .lyrics), (false, false, .queue), (nil, true, .queue)] as [(Bool?, Bool, FullScreenPanel)])
+    func theMenuOpensNowPlayingWithWhatTheSongHas(_ hasLyrics: Bool?, isLive: Bool, _ panel: FullScreenPanel) {
+        let root = window()
+        root.player?.nowPlaying = NowPlaying(id: "1", title: "Uno", artist: "Alguien", isPlaying: false, isLive: isLive, hasLyrics: hasLyrics)
+        #expect(root.canToggleNowPlaying)
+        root.toggleNowPlaying()
+        #expect(root.isLyricsFullScreen && root.fullScreenPanel == panel)
+        root.toggleNowPlaying()
+        #expect(!root.isLyricsFullScreen)
     }
 
     /// Lo que no se sabe se ofrece: se averigua al abrirla.
@@ -986,7 +998,7 @@ struct RootPlayerTests {
         player.actions.showLyrics = {}
         for (known, isOffered) in [(nil, true), (true, true), (false, false)] as [(Bool?, Bool)] {
             player.nowPlaying?.hasLyrics = known
-            #expect(player.canOpenLyrics == isOffered && root.canToggleLyrics == isOffered && root.canToggleLyricsFullScreen == isOffered)
+            #expect(player.canOpenLyrics == isOffered && root.canToggleLyrics == isOffered)
             #expect(MiniPlayerModel(player: player).canShowLyrics == isOffered)
         }
         // Si la siguiente no tiene, la que está abierta se puede cerrar.
