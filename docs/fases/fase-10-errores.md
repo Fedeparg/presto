@@ -47,6 +47,15 @@ Que el sistema diga «suena» no basta para dejarla: al cambiar de canción lo s
 
 **Reanudar con la canción recién movida.** Pausar, «siguiente», mover la barra y sonar, todo en un par de décimas. El sistema dijo durante unos 150 ms que la canción nueva iba por el segundo 0, y desde ahí se esperaba oírla. Sonó en el 80, donde se había pedido, no se reconoció, y la barra estuvo doce segundos cargando hasta dar `timedOut` con la música puesta. Al reanudar no se pide ningún sitio, así que ahora vale que avance de seguido por donde sea (`StartDetector`, `isAnywhere`). Salió el 1-1-2027 con el reproductor de Apple, en una de dos pasadas de `Scripts/queue-check.sh … saltos`, y estaba desde la 0.1.
 
+**Órdenes muy seguidas.** Cuatro casos de la revisión final, todos con el servicio de mentira (`PlayerEngine`, `askedPlace` y `landing`):
+
+- **«Siguiente», pausar y reanudar antes de que el sistema cambie de canción.** El sistema seguía en la de antes, se tomaba por un cambio desde fuera y se perdía el «siguiente», con un `notPlayable` falso. Ahora, mientras el salto no ha vuelto, y medio segundo más, seguir en la de antes no cuenta. Si al reanudar suena otra de la cola, se pone la pedida con una cola nueva. De 840 combinaciones de tiempos fallaban 124, y ahora ninguna.
+- **El servicio se cierra justo al reanudar, con la canción recién movida.** Empezaba desde el principio: se usaba lo que decía el sistema, que aún era el segundo de antes. Ahora, el último sitio pedido.
+- **Mover la barra en pausa.** Volvía atrás entre 150 y 380 ms por lo mismo. El sitio pedido manda hasta que el sistema lo confirma, o un segundo como mucho. Si en ese segundo la mueven desde fuera, la barra tarda ese segundo en enseñarlo.
+- **El sistema pierde un salto con la canción sonando.** Eran doce segundos cargando, `timedOut` y silencio. Ahora se repite una vez y, si se vuelve a perder, sigue por donde va.
+
+Y uno que salía al juntarlo con las colas en tres pasos: un «siguiente» que volvía tarde mandaba «sonar» a la cola nueva, aún cargando, y al mover la barra se oía el principio. Ya no lo manda (`shouldSound`).
+
 ## 3. El registro
 
 Cada fallo, y cada vez que uno se arregla solo, deja una línea en el registro del sistema, también en la compilación de publicación:
@@ -90,6 +99,8 @@ Una por arreglo, con el reproductor de mentira y el reloj inyectado, en `PlayerE
 - Si Apple cambia la pedida por otra versión y además quita otra de las cuatro de la ventana, se avisa aunque suene la buena: no hay cómo distinguirlo de que haya quitado la pedida.
 - Una pausa desde fuera en el medio segundo de espera solo se ve si la canción ya había empezado. Si aún no sonaba, el sistema no cambia de estado y se pide otra vez.
 - Si se reproduce desde fuera mientras carga una canción pausada, y el sistema no lo dice hasta que suena, al volver nuestra orden se calla también. Con el servicio de mentira vuelve a sonar sola, porque lo de fuera acaba de cargar después; con el de verdad no se ha visto. Y si entre que suena y vuelve la orden pasaran más de 0,3 s, se tomaría por algo de fuera: no ha pasado en doce pausas con el reproductor de Apple.
+- Mover la barra en pausa y que el sistema pierda ese salto: al reanudar suena por donde estaba, y la barra lo dice. No se repite.
+- Una pausa desde fuera en los 30 ms que siguen a mover la barra, antes de que se oiga, acaba en `timedOut`: no se distingue de un arranque que no llega. Ya pasaba.
 - Por probar con música: si crear la cola sin decir por cuál empieza, cuando es la primera, evita la comprobación que falla. Ahorraría el medio segundo.
 - Las canciones de la biblioteca sin equivalente en el catálogo fallaron 13 veces de 13, siempre en la primera orden de una app recién abierta, y también cargaban bien. Nunca se repitieron en el mismo proceso: deberían ir con este arreglo, sin comprobar.
 - El efecto de la carátula que sigue cargando mientras ya suena **no comparte causa**: aquí no llega a sonar nada. No se ha tocado.
