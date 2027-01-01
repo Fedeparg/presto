@@ -76,7 +76,7 @@ public final class LocalStore: Sendable {
             .appendingPathComponent("PrestoStore-\(UUID().uuidString)", isDirectory: true)
         let fileURL = directory.appendingPathComponent("presto.sqlite")
         let pool = try openPool(at: fileURL, configuration: configuration, migrator: Migrations.current)
-        let connection = StoreConnection(writer: pool, fileURL: fileURL, directoryToRemove: directory)
+        let connection = StoreConnection(writer: pool, mainReader: openMainReader(at: fileURL), fileURL: fileURL, directoryToRemove: directory)
         return try LocalStore(connection: connection, configuration: configuration, opening: .created)
     }
 
@@ -86,7 +86,7 @@ public final class LocalStore: Sendable {
 
         func attempt(_ opening: Opening) throws -> LocalStore {
             let pool = try openPool(at: fileURL, configuration: configuration, migrator: migrator)
-            let connection = StoreConnection(writer: pool, fileURL: fileURL)
+            let connection = StoreConnection(writer: pool, mainReader: openMainReader(at: fileURL), fileURL: fileURL)
             return try LocalStore(connection: connection, configuration: configuration, opening: opening)
         }
 
@@ -139,6 +139,19 @@ public final class LocalStore: Sendable {
         if try pool.read(migrator.hasBeenSuperseded) { throw StoreError.databaseFromTheFuture }
         try migrator.migrate(pool)
         return pool
+    }
+
+    /// La del hilo principal (`StoreConnection.mainReader`). Si no se puede abrir, lee por las de todos.
+    private static func openMainReader(at fileURL: URL) -> DatabaseQueue? {
+        var sqlite = GRDB.Configuration()
+        sqlite.label = "Presto.main"
+        sqlite.readonly = true
+        sqlite.busyMode = .timeout(2)
+        sqlite.prepareDatabase { try $0.execute(sql: "PRAGMA cache_size = -4096") }
+        do { return try DatabaseQueue(path: fileURL.path, configuration: sqlite) } catch {
+            StoreConnection.logger.error("El hilo principal no tiene su propia conexión: \(error)")
+            return nil
+        }
     }
 
     private static func sqliteConfiguration(_ configuration: Configuration) -> GRDB.Configuration {
@@ -197,6 +210,6 @@ public final class LocalStore: Sendable {
 
     /// Suelta las cachés de páginas de SQLite sin esperar. Para avisos de presión de memoria.
     public func releaseMemory() {
-        if let pool = connection.writer as? DatabasePool { pool.releaseMemoryEventually() }
+        connection.releaseMemory()
     }
 }

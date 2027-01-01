@@ -121,11 +121,16 @@ public final class AppEnvironment {
         }
     }
 
-    /// Con la primera página ya pintada. Desde entonces, al volver a Presto se mira si toca leer otra vez la ubicación.
+    /// Con la primera página ya pintada. Desde entonces, al volver a Presto se mira si toca leer otra vez la ubicación, y
+    /// si sigue habiendo permiso para Apple Music.
     func startConcerts() {
         concerts.refresh()
         Task { [weak self] in
-            for await _ in NotificationCenter.default.notifications(named: NSApplication.didBecomeActiveNotification) { self?.concerts.refresh() }
+            for await _ in NotificationCenter.default.notifications(named: NSApplication.didBecomeActiveNotification) {
+                self?.concerts.refresh()
+                // Mientras no se miraba, el permiso se ha podido retirar en Ajustes del Sistema.
+                Task.detached(priority: .utility) { MusicSession().refreshAccess() }
+            }
         }
     }
 

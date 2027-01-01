@@ -129,7 +129,7 @@ public actor WebDeveloperTokenProvider: DeveloperTokenProviding {
     }
 
     private func readDisk() -> WebToken? {
-        guard let data = try? Data(contentsOf: cacheFile), let stored = try? JSONDecoder().decode(StoredToken.self, from: data) else { return nil }
+        guard let data = MainThreadWait.watch(.file, "developerToken", { try? Data(contentsOf: cacheFile) }), let stored = try? JSONDecoder().decode(StoredToken.self, from: data) else { return nil }
         return WebToken(stored.token)
     }
 

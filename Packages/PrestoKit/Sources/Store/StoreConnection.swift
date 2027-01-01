@@ -1,5 +1,6 @@
 import Foundation
 import GRDB
+import Metrics
 import os
 
 /// Conexión compartida por la caché y el estado. Se cierra cuando nadie la usa.
@@ -9,33 +10,54 @@ final class StoreConnection: Sendable {
     let writer: any DatabaseWriter
     /// `nil` si la base de datos vive en memoria.
     let fileURL: URL?
+    /// La conexión con la que lee el hilo principal, y solo él.
+    ///
+    /// Con las del `DatabasePool` tenía que esperar a que quedara una libre: son cuatro, y una sincronización o varias
+    /// páginas leyéndose a la vez las ocupan todas, con menos prioridad que él. Esta no la usa nadie más, y guarda en
+    /// memoria las páginas de la biblioteca que ya ha leído. `nil` si la base vive en memoria.
+    private let mainReader: DatabaseQueue?
     private let directoryToRemove: URL?
 
-    init(writer: any DatabaseWriter, fileURL: URL?, directoryToRemove: URL? = nil) {
+    init(writer: any DatabaseWriter, mainReader: DatabaseQueue? = nil, fileURL: URL?, directoryToRemove: URL? = nil) {
         self.writer = writer
+        self.mainReader = mainReader
         self.fileURL = fileURL
         self.directoryToRemove = directoryToRemove
     }
 
     deinit {
+        try? mainReader?.close()
         try? writer.close()
         if let directoryToRemove { try? FileManager.default.removeItem(at: directoryToRemove) }
     }
 
-    func read<T>(_ body: (Database) throws -> T) throws -> T {
-        do { return try writer.read(body) } catch { throw noting(error) }
+    /// Lee bloqueando el hilo. Desde el principal va por su propia conexión: las del fondo no le hacen cola.
+    func read<T>(_ name: StaticString = #function, _ body: (Database) throws -> T) throws -> T {
+        do {
+            return try MainThreadWait.watch(.read, "\(name)") {
+                if Thread.isMainThread, let mainReader { return try mainReader.read(body) }
+                return try writer.read(body)
+            }
+        } catch { throw noting(error) }
     }
 
     func readAsync<T: Sendable>(_ body: @escaping @Sendable (Database) throws -> T) async throws -> T {
         do { return try await writer.read(body) } catch { throw noting(error) }
     }
 
-    func write<T>(_ body: (Database) throws -> T) throws -> T {
-        do { return try writer.write(body) } catch { throw noting(error) }
+    /// Escribe bloqueando el hilo, y antes espera a las escrituras en marcha. Solo para cerrar la app.
+    func write<T>(_ name: StaticString = #function, _ body: (Database) throws -> T) throws -> T {
+        do { return try MainThreadWait.watch(.write, "\(name)") { try writer.write(body) } } catch { throw noting(error) }
     }
 
     func writeAsync<T: Sendable>(_ body: @escaping @Sendable (Database) throws -> T) async throws -> T {
         do { return try await writer.write(body) } catch { throw noting(error) }
+    }
+
+    /// Suelta las páginas que guardan en memoria las conexiones, sin esperar.
+    func releaseMemory() {
+        if let pool = writer as? DatabasePool { pool.releaseMemoryEventually() }
+        mainReader?.asyncRead { if let db = try? $0.get() { db.releaseMemory() } }
     }
 
     /// Devuelve al disco las páginas que ya no se usan.

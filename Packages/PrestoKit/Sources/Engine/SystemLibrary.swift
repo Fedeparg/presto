@@ -11,7 +11,7 @@ enum SystemLibrary {
     static func load() { _ = loading }
 
     private static let loading = Task.detached(priority: .utility) {
-        guard MusicAuthorization.currentStatus == .authorized else { return }
+        guard MusicSession().access == .authorized else { return }
         let start = ContinuousClock.now
         var request = MusicLibraryRequest<Song>()
         request.filter(matching: \.id, equalTo: "0")

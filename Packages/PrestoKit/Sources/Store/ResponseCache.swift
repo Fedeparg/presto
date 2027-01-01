@@ -80,7 +80,7 @@ public final class ResponseCache: Sendable {
     public func response(forKey key: String) throws -> CachedResponse? {
         let interval = Metrics.begin("store.read", key)
         do {
-            let stored = try connection.read { try Self.fetch($0, key: key) }
+            let stored = try connection.read("response") { try Self.fetch($0, key: key) }
             let response = try finish(stored, key: key)
             interval.end(Self.summary(response))
             return response
