@@ -40,6 +40,22 @@ struct ArtworkBackdropTests {
         #expect(abs(red.luminance - 0.06) < 0.0001 && red.red > red.green && red.green > red.blue && red.blue > 0)
     }
 
+    @Test("En el panel claro lo atenuado llega a 3:1 con cualquier carátula; en el oscuro el fondo sigue siendo oscuro")
+    func panel() {
+        func panel(_ base: Double, _ cover: BackdropColor, _ scheme: ColorScheme) -> BackdropColor {
+            let tint = ArtworkTint.color(cover, in: scheme), part = ArtworkTint.strength(scheme)
+            func mix(_ channel: Double) -> Double { channel * part + base * (1 - part) }
+            return BackdropColor(red: mix(tint.red), green: mix(tint.green), blue: mix(tint.blue))
+        }
+        for cover in covers {
+            // Los fondos del sistema en cada aspecto, aproximados.
+            let light = panel(0.92, cover, .light), dark = panel(0.12, cover, .dark)
+            let dimmed = text(0, opacity: LyricsStyle.dimmed(.standard, colorScheme: .light), over: light)
+            #expect(BackdropColor.contrast(dimmed.luminance, light.luminance) >= 3, "\(cover)")
+            #expect(dark.luminance < 0.03)
+        }
+    }
+
     @Test("La carátula de una canción que ya no suena no pisa los colores de la nueva")
     func cancelled() async {
         let artwork = ArtworkSpec(urlTemplate: "https://example.com/{w}x{h}.jpg", width: 100, height: 100)
