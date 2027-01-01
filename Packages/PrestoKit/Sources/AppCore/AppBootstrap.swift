@@ -21,6 +21,9 @@ public enum AppBootstrap {
         #if PRESTO_PUBLICA
         discardArgumentDefaults()
         #endif
+        #if !PRESTO_PUBLICA
+        LayerTrace.shared.start()
+        #endif
         // Con PRESTO_PROFILE, el muestreador cubre también el arranque.
         MainThreadProfiler.startIfRequested()
         launchInterval = Metrics.begin("launch.profile")
