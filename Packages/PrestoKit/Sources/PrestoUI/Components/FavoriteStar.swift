@@ -83,7 +83,7 @@ struct TrackFavoriteStar: View {
     }
 }
 
-private struct RowStarColor: ViewModifier {
+struct RowStarColor: ViewModifier {
     let isFavorite: Bool
     @Environment(\.isRowSelected) private var isSelected
     @Environment(\.isSelectionEmphasized) private var isEmphasized

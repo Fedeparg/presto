@@ -2,7 +2,20 @@ import Foundation
 
 /// Por qué se ordena una lista.
 struct ListSort: Hashable, Sendable {
-    enum Field: String, CaseIterable, Sendable { case title, artist, album, time }
+    enum Field: String, CaseIterable, Sendable {
+        case title, artist, album, genre, time, favorite, plays
+
+        /// De estas interesa antes lo que más tiene: las favoritas y lo más escuchado.
+        var startsReversed: Bool { self == .favorite || self == .plays }
+        /// Lo que no llega con las canciones y hay que preguntar aparte. `nil`: nada.
+        var facts: SongFacts.Kind? {
+            switch self {
+            case .favorite: .favorites
+            case .plays: .plays
+            case .title, .artist, .album, .genre, .time: nil
+            }
+        }
+    }
 
     var field: Field
     var isReversed = false
@@ -39,13 +52,14 @@ public struct ListArrangement: Sendable {
     var natural: ListSort?
     /// Lo que se ve es la lista entera.
     public internal(set) var isWhole = true
+    var facts = SongFacts()
 
     /// Solo se ha buscado en ella: lo que llegue va detrás de lo que hay.
     public var keepsOrder: Bool { request.sort == nil }
 
     @concurrent
     public func applied(to content: PageContent) async -> PageContent {
-        var index = ListIndex(content, natural: natural)
+        var index = ListIndex(content, natural: natural, facts: facts)
         return index.list(request)
     }
 }
@@ -63,7 +77,7 @@ struct ListAbilities: Equatable, Sendable {
 
     init(_ route: Route) {
         switch route {
-        case .librarySongs: self.init([.title, .artist, .album, .time], natural: ListSort(.title), memory: "songs")
+        case .librarySongs: self.init(ListSort.Field.allCases, natural: ListSort(.title), memory: "songs")
         case .libraryAlbums: self.init([.title, .artist], natural: ListSort(.title), memory: "albums")
         case .libraryArtists: self.init([.title], natural: ListSort(.title), memory: "artists")
         case .playlist: self.init([.title, .artist, .album, .time])
@@ -77,13 +91,14 @@ struct ListAbilities: Equatable, Sendable {
         (self.fields, self.natural, self.canFilter, self.memory) = (fields, natural, canFilter, memory)
     }
 
-    /// Lo que se pide al pulsar la cabecera de una columna: esa, de la A a la Z; otra vez, al revés; y otra más,
-    /// el orden de la página si es suyo. Por lo que no se puede, nada cambia.
+    /// Lo que se pide al pulsar la cabecera de una columna: esa, de la A a la Z (o de más a menos, según lo que sea); otra
+    /// vez, al revés; y otra más, el orden de la página si es suyo. Por lo que no se puede, nada cambia.
     func sort(afterPressing field: ListSort.Field, from current: ListSort?) -> ListSort? {
         guard fields.contains(field) else { return current }
-        guard let shown = current ?? natural, shown.field == field else { return normalized(ListSort(field)) }
-        if !shown.isReversed { return ListSort(field, reversed: true) }
-        return natural == nil ? nil : normalized(ListSort(field))
+        let first = ListSort(field, reversed: field.startsReversed)
+        guard let shown = current ?? natural, shown.field == field else { return normalized(first) }
+        if shown == first { return normalized(ListSort(field, reversed: !first.isReversed)) }
+        return natural == nil ? nil : normalized(first)
     }
 
     /// El orden que ya trae la página no es pedir nada.
@@ -148,12 +163,21 @@ struct ListIndex: Sendable {
 
     let content: PageContent
     private let natural: ListSort?
+    let facts: SongFacts
     private var searchTexts: [ContiguousArray<UInt8>]?
     private var keys: [ListSort.Field: [String]] = [:]
 
-    init(_ content: PageContent, natural: ListSort? = nil) {
+    init(_ content: PageContent, natural: ListSort? = nil, facts: SongFacts = SongFacts()) {
         self.content = content
         self.natural = natural
+        self.facts = facts
+    }
+
+    /// El mismo, con otros datos: los textos ya calculados no dependen de ellos.
+    func with(_ facts: SongFacts) -> ListIndex {
+        var index = ListIndex(content, natural: natural, facts: facts)
+        (index.searchTexts, index.keys) = (searchTexts, keys)
+        return index
     }
 
     /// Lo que hay que enseñar. Una página que no es una lista se queda como está.
@@ -199,10 +223,16 @@ struct ListIndex: Sendable {
             let times = elements.map { $0.sortDuration ?? last }
             return order.sort { times[$0] == times[$1] ? $0 < $1 : (times[$0] < times[$1]) != sort.isReversed }
         }
+        if sort.field.facts != nil {
+            // Los empates, que son casi todos, en el orden en el que ya vienen.
+            let numbers = elements.map { $0.sortNumber(sort.field, facts) }
+            return order.sort { numbers[$0] == numbers[$1] ? $0 < $1 : (numbers[$0] < numbers[$1]) != sort.isReversed }
+        }
         let ties: [ListSort.Field] = switch sort.field {
         case .title: [.artist]
         case .artist: [Element.artistTie]
-        case .album, .time: []
+        case .genre: [.artist, .album]
+        case .album, .time, .favorite, .plays: []
         }
         let main = keys(sort.field, elements), others = ties.map { keys($0, elements) }
         // Con la clave repetida, casi todo el tiempo se iba en comparar textos iguales: se compara su puesto.
@@ -236,6 +266,7 @@ private protocol Listable {
     var searchText: String { get }
     func sortText(_ field: ListSort.Field) -> String
     var sortDuration: Int? { get }
+    func sortNumber(_ field: ListSort.Field, _ facts: SongFacts) -> Int
     var sortPlace: AlbumPlace? { get }
     /// Por qué siguen las de un mismo artista.
     static var artistTie: ListSort.Field { get }
@@ -245,10 +276,14 @@ extension TrackRow: Listable {
     fileprivate var searchText: String { [title, artist, album ?? ""].joined(separator: "\n") }
     fileprivate func sortText(_ field: ListSort.Field) -> String {
         switch field {
-        case .title, .time: title
+        case .title, .time, .favorite, .plays: title
         case .artist: artist
         case .album: album ?? ""
+        case .genre: genre ?? ""
         }
+    }
+    fileprivate func sortNumber(_ field: ListSort.Field, _ facts: SongFacts) -> Int {
+        field == .favorite ? (facts.favorites.contains(id) ? 1 : 0) : facts.plays[id] ?? 0
     }
     fileprivate var sortDuration: Int? { durationMs }
     fileprivate var sortPlace: AlbumPlace? { place }
@@ -259,6 +294,7 @@ extension MediaCard: Listable {
     fileprivate var searchText: String { [title, subtitle ?? ""].joined(separator: "\n") }
     fileprivate func sortText(_ field: ListSort.Field) -> String { field == .artist ? subtitle ?? "" : title }
     fileprivate var sortDuration: Int? { nil }
+    fileprivate func sortNumber(_ field: ListSort.Field, _ facts: SongFacts) -> Int { 0 }
     fileprivate var sortPlace: AlbumPlace? { nil }
     fileprivate static var artistTie: ListSort.Field { .title }
 }

@@ -95,7 +95,8 @@ Comprobaciones que ya no están, y por qué: las de arrastrar y quitar en la col
 | `Support/WindowVisibility.swift` | Saber si la ventana se ve, para no trabajar tapada |
 | `Support/DoubleTap.swift` | El plazo del doble clic elegido por el usuario, la hora del clic y las teclas que lleva (⌘ y ⇧, para elegir varias canciones) |
 | `Support/ListFocus.swift` (`onSelectAll`) | El nombre de la orden «Seleccionar todo» del menú Edición: SwiftUI no tiene otro |
-| `Support/SelectionInk.swift` | Los colores de lo elegido en una lista, con el teclado en ella o sin él: SwiftUI solo los da dentro de `List`. Desde la [fase 9](fase-9-paginas.md) |
+| `Support/SelectionInk.swift` | Los colores de lo elegido en una lista, con el teclado en ella o sin él: SwiftUI solo los da dentro de `List`. Desde la [fase 9](fase-9-paginas.md). Y el de las filas alternas de Canciones, que solo da dentro de `List` y `Table` |
+| `Pages/SongsPage.swift` (`SongPlace`) | Saber qué fila de Canciones se aprieta antes de que el clic llegue a la ventana. Desde la [fase 10](fase-10-tabla-canciones.md) |
 | `Support/DockMenu.swift` y `PrestoAppDelegate.applicationDockMenu` | El menú del icono en el Dock: SwiftUI no tiene con qué ponerlo |
 | `Support/TextSize.swift` (`TextSizeAlternateKey`) | ⇧⌘0 en cualquier distribución de teclado |
 | `Components/MenuCommand.swift` e `Info/InfoModel.swift` | «Copiar enlace»: el portapapeles |

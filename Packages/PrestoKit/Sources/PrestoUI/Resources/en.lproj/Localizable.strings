@@ -52,6 +52,9 @@
 "column.artist" = "Artist";
 "column.album" = "Album";
 "column.time" = "Time";
+"column.genre" = "Genre";
+"column.favorite" = "Favorite";
+"column.plays" = "Plays";
 
 "queue.history" = "History";
 "queue.from" = "From %@";

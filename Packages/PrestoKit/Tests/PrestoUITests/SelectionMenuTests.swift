@@ -278,7 +278,10 @@ struct SelectionMenuTests {
 @MainActor
 @Suite("Selección en una lista montada", .serialized)
 struct SelectionMountedTests {
-    private func mount(_ source: Source, route: Route = .librarySongs, isAccessible: Bool = false) async -> (mounted: Mounted, page: PageModel) {
+    /// Las filas de las listas. Las de Canciones, que son otras, en `SongsPageTests`.
+    private static let list = Route.shelf(id: "library-search", title: "a")
+
+    private func mount(_ source: Source, route: Route = Self.list, isAccessible: Bool = false) async -> (mounted: Mounted, page: PageModel) {
         let root = RootModel(source: source, initialRoute: route, isDebugPanelVisible: false, defaults: .temporary())
         let page = root.page(for: root.navigation.current)
         page.say = { _ in }

@@ -10,6 +10,8 @@ import SwiftUI
 enum SelectionInk: ShapeStyle {
     /// El fondo.
     case fill
+    /// El fondo de las filas impares de una tabla.
+    case stripe
     /// El título y los botones.
     case main
     /// El artista, el álbum, el número y la duración.
@@ -19,6 +21,7 @@ enum SelectionInk: ShapeStyle {
         let isEmphasized = environment.isSelectionEmphasized
         switch self {
         case .fill: return AnyShapeStyle(Color(nsColor: isEmphasized ? .selectedContentBackgroundColor : .unemphasizedSelectedContentBackgroundColor))
+        case .stripe: return AnyShapeStyle(Color(nsColor: .alternatingContentBackgroundColors[1]))
         case .main: return isEmphasized ? AnyShapeStyle(Self.text) : AnyShapeStyle(.primary)
         case .detail: return isEmphasized ? AnyShapeStyle(Self.text.opacity(environment.colorSchemeContrast == .increased ? 1 : 0.85)) : AnyShapeStyle(.secondary)
         }

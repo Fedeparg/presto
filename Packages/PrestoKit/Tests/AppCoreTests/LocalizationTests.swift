@@ -112,7 +112,7 @@ struct LocalizationTests {
         for module in ["AppCore", "PrestoUI"] {
             let english = try texts(module, "en"), translated = try texts(module, "es")
             // El menú «Nueva» crea una playlist; la sección «New» es «Novedades».
-            for (key, text) in english where !["menu.new", "status.favorite"].contains(key) { spanish[text, default: []].insert(translated[key] ?? "") }
+            for (key, text) in english where !["menu.new", "status.favorite", "column.favorite"].contains(key) { spanish[text, default: []].insert(translated[key] ?? "") }
         }
         for (text, translations) in spanish { #expect(translations.count == 1, "\(text): \(translations.sorted())") }
     }

@@ -59,6 +59,23 @@ struct ListIndexTests {
         #expect(list(songs.reversed(), ListSort(.title), natural: nil) == ["a", "b", "c", "d"])
     }
 
+    @Test func porGéneroYDentroPorArtista() {
+        let rows = [("a", "Zoe", "Rock"), ("b", "Ana", "Pop"), ("c", "Ana", "Rock")].map { TrackRow(id: $0.0, title: $0.0, artist: $0.1, genre: $0.2) }
+        #expect(list(rows, ListSort(.genre)) == ["b", "c", "a"])
+    }
+
+    /// Lo que no llega con las canciones: los empates se quedan como venían, también al revés.
+    @Test func porFavoritasYPorReproducciones() {
+        let facts = SongFacts(favorites: ["c"], plays: ["b": 7, "d": 2])
+        func list(_ sort: ListSort) -> [String] {
+            var index = ListIndex(.tracks(title: "Canciones", songs), natural: ListSort(.title)).with(facts)
+            return ids(index.list(ListRequest(sort: sort)))
+        }
+        #expect(list(ListSort(.favorite, reversed: true)) == ["c", "a", "b", "d"])
+        #expect(list(ListSort(.plays, reversed: true)) == ["b", "d", "a", "c"])
+        #expect(list(ListSort(.plays)) == ["a", "c", "d", "b"])
+    }
+
     /// Sin mayúsculas ni acentos, por cualquiera de los tres textos, con las palabras en cualquier orden.
     @Test func seBuscaPorTítuloArtistaYÁlbum() {
         #expect(list(filter: "angel") == ["b", "d"])
@@ -111,6 +128,16 @@ struct ListAbilitiesTests {
         #expect(songs.sort(afterPressing: .artist, from: ListSort(.artist)) == ListSort(.artist, reversed: true))
         #expect(songs.sort(afterPressing: .artist, from: ListSort(.artist, reversed: true)) == ListSort(.artist))
         #expect(songs.sort(afterPressing: .title, from: ListSort(.artist)) == nil)
+    }
+
+    /// De las favoritas y de lo más escuchado interesa ver antes lo que más tiene.
+    @Test func lasFavoritasYLasReproduccionesEmpiezanDeMásAMenos() {
+        let songs = ListAbilities(.librarySongs)
+        for field in [ListSort.Field.favorite, .plays] {
+            #expect(songs.sort(afterPressing: field, from: nil) == ListSort(field, reversed: true))
+            #expect(songs.sort(afterPressing: field, from: ListSort(field, reversed: true)) == ListSort(field))
+            #expect(songs.sort(afterPressing: field, from: ListSort(field)) == ListSort(field, reversed: true))
+        }
     }
 
     /// Una playlist tiene su propio orden: a la tercera se vuelve a él.

@@ -8,7 +8,7 @@ import Synchronization
 /// y los tiempos medidos, y termina con código 1 si algo falla. Con
 /// `PRESTO_SELFTEST_ONLY=player` solo se prueba el reproductor y con `lyrics`, la letra (`lyrics-full`, solo a pantalla completa);
 /// con `motion`, las carátulas animadas; con `drag`, arrastrar y los menús de la barra lateral, y con `queue-drag`, arrastrar a la cola;
-/// con `drag-region`, que pasar de canción no deje la ventana esperando al servidor de ventanas, y con `song-paint`, cuánto se pinta al cambiar de canción.
+/// con `songs`, la tabla de Canciones; con `drag-region`, que pasar de canción no deje la ventana esperando al servidor de ventanas, y con `song-paint`, cuánto se pinta al cambiar de canción.
 @MainActor
 enum SelfTest {
     private static var failures = 0
@@ -31,7 +31,7 @@ enum SelfTest {
     /// Las partes que se pueden probar solas, con `PRESTO_SELFTEST_ONLY`.
     private enum Part: String, CaseIterable {
         case shift, nav, memory, lyrics, lyricsFull = "lyrics-full", motion, motionCount = "motion-count", reposo, fluidez, memoria
-        case sidebar, drag, queueDrag = "queue-drag", video, player, panel, keys, mini, miniRoom = "mini-room", settings, text, pages, artists, front, menubar, menu, firstrun, selection, lists, search, info, cards, dragRegion = "drag-region", songPaint = "song-paint", panelPaint = "panel-paint"
+        case sidebar, drag, queueDrag = "queue-drag", video, player, panel, keys, mini, miniRoom = "mini-room", settings, text, pages, artists, front, menubar, menu, firstrun, selection, lists, songs, search, info, cards, dragRegion = "drag-region", songPaint = "song-paint", panelPaint = "panel-paint"
 
         /// Las demás empiezan antes de que las carátulas hayan tenido tiempo de cargarse.
         var waitsForArtwork: Bool { ![.shift, .nav, .memory, .lyrics, .lyricsFull, .motion, .motionCount, .reposo, .fluidez, .memoria].contains(self) }
@@ -78,6 +78,7 @@ enum SelfTest {
         case .firstrun: await FirstRunSelfTest.run(source: source)
         case .selection: await SelectionSelfTest.run(source: source)
         case .lists: await ListSelfTest.run(source: source)
+        case .songs: await SongsSelfTest.run(source: source)
         case .search: await SearchSelfTest.run(source: source)
         case .info: await InfoSelfTest.run(source: source)
         case .cards: await CardsSelfTest.run()

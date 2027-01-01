@@ -136,10 +136,10 @@ struct SortMenuItems: View {
 
     var body: some View {
         let shown = page.shownSort
-        Picker(L10n.sortBy.text, selection: Binding { shown?.field } set: { field in page.sort(by: field.map { ListSort($0, reversed: page.shownSort?.isReversed == true) }) }) {
+        Picker(L10n.sortBy.text, selection: Binding { shown?.field } set: { page.choose($0) }) {
             // Una playlist tiene su propio orden, que no es ninguno de estos.
             if page.abilities.natural == nil { Text(verbatim: L10n.sortPlaylistOrder.text).tag(ListSort.Field?.none) }
-            ForEach(page.abilities.fields, id: \.self) { field in Text(verbatim: page.title(of: field)).tag(Optional(field)) }
+            ForEach(page.sortableFields, id: \.self) { field in Text(verbatim: page.title(of: field)).tag(Optional(field)) }
         }
         .pickerStyle(.inline)
         .labelsHidden()
@@ -160,8 +160,22 @@ extension ListSort.Field {
         case .title: .columnTitle
         case .artist: .columnArtist
         case .album: .columnAlbum
+        case .genre: .columnGenre
         case .time: .columnTime
+        case .favorite: .columnFavorite
+        case .plays: .columnPlays
         }
+    }
+}
+
+extension PageModel {
+    /// Por qué se puede ordenar ahora. Las reproducciones pueden no saberse.
+    var sortableFields: [ListSort.Field] { abilities.fields.filter { $0 != .plays || songPlays?.isKnown == true } }
+
+    /// Un criterio del menú. Conserva el sentido, salvo en los que interesa ver antes lo que más tiene.
+    func choose(_ field: ListSort.Field?) {
+        guard field != shownSort?.field else { return }
+        sort(by: field.map { ListSort($0, reversed: $0.startsReversed || (shownSort?.isReversed == true && shownSort?.field.startsReversed == false)) })
     }
 }
 

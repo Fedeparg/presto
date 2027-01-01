@@ -19,7 +19,7 @@ struct TypeSelect: Equatable {
 
     /// La primera que empieza así. Se mira por lo que esté ordenada la lista, que es lo que se ve seguido.
     static func row(startingWith text: String, in tracks: [TrackRow], sortedBy field: ListSort.Field?) -> Int? {
-        row(startingWith: text, in: tracks.lazy.map { field == .artist ? $0.artist : field == .album ? $0.album ?? "" : $0.title })
+        row(startingWith: text, in: tracks.lazy.map { field == .artist ? $0.artist : field == .album ? $0.album ?? "" : field == .genre ? $0.genre ?? "" : $0.title })
     }
 
     /// El primer nombre que empieza así, sin contar mayúsculas, acentos ni el artículo: en una lista ordenada, «The

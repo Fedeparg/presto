@@ -168,6 +168,13 @@ private struct HistoryToolbar: ToolbarContent {
                     .help(L10n.back.text)
             }
         }
+        // En Canciones el título va aquí y no en la página, como en Música: la tabla la ocupa entera.
+        if root.navigation.current.route == .librarySongs, !root.isLyricsFullScreen {
+            ToolbarItem(placement: .navigation) {
+                Text(verbatim: L10n.songs.text).prestoFont(.title3.weight(.semibold)).foregroundStyle(.secondary).fixedSize().accessibilityAddTraits(.isHeader)
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
         ToolbarSpacer(.flexible)
         // Siempre hay un elemento, aunque no se vea, para mantener la altura de la barra: sin ninguno encoge
         // y todo el contenido saltaría 20 puntos al aparecer el botón de volver. El primero, para que su hueco no
