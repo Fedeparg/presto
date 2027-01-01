@@ -80,7 +80,7 @@ Una por arreglo, con el reproductor de mentira y el reloj inyectado, en `PlayerE
 - **Pausar mientras carga otra** a los 10, 100 y 300 ms: no arranca sola ninguna vez. En la primera pasada, en una de las tres, la nueva se oyó entre una y dos décimas antes de callarse.
 - **El servicio de audio se cerró solo** en la cuarta pasada, en pausa. No salió ningún aviso y al reanudar siguió por su sitio: en el panel quedó `player.recovered serviceInterrupted`.
 - **Un parón de 2,2 s**, en pausa, en la primera pasada. No ha vuelto en las otras cuatro, y no se sabe de qué era: casi no gastó procesador.
-- **Mover la barra antes de que suene la primera canción de la sesión** para la ventana de 0,6 a 1 s, en las cinco: `setCurrentPlaybackTime:` espera al servicio, que está cargando. Sin arreglar.
+- **Mover la barra antes de que suene la primera canción de la sesión** para la ventana de 0,6 a 1 s, en las cinco: `setCurrentPlaybackTime:` espera al servicio, que está cargando. Arreglado después, sin comprobar todavía con música: [fase-10-paron.md](fase-10-paron.md).
 
 ## 5. Límites y lo que no se ha comprobado
 

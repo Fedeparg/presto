@@ -527,6 +527,19 @@ struct PlayerEngineTests {
         }
     }
 
+    /// Antes y después de que el sistema se queje de la canción.
+    @Test(arguments: [50, 300]) func laRepeticionVaAlSitioPedidoMientrasCargaba(after: Int) async {
+        backend.loadDelay = .milliseconds(200)
+        backend.mismatches = 1
+        engine.play(tracks("AB"))
+        await clock.advance(milliseconds: after)
+        engine.seek(to: 60)
+        #expect(engine.position == 60 && engine.status == .loading)
+        await settle(3000)
+        #expect(engine.status == .playing && engine.failureCount == 0 && engine.position > 60 && backend.isPlaying)
+        #expect(queuesSent == 2 && backend.log.filter { $0.hasPrefix("posición") } == ["posición 60"])
+    }
+
     /// La repetición es de la orden: si entretanto se pide otra cosa, o se pausa, no vuelve.
     @Test(arguments: [true, false]) func loQueSePidaMientrasSeRepiteManda(pauses: Bool) async {
         backend.mismatches = 1
@@ -546,6 +559,8 @@ struct PlayerEngineTests {
         engine.play(tracks("AB"))
         await clock.advance(milliseconds: 100)
         backend.crash()
+        await clock.advance(milliseconds: 350)
+        #expect(backend.log.count { $0.hasPrefix("cola") } == 2)
         backend.mismatches = 1
         await settle(3000)
         #expect(engine.status == .playing && engine.failureCount == 0)
@@ -764,7 +779,8 @@ struct PlayerEngineTests {
         for _ in 0..<times {
             await clock.advance(milliseconds: 100)
             backend.crash()
-            await clock.advance(milliseconds: 150)
+            // Lo que tarda en volver la orden, que es cuando se ve que ya no hay cola.
+            await clock.advance(milliseconds: 350)
         }
         await settle()
         #expect(backend.log.count { $0.hasPrefix("cola") } == 2)

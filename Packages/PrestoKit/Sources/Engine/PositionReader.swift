@@ -29,6 +29,9 @@ final class PositionReader {
     /// Suena y nunca se ha visto guardada: Apple ha dejado de usar esa propiedad, y se lee sin mirarla. En cuanto se vea
     /// una vez, sí la usa: solo tardaba, y no se vuelve a dudar.
     private(set) var isBlind = false
+    /// La posición guardada puede ser aún la de la canción de antes: ponerle otra cola al sistema no la borra.
+    private var isFromOldQueue = false
+    private(set) var queueCount = 0
 
     /// - Parameters:
     ///   - isSaved: el sistema tiene la posición, y leerla no es preguntarla.
@@ -40,10 +43,11 @@ final class PositionReader {
     /// La del sistema si la tiene; si no, la última que se sabe. No espera nunca.
     var time: TimeInterval {
         guard isKnown else { return last }
-        let time = read()
+        let saved = read()
         // En las emisoras en directo es NaN.
-        last = time.isFinite ? time : 0
-        return last
+        let time = saved.isFinite ? saved : 0
+        if !isFromOldQueue { last = time }
+        return time
     }
 
     /// La de verdad: después de una orden, espera a que llegue.
@@ -55,9 +59,24 @@ final class PositionReader {
     /// Se va a dar una orden, que borra lo que tenga guardado el sistema.
     /// - Parameter position: dónde deja la canción. Sin decirlo, donde esté.
     func willOrder(from position: TimeInterval? = nil) {
-        last = position ?? time
+        last = position ?? (isFromOldQueue ? last : time)
         missingSince = nil
         hasAnswered = false
+        isFromOldQueue = false
+    }
+
+    /// Se va a poner otra cola. Si se pausa mientras carga, el servicio no manda ninguna posición, y la última que se sabe
+    /// tiene que ser el principio de la nueva.
+    func willChangeQueue() {
+        willOrder(from: 0)
+        isFromOldQueue = true
+        queueCount += 1
+    }
+
+    /// Ha acabado de cargar una cola. Si no es la última que se ha puesto (`queueCount`), solo dice que el servicio contesta.
+    func didLoad(_ queue: Int) {
+        serviceAnswered()
+        if queue == queueCount { isFromOldQueue = false }
     }
 
     func serviceAnswered() { hasAnswered = true }

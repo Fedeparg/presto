@@ -44,6 +44,28 @@ Lo que no sirvió, medido con música:
 
 Si MusicKit necesitara la biblioteca antes de que acabe de cargarse, el hilo principal esperaría lo que falte.
 
+## Mover la barra antes de que suene la primera canción
+
+Rama `trabajo/fase-10-primer-toque`. Pulsar la primera canción de la sesión y mover la barra a los 0,3 s paraba la ventana entre 0,6 y 1 s, en cinco pasadas de cinco con el reproductor de Apple. **Lo de ahora está probado solo con el servicio de mentira.**
+
+**La causa.** Cambiar la posición espera a que el servicio de audio conteste, y mientras carga una cola no contesta. En las demás canciones Presto esperaba sin parar el hilo a tener noticias suyas. En la primera no sabía aún si llegarían, y a los 300 ms daba la orden igualmente.
+
+**El arreglo.** Mientras carga la cola no se le pide al servicio nada que tenga que contestar:
+
+- **Las colas nuevas van siempre en tres pasos:** preparar, mover si hace falta y sonar. Antes, las que empezaban por el principio iban directas a sonar. Es lo que ya hace MusicKit por dentro: en las pasadas de la fase 10 con una sola cola, pedida con `play()`, queda apuntado un `prepareToPlay`. Y en la fase 6, preparar (1.244 ms) y luego sonar (102) costó lo mismo que sonar sin preparar (1.351).
+- **Mover la barra mientras carga cambia el sitio de la orden que está en marcha** (`Order.base`). La barra lo enseña en el acto, y al acabar de cargar va al último que se haya pedido. Como no hay ninguna orden de sonar de camino, no se oye el principio.
+- **«Siguiente», otra fila de la cola o pulsar la canción de al lado mientras carga** ponen una cola nueva. Pasados 350 ms nombraban la entrada en la que estaba cargando, que espera igual que mover la posición.
+- **Reanudar mientras carga** sigue los mismos tres pasos con la cola que ya está puesta.
+- **Pausado mientras carga, el segundo que se enseña es el principio de la nueva**, y no por donde iba la anterior (`PositionReader.willChangeQueue`).
+
+Vale para todas las canciones, no solo para la primera. En las demás la ventana no se paraba, pero el salto esperaba a que la canción ya sonara, y se podía oír un momento el principio.
+
+**Lo que no cambia.** En pausa mientras carga, mover la barra recuerda el sitio y al reanudar va con otra cola. Las emisoras van directas a sonar, como antes.
+
+**Sin comprobar con música:** que la ventana ya no se pare; que no se oiga el principio; que un clic normal tarde lo mismo, y también pulsando varias canciones seguidas.
+
+**El parón de una sola vez, al arrancar, sigue.** Son los 160 ms de `player.engineStart` (crear el reproductor de Apple) y los 145–161 de la primera llamada al volumen. El volumen no espera respuesta: lo que tarda es abrir la conexión con el servicio, y eso le toca a la primera orden que llegue, sea cual sea. Quitar esa llamada solo lo pasaría a la siguiente. Lo que lo escondería es crear el reproductor antes del primer clic, con la app quieta, a cambio de tener el servicio de audio en memoria aunque no se ponga música. Es una decisión aparte y no está en `Engine`.
+
 ## Medidas con música de verdad
 
 El peor parón de cada cambio de canción, en milisegundos. El Mac en silencio, Música cerrada y nadie usándolo. El antes y el después son la misma compilación, con el arreglo encendido o apagado por una variable que no está en el código final.
@@ -101,7 +123,7 @@ Lo comprueba `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=drag-region swift run -c re
 
 ## Cómo deshacerlo
 
-Son cuatro cambios sueltos, cada uno con su commit: `steadyDragRegion()` en tres sitios, las dos listas de la letra, `SystemLibrary.load()` y el ancho del aviso. Ninguno depende de otro.
+Mover la barra mientras carga es `PlayerEngine.load`, `finishLoadingAndPlay` y el principio de `move`, en sus propios commits. Lo demás son cuatro cambios sueltos, cada uno con su commit: `steadyDragRegion()` en tres sitios, las dos listas de la letra, `SystemLibrary.load()` y el ancho del aviso. Ninguno depende de otro.
 
 ## Comprobado
 
