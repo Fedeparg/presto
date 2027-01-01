@@ -9,31 +9,11 @@ extension MountedTests {
     @MainActor
     @Suite("Capas de una tarjeta", .serialized)
     struct CardSurfaceTests {
-        /// Una página que se mueve o no, a mano.
-        @MainActor private final class Page {
-            var isMoving = false
-            private var resume: [CheckedContinuation<Void, Never>] = []
-            private(set) var queue: CardQueue!
-
-            init(isMoving: Bool = false) {
-                self.isMoving = isMoving
-                queue = CardQueue(isMoving: { [unowned self] in self.isMoving }, stop: { [unowned self] in
-                    if self.isMoving { await withCheckedContinuation { self.resume.append($0) } }
-                })
-            }
-
-            func stop() {
-                isMoving = false
-                resume.forEach { $0.resume() }
-                resume = []
-            }
-        }
-
         private static let album = MediaCard(id: "1", title: "Azotea", subtitle: "Ana", route: .album(id: "1", library: false))
 
-        private func mount(_ card: MediaCard = album, on page: Page) -> (mounted: Mounted, root: RootModel) {
+        private func mount(_ card: MediaCard = album, hands: CardHands) -> (mounted: Mounted, root: RootModel) {
             let root = RootModel(source: RecordingSource(), initialRoute: .home, isDebugPanelVisible: false, defaults: .temporary())
-            let view = CardSurface(card: card, spoken: card.spoken, queue: page.queue) { Color.red } buttons: { CardCornerButtons(card: card, size: CGSize(width: 200, height: 200)) }
+            let view = CardSurface(card: card, spoken: card.spoken, hands: hands) { Color.red } buttons: { CardCornerButtons(card: card, size: CGSize(width: 200, height: 200)) }
             return (Mounted(view.environment(root).allowsWindowActivationEvents(true), size: CGSize(width: 200, height: 200), isAccessible: true), root)
         }
 
@@ -44,117 +24,113 @@ extension MountedTests {
             ))
         }
 
-        // MARK: La cola
-
-        @Test("Con la página quieta nadie espera")
-        func quiet() {
-            let page = Page(), ticket = CardQueue.Ticket()
-            var done = 0
-            #expect(page.queue.isFree)
-            page.queue.add(ticket) { done += 1 }
-            #expect(done == 1 && page.queue.count == 0)
+        private func key(_ code: UInt16) throws -> NSEvent {
+            try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: "\t", charactersIgnoringModifiers: "\t", isARepeat: false, keyCode: code))
         }
 
-        @Test("En marcha se espera, y al pararse van pasando de fila en fila; la que se ha ido no pasa")
-        func moving() async {
-            let page = Page(isMoving: true), tickets = (0..<15).map { _ in CardQueue.Ticket() }
-            var done: [Int] = [], left: [Int] = []
-            for (index, ticket) in tickets.enumerated() {
-                page.queue.add(ticket) {
-                    done.append(index)
-                    left.append(page.queue.count)
-                }
-            }
-            page.queue.remove(tickets[3])
-            try? await Task.sleep(for: .milliseconds(50))
-            #expect(done.isEmpty && page.queue.count == 14 && !page.queue.isFree)
-            page.stop()
-            #expect(await eventually { done.count == 14 })
-            #expect(done == (0..<15).filter { $0 != 3 })
-            #expect(Set(left) == [8, 2, 0], "de seis en seis")
-            // Y después sigue sirviendo.
-            page.isMoving = true
-            page.queue.add(tickets[3]) { done.append(3) }
-            #expect(page.queue.count == 1)
-            page.stop()
-            #expect(await eventually { done.last == 3 })
+        // MARK: Quién espera
+
+        @Test("Con VoiceOver o Control por botón ninguna espera")
+        func assisted() {
+            let hands = CardHands { true }
+            var done = 0
+            #expect(hands.areNeeded)
+            hands.add(CardHands.Ticket()) { done += 1 }
+            #expect(done == 1 && hands.count == 0)
         }
 
-        @Test("Al volver a moverse, las que quedan siguen esperando")
-        func movingAgain() async {
-            let page = Page(isMoving: true)
+        @Test("Un clic completa solo la que tiene el ratón encima")
+        func clickFinishesOne() throws {
+            let hands = CardHands { false }, tickets = (0..<3).map { _ in CardHands.Ticket() }, (mounted, _) = mount(hands: CardHands { true })
+            defer { mounted.close() }
+            var done: [Int] = []
+            for (index, ticket) in tickets.enumerated() { hands.add(ticket) { done.append(index) } }
+            hands.prepare(for: try click(mounted, .leftMouseDown))
+            #expect(done.isEmpty, "el ratón no está en ninguna")
+            hands.point(at: tickets[0], leaving: tickets[0])
+            // Al pasar de una a otra, la nueva puede avisar antes que la que se deja.
+            hands.point(at: tickets[1], leaving: tickets[1])
+            hands.point(at: nil, leaving: tickets[0])
+            hands.prepare(for: try click(mounted, .leftMouseDown))
+            #expect(done == [1])
+            hands.point(at: nil, leaving: tickets[1])
+            hands.prepare(for: try click(mounted, .leftMouseDown))
+            #expect(done == [1])
+            tickets.forEach(hands.remove)
+            #expect(hands.count == 0)
+        }
+
+        @Test("El tabulador las completa todas, y desde entonces nacen completas; las demás teclas, no")
+        func tabFinishesAll() throws {
+            UserDefaults.standard.register(defaults: ["AppleKeyboardUIMode": 3])
+            try #require(NSApplication.shared.isFullKeyboardAccessEnabled)
+            let hands = CardHands { false }, tickets = (0..<3).map { _ in CardHands.Ticket() }
             var done = 0
-            for _ in 0..<40 { page.queue.add(CardQueue.Ticket()) { done += 1 } }
-            page.stop()
-            #expect(await eventually { done > 0 })
-            page.isMoving = true
-            try? await Task.sleep(for: .milliseconds(60))
-            let now = done
-            try? await Task.sleep(for: .milliseconds(60))
-            #expect(done == now && done < 40)
-            page.stop()
-            #expect(await eventually { done == 40 })
+            for ticket in tickets { hands.add(ticket) { [hands] in done += 1; hands.remove(ticket) } }
+            hands.prepare(for: try key(49))
+            #expect(done == 0 && !hands.areNeeded)
+            hands.prepare(for: try key(48))
+            #expect(done == 3 && hands.areNeeded && hands.count == 0)
         }
 
         // MARK: La tarjeta
 
-        @Test("La que entra al desplazarse se ve ya, y se puede pulsar al pararse la página")
-        func entersWhileScrolling() async throws {
-            let page = Page(isMoving: true), (mounted, _) = mount(on: page)
+        @Test("Sin ratón encima ya se lee, se pulsa con VoiceOver y tiene su menú, y completarla no cambia lo que se ve ni lo que se lee")
+        func atRest() async throws {
+            let hands = CardHands { false }, (mounted, root) = mount(hands: hands)
             defer { mounted.close() }
             await mounted.settle()
+            func read() -> [String] { mounted.elements.filter { $0.role == "AXButton" }.map { "\($0.label) \($0.value) \($0.hint) \($0.actions.map(\.name))" } }
+            let before = read(), menu = mounted.menu(x: 100, y: 100)
+            #expect(before.count == 1 && !menu.isEmpty && hands.count == 1)
             #expect(try mounted.pixels().allSatisfy { $0.red > 0.8 && $0.blue < 0.4 })
-            #expect(page.queue.count == 1 && !mounted.elements.contains { $0.role == "AXButton" })
-            page.stop()
-            #expect(await mounted.until { mounted.elements.contains { $0.role == "AXButton" && $0.label == "Azotea, Ana" } })
-            #expect(page.queue.count == 0)
-            #expect(try mounted.pixels().allSatisfy { $0.red > 0.8 && $0.blue < 0.4 }, "no cambia nada de lo que se ve")
-        }
-
-        @Test("Un clic derecho en plena marcha encuentra el menú")
-        func rightClickWhileScrolling() async throws {
-            let page = Page(isMoving: true), (mounted, _) = mount(on: page)
-            defer { mounted.close() }
+            mounted.point(at: CGPoint(x: 100, y: 100))
+            hands.prepare(for: try click(mounted, .leftMouseDown))
+            #expect(hands.count == 0)
+            mounted.mouse(.mouseExited, x: 100, y: 100)
             await mounted.settle()
-            #expect(mounted.menu(x: 100, y: 100).isEmpty)
-            page.queue.finish(in: mounted.window)
-            #expect(page.queue.count == 0 && page.isMoving)
-            #expect(!mounted.menu(x: 100, y: 100).isEmpty, "en la misma vuelta, sin esperar a pintar")
+            #expect(read() == before)
+            #expect(mounted.menu(x: 100, y: 100) == menu)
+            #expect(root.navigation.current.route == .home)
         }
 
-        @Test("Cualquier cosa que no sea desplazarse completa las que esperan, antes de llegar a su ventana", arguments: [NSEvent.EventType.leftMouseDown, .rightMouseDown, .mouseMoved])
-        func everythingElseFinishes(_ type: NSEvent.EventType) async throws {
-            let page = Page(isMoving: true), (mounted, _) = mount(on: page)
+        @Test("VoiceOver la abre sin que esté completa")
+        func pressedAtRest() async throws {
+            let hands = CardHands { false }, (mounted, root) = mount(hands: hands)
             defer { mounted.close() }
-            await mounted.settle()
-            #expect(page.queue.count == 1)
-            NSApp.sendEvent(try click(mounted, type))
-            #expect(page.queue.count == 0 && page.isMoving)
+            #expect(await mounted.until { mounted.elements.contains { $0.role == "AXButton" } })
+            let button = try #require(mounted.elements.first { $0.role == "AXButton" })
+            _ = button.object.perform(#selector(NSAccessibilityProtocol.accessibilityPerformPress))
+            #expect(await mounted.until { root.navigation.current.route == .album(id: "1", library: false) })
         }
 
-        @Test("Un clic en plena marcha abre la tarjeta")
-        func clickWhileScrolling() async throws {
-            let page = Page(isMoving: true), (mounted, root) = mount(on: page)
+        @Test("Un clic antes de que esté completa la abre")
+        func clickAtOnce() async throws {
+            let hands = CardHands { false }, (mounted, root) = mount(hands: hands)
             defer { mounted.close() }
             mounted.orderUnseen()
             await mounted.settle()
-            // Como si el clic fuera lo que las completa: llega a la ventana en la misma vuelta.
-            page.queue.finish(in: mounted.window)
-            mounted.window.sendEvent(try click(mounted, .leftMouseDown))
+            // La página sigue en marcha: el ratón encima no la completa.
+            MotionSettings.shared.scrolled(at: .now + .seconds(3600))
+            mounted.point(at: CGPoint(x: 100, y: 100))
+            MotionSettings.shared.scrolled()
+            #expect(hands.count == 1)
+            let down = try click(mounted, .leftMouseDown)
+            hands.prepare(for: down)
+            #expect(hands.count == 0)
+            mounted.window.sendEvent(down)
             mounted.window.sendEvent(try click(mounted, .leftMouseUp))
             #expect(await mounted.until { root.navigation.current.route == .album(id: "1", library: false) })
         }
 
-        @Test("Si al pararse el ratón está encima, salen sus botones sin moverlo")
-        func theMouseWasAlreadyThere() async {
-            let page = Page(isMoving: true), (mounted, _) = mount(on: page)
+        @Test("Al parar el ratón encima salen sus botones")
+        func hovering() async {
+            let hands = CardHands { false }, (mounted, _) = mount(hands: hands)
             defer { mounted.close() }
             await mounted.settle()
             mounted.point(at: CGPoint(x: 100, y: 100))
-            page.stop()
             func buttons() -> Int { mounted.window.contentView?.subviews.count { $0.frame.width == CardButtonMetrics.side } ?? 0 }
-            #expect(await mounted.until { page.queue.count == 0 })
-            #expect(await mounted.until { buttons() == 2 })
+            #expect(await mounted.until { hands.count == 0 && buttons() == 2 })
         }
 
         // MARK: VoiceOver

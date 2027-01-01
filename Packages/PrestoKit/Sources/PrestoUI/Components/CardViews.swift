@@ -25,12 +25,7 @@ struct MediaCardView: View {
             VStack(alignment: card.shape == .circle ? .center : .leading, spacing: Self.textGap) {
                 artwork(size: artworkSize)
                 VStack(alignment: card.shape == .circle ? .center : .leading, spacing: 0) {
-                    HStack(spacing: 5) {
-                        Text(verbatim: card.title).foregroundStyle(.primary)
-                        if card.isExplicit { ExplicitBadge() }
-                    }
-                    // Si no cabe todo, lo que se acorta es el subtítulo.
-                    .layoutPriority(1)
+                    title
                     if let subtitle = card.subtitle {
                         Text(verbatim: subtitle).foregroundStyle(PageInk.secondary)
                     }
@@ -38,11 +33,24 @@ struct MediaCardView: View {
                 .prestoFont(.callout)
                 .lineLimit(Self.lines(textScale: textScale))
                 .multilineTextAlignment(card.shape == .circle ? .center : .leading)
-                .frame(width: side, alignment: card.shape == .circle ? .top : .topLeading)
-                .frame(minHeight: Self.textHeight(textScale: textScale), alignment: .top)
+                // Fijo: con un mínimo, los textos de todas las tarjetas a la vista se medían otra vez en cada cambio de la página.
+                .frame(width: side, height: Self.textHeight(textScale: textScale), alignment: card.shape == .circle ? .top : .topLeading)
             }
         } buttons: {
             CardCornerButtons(card: card, size: artworkSize)
+        }
+    }
+
+    /// Si no cabe todo, lo que se acorta es el subtítulo.
+    @ViewBuilder private var title: some View {
+        if card.isExplicit {
+            HStack(spacing: 5) {
+                Text(verbatim: card.title)
+                ExplicitBadge()
+            }
+            .layoutPriority(1)
+        } else {
+            Text(verbatim: card.title).layoutPriority(1)
         }
     }
 
@@ -206,12 +214,8 @@ struct CardLink<Label: View>: View {
     @Environment(RootModel.self) private var root
 
     var body: some View {
-        if card.playsOnClick {
-            Button { root.source.play(card) } label: { label }
-                .buttonStyle(CardButtonStyle(isPressed: isPressed))
-                .modifier(CardLinkPointer(card: card, isOn: isPressed == nil))
-        } else if let route = card.route {
-            Button { root.open(route) } label: { label }
+        if card.opensSomething {
+            Button { card.open(in: root) } label: { label }
                 .buttonStyle(CardButtonStyle(isPressed: isPressed))
                 .modifier(CardLinkPointer(card: card, isOn: isPressed == nil))
         } else {

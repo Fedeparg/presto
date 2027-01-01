@@ -83,7 +83,7 @@ struct CardButtonRow: View {
 }
 
 /// Reproducir, para VoiceOver.
-private struct CardPlayAction: ViewModifier {
+struct CardPlayAction: ViewModifier {
     let card: MediaCard
 
     @Environment(RootModel.self) private var root

@@ -33,8 +33,7 @@ struct ConcertCardView: View {
                 .prestoFont(.callout)
                 .lineLimit(MediaCardView.lines(textScale: textScale))
                 .multilineTextAlignment(.leading)
-                .frame(width: side, alignment: .topLeading)
-                .frame(minHeight: Self.textHeight(textScale: textScale), alignment: .top)
+                .frame(width: side, height: Self.textHeight(textScale: textScale), alignment: .topLeading)
             }
         } buttons: {}
     }

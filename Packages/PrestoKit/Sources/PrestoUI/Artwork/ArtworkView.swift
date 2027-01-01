@@ -66,7 +66,8 @@ struct ArtworkView: View {
         .clipShape(shape)
         .overlay { if hasBorder { ArtworkBorder(shape: shape) } }
         .accessibilityHidden(true)
-        .task(id: request) { await load(request) }
+        // Con la suya ya en memoria no hay nada que esperar, y una tarea por carátula se nota.
+        .background { if holder.request != request || holder.image == nil { Color.clear.task(id: request) { await load(request) } } }
     }
 
     @ViewBuilder private var background: some View {

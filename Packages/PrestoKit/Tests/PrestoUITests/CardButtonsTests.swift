@@ -116,6 +116,7 @@ extension MountedTests {
         /// se mira que llegue el espacio, que es lo que sí los abre.
         @Test("Intro reproduce en uno, y en el otro pulsa el espacio")
         func returnPressesThem() async {
+            CardHands.shared.useKeyboard()
             let (mounted, source) = mount(isKey: true)
             defer { mounted.close() }
             await mounted.settle()
