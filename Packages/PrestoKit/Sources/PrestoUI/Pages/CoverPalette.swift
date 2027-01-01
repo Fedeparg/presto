@@ -11,6 +11,9 @@ import SwiftUI
 struct CoverPalette: Equatable {
     let background: HexColor
     let scheme: ColorScheme
+    /// Con qué se escribe encima. Música no usa los `textColor` que manda Apple (un cian, donde ella pinta casi blanco):
+    /// suma lo mismo a los tres canales del color de la página o, si es clara, lo resta.
+    let primary: HexColor, secondary: HexColor
 
     /// `nil`: Apple no manda color con esa carátula, y va el fondo de siempre. Los casi negros sí cuentan, como en
     /// Música; de los grises del todo no hay captura, y van igual.
@@ -18,26 +21,42 @@ struct CoverPalette: Equatable {
     init?(_ cover: HexColor?, in window: ColorScheme) {
         guard let cover else { return nil }
         guard window == .light else {
-            scheme = .dark
-            background = cover.darkened(to: Self.darkLightness)
+            self.init(background: cover.darkened(to: Self.darkLightness), scheme: .dark)
             return
         }
         let candidates = [ColorScheme.dark, .light].map { scheme in (scheme: scheme, mix: Self.mix(for: scheme, over: cover)) }
         // El que menos obligue a cambiar el color; a igualdad, texto blanco, como Música.
         let best = candidates[1].mix < candidates[0].mix ? candidates[1] : candidates[0]
-        scheme = best.scheme
-        background = cover.mixed(with: best.scheme == .dark ? .black : .white, by: best.mix)
+        self.init(background: cover.mixed(with: best.scheme == .dark ? .black : .white, by: best.mix), scheme: best.scheme)
     }
+
+    private init(background: HexColor, scheme: ColorScheme) {
+        (self.background, self.scheme) = (background, scheme)
+        func text(from offset: Double) -> (color: HexColor, offset: Double) {
+            let steps = stride(from: offset, through: 1, by: 0.005).lazy.map { (color: background.shifted(by: scheme == .dark ? $0 : -$0), offset: $0) }
+            return steps.first { $0.color.contrast(with: background) >= Self.minimumContrast } ?? (scheme == .dark ? .white : .black, 1)
+        }
+        let quiet = text(from: Self.secondaryOffset)
+        secondary = quiet.color
+        primary = text(from: max(quiet.offset, scheme == .dark ? Self.offsetOnDark : Self.offsetOnLight)).color
+        let main = primary, least = secondary.contrast(with: background)
+        captionOpacity = stride(from: 0.5, through: 1, by: 0.01).first { background.mixed(with: main, by: $0).contrast(with: background) >= least } ?? 1
+    }
+
+    /// Lo que suma o resta Música, medido en sus capturas: 234, 185 y 128 de 255. El secundario, en una página blanca, se
+    /// le queda en 3,95:1; ahí va un poco más fuerte.
+    private static let offsetOnDark = 234.0 / 255, offsetOnLight = 185.0 / 255, secondaryOffset = 128.0 / 255
 
     /// La claridad de la página en modo oscuro, en OKLab. La carátula que ya es más oscura no se aclara.
     static let darkLightness = 0.3
     /// Lo que se lee el texto secundario sobre el color: el mínimo de la WCAG para texto normal.
     static let minimumContrast = 4.5
-    /// Lo que cubre el texto secundario. El del sistema (la mitad) está pensado para blanco o negro: sobre un color
-    /// medio obligaría a oscurecerlo tanto que ya no sería el de la carátula.
+    /// Lo que cubriría un texto secundario blanco o negro para el que se busca el fondo. El del sistema (la mitad) está
+    /// pensado para blanco o negro: sobre un color medio obligaría a oscurecerlo tanto que ya no sería el de la carátula.
     static let secondaryOpacity = 0.75
-    /// Ese texto: el principal del sistema ya cubre un 85 %.
-    static let secondary = Color.primary.opacity(secondaryOpacity / 0.85)
+
+    /// El secundario como parte del principal: las tarjetas pintan los dos en una sola imagen de un color.
+    let captionOpacity: Double
 
     /// Lo que tiene que destacar un dibujo sobre el color, según la WCAG.
     static let minimumMarkContrast = 3.0
@@ -94,6 +113,12 @@ extension HexColor {
         stride(from: oklab.lightness, to: 0, by: -0.01).lazy.map(darkened).first { $0.luminance <= brightest } ?? .black
     }
 
+    /// Lo mismo a los tres canales, sin salirse.
+    func shifted(by amount: Double) -> HexColor {
+        func shift(_ channel: Double) -> Double { min(1, max(0, channel + amount)) }
+        return HexColor(red: shift(red), green: shift(green), blue: shift(blue))
+    }
+
     func mixed(with other: HexColor, by amount: Double) -> HexColor {
         func mix(_ from: Double, _ to: Double) -> Double { from + (to - from) * amount }
         return HexColor(red: mix(red, other.red), green: mix(green, other.green), blue: mix(blue, other.blue))
@@ -118,11 +143,24 @@ extension PageModel {
 
     /// La página lleva color, que se ve también bajo la barra lateral y el panel, que son de cristal, como en Música.
     func isColored(in window: ColorScheme, contrast: ColorSchemeContrast) -> Bool { contrast == .standard && coverPalette(in: window) != nil }
+
+    /// El modo de la cápsula. Sobre una página sin color, el de la ventana.
+    func capsuleScheme(in window: ColorScheme, contrast: ColorSchemeContrast) -> ColorScheme {
+        contrast == .standard ? coverPalette(in: window)?.scheme ?? window : window
+    }
+
+    /// El cristal oscuro de la cápsula, que se ve algo más claro que la página. `nil`: sin color, o clara.
+    func darkCapsule(in window: ColorScheme, contrast: ColorSchemeContrast) -> HexColor? {
+        guard contrast == .standard, let palette = coverPalette(in: window), palette.scheme == .dark else { return nil }
+        return palette.background.shifted(by: 0.13)
+    }
 }
 
 extension View {
     /// Lo que va en un cristal sobre la página que se ve: las columnas y la cápsula.
     func overCurrentPage(of root: RootModel) -> some View { modifier(OverCurrentPage(root: root)) }
+    /// La cápsula.
+    func matchesCurrentPage(of root: RootModel) -> some View { modifier(MatchesCurrentPage(root: root)) }
     /// Lo que flota sobre la página y lleva texto en el color de énfasis.
     func floats(over page: PageModel) -> some View { modifier(FloatsOverPage(page: page)) }
 }
@@ -134,15 +172,40 @@ private struct OverCurrentPage: ViewModifier {
     func body(content: Content) -> some View { content.floats(over: root.page(for: root.navigation.current)) }
 }
 
-/// Un color vivo, oscurecido si va en un cristal claro con un color debajo. El cristal se queda en un tono medio, y sobre
-/// él el azul del sistema no pasaba de 1,5:1.
+/// La cápsula es clara u oscura como la página que tiene debajo, y no como la ventana. Así va en Música: en claro, sobre
+/// un álbum oscuro, es oscura y su texto blanco.
+private struct MatchesCurrentPage: ViewModifier {
+    let root: RootModel
+
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        let page = root.page(for: root.navigation.current)
+        content.floats(over: page).environment(\.colorScheme, page.capsuleScheme(in: scheme, contrast: contrast))
+            .environment(\.darkCapsule, page.darkCapsule(in: scheme, contrast: contrast))
+    }
+}
+
+/// Un color vivo en un cristal claro con el de la página debajo. Sobre un álbum oscuro el cristal se queda en un tono
+/// medio, y ahí Música oscurece el azul hasta 0055d1; sobre uno claro lo deja como es. En la cápsula oscura lo aclara.
 struct GlassInk: ShapeStyle {
     var color = Color.accentColor
-    /// La luminancia que no pasa: la de un icono a 3:1. Un texto necesita 0,018 para 4,5:1.
-    var brightest = 0.055
+    /// Un texto se oscurece siempre, hasta que se lee a 4,5:1. Los iconos llevan su nombre al lado o su sitio fijo.
+    var isText = false
+
+    /// Las luminancias que no pasan: la de 0055d1 y la que pide un texto.
+    private static let icon = 0.11, text = 0.018
+    /// Lo más que se aclara en la cápsula: más blanco, lo encendido no se distinguiría de lo apagado.
+    private static let palest = 0.65
 
     func resolve(in environment: EnvironmentValues) -> Color {
-        environment.isOnTintedGlass ? HexColor(color, in: environment).dimmed(to: brightest).color : color
+        if let glass = environment.darkCapsule {
+            let own = HexColor(color, in: environment), steps = stride(from: 0, through: Self.palest, by: 0.05).lazy.map { own.mixed(with: .white, by: $0) }
+            return (steps.first { $0.contrast(with: glass) >= 4.5 } ?? own.mixed(with: .white, by: Self.palest)).color
+        }
+        guard environment.isOnTintedGlass, isText || environment.isOverDarkPage else { return color }
+        return HexColor(color, in: environment).dimmed(to: isText ? Self.text : Self.icon).color
     }
 }
 
@@ -153,7 +216,8 @@ private struct FloatsOverPage: ViewModifier {
     @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
-        content.environment(\.isOnTintedGlass, scheme == .light && page.isColored(in: scheme, contrast: contrast))
+        let palette = scheme == .light && contrast == .standard ? page.coverPalette(in: scheme) : nil
+        content.environment(\.isOnTintedGlass, palette != nil).environment(\.isOverDarkPage, palette?.scheme == .dark)
     }
 }
 
@@ -163,6 +227,10 @@ extension EnvironmentValues {
     /// Va en un cristal claro con el color de la página debajo, que queda en un tono medio: un texto en el
     /// color de énfasis no se lee.
     @Entry var isOnTintedGlass = false
+    /// Y ese color es oscuro.
+    @Entry var isOverDarkPage = false
+    /// El color del cristal de la cápsula sobre una página oscura con color.
+    @Entry var darkCapsule: HexColor?
     /// El modo de la ventana, para lo que se abre desde una página teñida y no va sobre su color.
     @Entry var windowColorScheme = ColorScheme.light
 }

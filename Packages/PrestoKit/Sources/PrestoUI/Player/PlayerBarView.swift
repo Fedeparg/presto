@@ -178,8 +178,8 @@ private struct PlayingSong: View {
         let artwork: ArtworkSpec?
         let isLoading: Bool
         let isLive: Bool
-        /// Hay algo que enseñar en su «…».
-        let hasMenu: Bool
+        /// Para su «…» y su estrella. `nil` en una emisora.
+        let row: TrackRow?
         let clock: PlaybackClock
 
         init(_ now: NowPlaying) {
@@ -191,7 +191,7 @@ private struct PlayingSong: View {
             artwork = now.artwork
             isLoading = now.isLoading && now.isPlaying
             isLive = now.isLive
-            hasMenu = SongMenuItems.row(now, isExplicit: false) != nil
+            row = SongMenuItems.row(now, isExplicit: false)
             clock = now.clock
         }
     }
@@ -227,11 +227,11 @@ private struct PlayingSong: View {
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isStaticText)
             .accessibilityLabel(song?.spoken ?? PlayerSpeech.song(title: nil))
-            .accessibilityValue(song?.status ?? "")
+            .modifier(SongStatus(status: song?.status ?? "", row: song?.row, root: root))
             // A la derecha y no sobre la carátula, que ya es la de la canción pedida.
             if song?.isLoading == true, isWaitLong { LoadingSign() }
             if song?.isLive == true { LiveBadge() }
-            SongMenuButton(player: player, root: root, song: song?.hasMenu == true ? song?.id : nil)
+            SongMenuButton(player: player, root: root, song: song?.row == nil ? nil : song?.id)
                 .opacity(song == nil ? 0 : 1)
         }
         .padding(.bottom, 2)
@@ -269,7 +269,11 @@ private struct PlayingSong: View {
         let dragged = scrub.dragged(in: song.id)
         let showsTimes = song.clock.duration != nil && (dragged != nil || isHoveringLine)
         return VStack(alignment: .leading, spacing: 1) {
-            Text(verbatim: song.title).prestoFont(.callout.weight(.semibold))
+            HStack(spacing: 4) {
+                Text(verbatim: song.title)
+                if let row = song.row { CapsuleStar(row: row, root: root) }
+            }
+            .prestoFont(.callout.weight(.semibold))
             ZStack(alignment: .leading) {
                 if showsTimes {
                     PlaybackTimes(clock: song.clock, dragged: dragged, isVisible: root.isWindowVisible)
@@ -278,6 +282,37 @@ private struct PlayingSong: View {
                 }
             }
         }
+    }
+}
+
+/// Junto al título, si es favorita, como en Música. Aparte, para que marcarla no repinte lo demás.
+private struct CapsuleStar: View {
+    let row: TrackRow
+    let root: RootModel
+
+    var body: some View {
+        let _ = BodyCount.add("CapsuleStar")
+        ZStack {
+            if root.source.favorites?.isFavorite(track: row.id) == true { Image(systemName: "star.fill").imageScale(.small).foregroundStyle(FavoriteStarColor()) }
+        }
+        // Lo que ya se sabe sale al momento. Por lo demás se pregunta después, para no cargar el cambio de canción ni
+        // pedir una por una las que se saltan.
+        .task(id: row.id) {
+            guard (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+            root.source.loadFavorite(of: row, at: 0, in: .home)
+        }
+    }
+}
+
+/// Lo que dice VoiceOver de cómo está la canción.
+private struct SongStatus: ViewModifier {
+    let status: String
+    let row: TrackRow?
+    let root: RootModel
+
+    func body(content: Content) -> some View {
+        let isFavorite = row.map { root.source.favorites?.isFavorite(track: $0.id) == true } ?? false
+        content.accessibilityValue([status, isFavorite ? L10n.isFavorite.text : ""].filter { !$0.isEmpty }.joined(separator: ", "))
     }
 }
 

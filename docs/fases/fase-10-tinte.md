@@ -1,6 +1,6 @@
 # Fase 10 — El color de la página, los botones encendidos y el cristal sin foco
 
-Rama `trabajo/fase-10-tinte`. Equipo: macOS 27.3, pantalla con HDR. Todo con `UIPreview` (datos inventados) y una app de prueba aparte, en segundo plano y sin música. Lo que se dice de Música sale de capturas suyas en modo oscuro.
+Rama `trabajo/fase-10-tinte`. Equipo: macOS 27.3, pantalla con HDR. Todo con `UIPreview` (datos inventados) y una app de prueba aparte, en segundo plano y sin música. Lo que se dice de Música sale de capturas suyas, medidas píxel a píxel: nueve en modo oscuro y dos en claro, una con un álbum casi negro y otra con uno blanco. Las capturas no están en el repositorio.
 
 ## Qué ha cambiado
 
@@ -11,6 +11,11 @@ Rama `trabajo/fase-10-tinte`. Equipo: macOS 27.3, pantalla con HDR. Todo con `UI
 | Barra lateral, letra y cola | El color solo pasaba por debajo en modo oscuro y si era oscuro | Siempre, también en modo claro |
 | Fondo de la letra | Uno propio, casi opaco, con el color de lo que suena | En una página con color, ninguno, como la cola. En las demás, el de antes |
 | Botones encendidos de la cápsula | Sobre una página con color, blanco o negro con un sombreado | El color de énfasis y nada más |
+| La cápsula en modo claro | Siempre clara | Oscura, con el texto blanco, sobre un álbum oscuro |
+| Texto de la página | El del sistema, blanco o negro | El color de la página, más claro u oscuro en una cantidad fija |
+| Fila elegida en un álbum | El azul del sistema para listas, `0063e1` | El de énfasis, `0070f4` |
+| Estrella de una favorita | Amarilla en todas partes, y en la cápsula no salía | Gris en los álbumes con color; amarilla en las demás listas y en la cápsula |
+| Duración de una canción | Cortada al segundo | Redondeada |
 | Ancho de la barra lateral | 238 puntos, 260 con los iconos grandes | 208, como la de Música |
 
 ## De dónde sale el color
@@ -25,23 +30,40 @@ El color que Apple manda con la carátula, pasado a [OKLab](https://bottosson.gi
 
 Es el mismo dato en el catálogo y en la biblioteca, así que no depende de desde dónde se abra.
 
-- **En modo claro** el color de la página es el de antes: no hay capturas de Música con las que comparar.
+- **En modo claro** el color de la página es el de Apple. En los dos álbumes comparados sale el de Música, y el de las columnas también: `898d9e` en el oscuro y `eeeeee` en el blanco.
 - **Una carátula ya más oscura** se queda con su color, como en el tercer álbum.
 - **Un gris del todo** se tiñe igual. En las capturas no hay ninguno con el que saber qué hace Música.
 - **Con «Aumentar contraste»** sigue sin haber color.
 
-## Las columnas en modo claro
+## El texto de la página
 
-El cristal claro sobre una página oscura queda en un tono medio, y ahí se leía peor lo que va en color. Se ajusta eso, no el tinte:
+Música no usa los `textColor1…4` que manda Apple con la carátula: en un álbum llegan azules (`52d7f2`) y ella escribe casi en blanco. Lo que hace es sumar lo mismo a los tres canales del color de la página, o restarlo si la página es clara:
 
-| | Sin ajustar | Ahora |
+| | De 255 | De dónde sale |
 | --- | --- | --- |
-| Iconos de la barra lateral y botones encendidos | 1,5:1 | 3,4–3,8:1 |
-| «Borrar», en la cola | 2,0–2,2:1 | 4,5:1 o más |
-| Nombres de la barra lateral | 8,7:1 o más | Igual |
-| Versos sin cantar | 2,3–2,6:1 | 2,8–3,4:1 |
+| Título y canciones, página oscura | +234 | `090d1e` → `f3f9ff` y `5a0c00` → `fffbe8` |
+| Título y canciones, página clara | −185 | `ffffff` → `464646` |
+| Número, duración y pie | ±128 | `090d1e` → `898d9e`, `5a0c00` → `da8c7e` y `ffffff` → `808080` |
 
-Los iconos conservan el tono y solo bajan de luminancia. Sobre una página sin color no cambia nada.
+Presto hace lo mismo y, si no llega a 4,5:1, separa el texto un poco más. En la página blanca pasa con el secundario: el de Música se queda en 3,95:1. Las tarjetas de debajo pintan sus dos textos en una sola imagen de un color, así que su subtítulo es el del título más transparente, con el mismo contraste.
+
+De una página clara que no sea blanca no hay captura: se aplica la misma resta.
+
+## Los colores vivos
+
+| | Música | Presto |
+| --- | --- | --- |
+| Iconos de la barra lateral, álbum oscuro en claro | `0055d1`, 2,0:1 | Igual |
+| Iconos de la barra lateral y botón encendido, álbum claro | `0070f4`, sin tocar | El de énfasis, sin tocar |
+| Botón encendido en la cápsula oscura | Aclarado: `589fe2`, `6eb0ec` o `97b9f6` según el cristal, entre 4,6:1 y 4,8:1 | Aclarado hasta 4,5:1 |
+| Fila elegida en un álbum | `0070f4` en claro y `017aff` en oscuro | Igual en claro; en oscuro, lo justo por debajo para que el texto blanco llegue a 4,5:1 |
+| «Borrar», en la cola | — | Oscurecido hasta 4,5:1: es un texto |
+
+Los iconos sobre un álbum oscuro no llegan a 3:1 en ninguna de las dos apps. Llevan el nombre al lado, en negro a más de 6:1, y no son la única señal. Con «Aumentar contraste» las páginas no llevan color y nada de esto se aplica.
+
+Sobre un álbum de color medio, el botón encendido de la cápsula se queda entre 3:1 y 4,5:1: más blanco no se distinguiría de los apagados.
+
+La estrella, gris en las filas de un álbum con color, es amarilla en la misma Música en la biblioteca por artistas y en la cápsula. En la cápsula solo sale si la canción es favorita, y no se pulsa.
 
 ## El ancho de la barra lateral
 
@@ -78,6 +100,6 @@ Volver cuesta lo mismo. Casi todas las capas son filas de la barra lateral, y la
 
 ## Sin comprobar
 
-- Modo claro contra Música.
+- Modo claro contra Música en una página de color medio, o clara sin ser blanca.
 - La letra sobre carátulas claras: en Inicio, los versos que no se cantan se quedan entre 2,3:1 y 3,5:1, según lo que pase por debajo, también con su fondo propio: los más lejanos van además desenfocados. Con «Reducir transparencia», la columna la hace opaca el sistema.
 - «Reducir transparencia» y «Aumentar contraste» encendidos de verdad en el Mac.

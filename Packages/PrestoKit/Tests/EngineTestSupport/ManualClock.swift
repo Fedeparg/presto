@@ -73,10 +73,10 @@ final class ManualClock {
     }
 
     /// Hasta que se cumpla algo que depende de otros hilos, como un servidor de mentira. Mientras, el reloj avanza.
-    /// El plazo es de verdad, pero solo evita quedarse colgado: con el Mac muy cargado no se llega a él.
+    /// El tope solo evita quedarse colgado, y son vueltas y no segundos: con el Mac cargado, cada una tarda más.
     func wait(until condition: () -> Bool) async {
-        let limit = ContinuousClock.now + .seconds(60)
-        while !condition(), ContinuousClock.now < limit {
+        for _ in 0..<20_000 {
+            if condition() { return }
             await advance(milliseconds: 10)
             if !condition() { try? await Task.sleep(for: .milliseconds(2)) }
         }

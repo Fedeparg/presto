@@ -388,7 +388,7 @@ final class Gauge: Sendable {
 }
 
 @MainActor
-@Suite(.timeLimit(.minutes(1))) struct RouteLoaderTests {
+@Suite(.hangLimit) struct RouteLoaderTests {
     /// Lo guardado a medias se pinta, pero no se puede tomar por la página entera.
     @Test func aPartialCacheIsNotTheWholePage() async throws {
         let store = LocalStore.inMemory()

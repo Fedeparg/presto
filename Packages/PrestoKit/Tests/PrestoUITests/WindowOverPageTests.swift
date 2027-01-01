@@ -44,6 +44,23 @@ struct WindowOverPageTests {
         #expect(bar.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
     }
 
+    /// En claro, la cápsula es oscura sobre un álbum oscuro. Con una carátula clara, sin color o con «Aumentar contraste», como la ventana.
+    @Test func laCápsulaVaComoLaPágina() async throws {
+        let (mounted, model) = await mount(.album(id: "7", library: false), album("080d1e"), isDark: false)
+        defer { mounted.close() }
+        let root = try #require(model)
+        func scheme(_ window: ColorScheme, _ contrast: ColorSchemeContrast = .standard) -> ColorScheme { root.page(for: root.navigation.current).capsuleScheme(in: window, contrast: contrast) }
+        #expect(await mounted.until { scheme(.light) == .dark })
+        #expect(scheme(.light, .increased) == .light && scheme(.dark) == .dark)
+        source.page = album("eda8b0")
+        root.open(.album(id: "8", library: false))
+        #expect(await mounted.until { root.page(for: root.navigation.current).coverPalette(in: .light) != nil })
+        #expect(scheme(.light) == .light && scheme(.dark) == .dark)
+        source.page = .shelves(title: "Inicio", [])
+        root.select(section: .home)
+        #expect(scheme(.light) == .light && scheme(.dark) == .dark)
+    }
+
     /// Como en Música: encendido cambia de color y nada más. Con los ajustes que piden no fiarse del color, lleva un fondo.
     @Test(arguments: [(false, false), (true, false), (false, true)]) func loEncendidoSoloCambiaDeColor(sinColor: Bool, contraste: Bool) async throws {
         let button = PlayerButton(label: .debugPanel, symbol: "list.bullet", size: 14, isOn: true, action: {})

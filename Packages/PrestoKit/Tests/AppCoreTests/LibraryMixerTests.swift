@@ -235,7 +235,7 @@ struct LibraryMixerTests {
         #expect(store.state.value(for: .libraryMix).songs.isEmpty == (change != .unknown(isNewToken: true)))
     }
 
-    /// Pone la mezcla con un reproductor en el que no suena nada, y deja pasar un minuto.
+    /// Pone la mezcla con un reproductor en el que no suena nada, hasta que avisa, y deja pasar otro minuto.
     private func failing(_ spoil: (FakeBackend) -> Void) async throws -> (played: Int, errors: [PlayerError]) {
         try await save(400)
         let backend = FakeBackend(clock: clock)
@@ -247,6 +247,12 @@ struct LibraryMixerTests {
         other.onError = { errors.all.append($0) }
         mixer.start()
         await other.cardTask?.value
+        // De segundo en segundo: si el reloj salta entero mientras algo trabaja en otro hilo, su espera empieza después del
+        // salto y ya no la adelanta nadie.
+        for _ in 0..<500 where errors.all.isEmpty {
+            await clock.advance(by: .seconds(1))
+            await turn()
+        }
         await clock.advance(by: .seconds(60))
         return (backend.log.count { $0.hasPrefix("cola ") }, errors.all)
     }
