@@ -52,7 +52,12 @@ struct MiniPlayerText: View {
     /// Ampliado, en dos líneas: se lee mejor que en marcha.
     @ViewBuilder private var title: some View {
         let title = now?.title ?? L10n.notPlaying.text
-        if textScale > 1 { Text(verbatim: title).lineLimit(2) } else { MarqueeText(text: title) }
+        if textScale > 1 {
+            // Todo el ancho, como la que se desplaza: la señal de carga va al final de la línea, y no del texto.
+            Text(verbatim: title).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            MarqueeText(text: title)
+        }
     }
 
     /// «Artista — álbum», como en Música. En una emisora, que es en directo.
