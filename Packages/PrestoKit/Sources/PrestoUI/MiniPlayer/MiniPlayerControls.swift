@@ -21,7 +21,7 @@ struct MiniPlayerText: View {
         let _ = BodyCount.add("MiniPlayerText")
         VStack(alignment: .leading, spacing: isLarge ? 1 : 0) {
             title
-                .prestoFont(isLarge ? .title2.weight(.semibold) : .headline)
+                .prestoFont(isLarge ? .title2.weight(.medium) : .headline)
                 .foregroundStyle(now == nil ? .secondary : .primary)
                 // Encima del final de la línea, que se funde debajo: si le quitara ancho, el título volvería a empezar a
                 // moverse al salir la señal y otra vez al irse.
@@ -107,12 +107,12 @@ struct MiniPlayerSymbolLook: Equatable {
     /// Las medidas de Música, tomadas de una captura.
     static let play = large(33, CGSize(width: 44, height: 36))
     static let skip = large(23, CGSize(width: 44, height: 36))
-    static let order = large(16, CGSize(width: 36, height: 32), isQuiet: true)
-    static let corner = large(16, CGSize(width: 36, height: 32))
+    static let order = large(16.5, CGSize(width: 36, height: 32), weight: .semibold, isQuiet: true)
+    static let corner = large(16.5, CGSize(width: 36, height: 32))
     static let circle = large(14, CGSize(width: 26, height: 26), hasCircle: true)
 
-    private static func large(_ points: CGFloat, _ size: CGSize, isQuiet: Bool = false, hasCircle: Bool = false) -> Self {
-        Self(font: .system(size: points, weight: .medium), size: size, growsWithWindow: true, isQuiet: isQuiet, hasCircle: hasCircle)
+    private static func large(_ points: CGFloat, _ size: CGSize, weight: Font.Weight = .medium, isQuiet: Bool = false, hasCircle: Bool = false) -> Self {
+        Self(font: .system(size: points, weight: weight), size: size, growsWithWindow: true, isQuiet: isQuiet, hasCircle: hasCircle)
     }
 }
 

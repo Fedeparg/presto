@@ -19,8 +19,9 @@ struct ArtworkVeil: Sendable {
     /// Radios del desenfoque, en partes del lado. El de Música, medido sobre una captura, es de unos 20 puntos en 320.
     static let softRadius = 0.01, deepRadius = 0.06
 
-    /// Luminancia que no pasa ningún punto del fondo. Con ella, `MiniPlayerInk` da el contraste mínimo.
-    static func brightest(_ contrast: ColorSchemeContrast) -> Double { contrast == .increased ? 0.02 : 0.055 }
+    /// Luminancia que no pasa ningún punto del fondo. Las manchas claras de la carátula se ven detrás de los controles,
+    /// como en Música; con «Aumentar contraste», casi nada. Con ella, `MiniPlayerInk` da el contraste mínimo.
+    static func brightest(_ contrast: ColorSchemeContrast) -> Double { contrast == .increased ? 0.02 : 0.17 }
 
     /// `nil` si no se puede leer la imagen.
     init?(_ image: CGImage, brightest: Double) {
@@ -86,29 +87,34 @@ struct ArtworkVeil: Sendable {
     }
 }
 
-/// Lo claro que es cada texto sobre el fondo, en blanco. Con el fondo de `ArtworkVeil`, el más apagado que se lee pasa
-/// de 4,5:1, y los símbolos, de 3:1.
+/// Lo claro que es cada texto sobre el fondo, en blanco. El título y el artista pasan de 4,5:1 con cualquier carátula.
+/// Los tiempos, la línea y los símbolos apagados son el gris de Música, medido en una captura: 5:1 sobre negro, y nunca
+/// menos de 3:1. Con «Aumentar contraste», todo el texto pasa de 4,5:1.
 struct MiniPlayerInk: Equatable {
-    var artist = 0.72
-    var times = 0.66
+    var artist = 0.78
+    var times = 0.49
     /// Aleatorio y repetir, apagados.
-    var quietSymbol = 0.52
+    var quietSymbol = 0.49
     var disabled = 0.3
     /// El círculo de la estrella y del «…».
     var circle = 0.14
-    var played = 0.66
+    /// Lo reproducido va encima de la línea entera: entre las dos dan el mismo gris que los tiempos.
+    var played = 0.39
     var unplayed = 0.16
-    /// Lo que se oscurece la carátula por arriba.
-    var shade = 0.6
+    var playedOverLine: Double { 1 - (1 - unplayed) * (1 - played) }
+    /// Lo que se oscurece la carátula detrás de la cápsula de arriba.
+    var shade = 0.58
+    /// Y por todo lo ancho.
+    var wideShade = 0.0
 
     init(_ contrast: ColorSchemeContrast) {
         guard contrast == .increased else { return }
-        (artist, times, quietSymbol, disabled, circle, played, unplayed, shade) = (1, 1, 0.85, 0.5, 0.3, 1, 0.35, 0.8)
+        (artist, times, quietSymbol, disabled, circle, played, unplayed, shade, wideShade) = (1, 1, 0.85, 0.5, 0.3, 1, 0.35, 0.8, 0.8)
     }
 }
 
-/// Oscurece la carátula por arriba, detrás de la barra de herramientas. El cristal toma el color de lo que tiene
-/// debajo: sobre una carátula blanca, sus símbolos se quedaban en 2:1.
+/// Oscurece la carátula detrás de la cápsula de arriba. El cristal toma el color de lo que tiene debajo: sobre una
+/// carátula blanca, sus símbolos se quedaban en 2:1. El resto se deja como es, salvo con «Aumentar contraste».
 struct MiniPlayerTopShade: View {
     /// Dos veces la barra de herramientas: que no se vea dónde acaba.
     private static let height: CGFloat = 104
@@ -116,10 +122,36 @@ struct MiniPlayerTopShade: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        LinearGradient(colors: [.black.opacity(MiniPlayerInk(contrast).shade), .clear], startPoint: .top, endPoint: .bottom)
+        let ink = MiniPlayerInk(contrast)
+        LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+            // Empieza antes de la cápsula, que con el volumen abierto pasa de la mitad.
+            .mask { LinearGradient(stops: [.init(color: .black.opacity(ink.wideShade), location: 0.1), .init(color: .black.opacity(ink.shade), location: 0.5)], startPoint: .leading, endPoint: .trailing) }
             .frame(height: Self.height)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+    }
+}
+
+/// Por encima del panel de la cola o de la letra, lo que acaba justo encima: el fondo de los controles, del revés, que se va
+/// fundiendo con el del panel. Sin él se veía una línea entre los dos.
+struct MiniPlayerSeam: View {
+    let veil: ArtworkVeil?
+    let side: CGFloat
+
+    private static let height: CGFloat = 90
+
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        if let veil, !reduceTransparency {
+            Image(decorative: veil.deep, scale: 1).resizable().interpolation(.high).frame(width: side, height: side)
+                .overlay { Color.black.opacity(MiniPlayerBackdrop.darkening) }
+                .scaleEffect(y: -1)
+                .frame(height: Self.height, alignment: .top)
+                .mask { LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom) }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
     }
 }
 
@@ -132,6 +164,9 @@ struct MiniPlayerBackdrop: View {
     let height: CGFloat
     let fade: CGFloat
 
+    /// Lo que se oscurece de arriba abajo, además de la carátula: abajo es casi negra, como en Música.
+    static let darkening = 0.8
+
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -140,7 +175,7 @@ struct MiniPlayerBackdrop: View {
             if let veil, !reduceTransparency {
                 image(veil.soft).mask { ramp(from: fade, over: fade * 0.4) }
                 image(veil.deep).mask { ramp(from: fade * 0.75, over: fade * 0.75) }
-                LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .top, endPoint: .bottom).frame(height: height)
+                LinearGradient(colors: [.clear, .black.opacity(Self.darkening)], startPoint: .top, endPoint: .bottom).frame(height: height)
             } else {
                 Rectangle().fill(flat.color).mask { if reduceTransparency { ramp(from: 0, over: 0) } else { ramp(from: fade, over: fade) } }
             }

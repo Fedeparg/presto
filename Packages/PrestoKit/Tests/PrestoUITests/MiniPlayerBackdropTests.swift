@@ -44,16 +44,46 @@ struct MiniPlayerBackdropTests {
         return BackdropColor.contrast(BackdropColor(red: mix(color.red), green: mix(color.green), blue: mix(color.blue)).luminance, color.luminance)
     }
 
-    @Test("Todo el texto pasa de 4,5:1 y todos los símbolos de 3:1, sea cual sea la carátula", arguments: [ColorSchemeContrast.standard, .increased])
-    func legible(_ setting: ColorSchemeContrast) throws {
-        let ink = MiniPlayerInk(setting)
+    @Test("Con «Aumentar contraste», todo el texto pasa de 4,5:1 y todos los símbolos de 3:1, sea cual sea la carátula")
+    func legibleWithMoreContrast() throws {
+        let ink = MiniPlayerInk(.increased)
         for (name, cover) in try covers() {
-            let veil = try #require(ArtworkVeil(cover, brightest: ArtworkVeil.brightest(setting)))
+            let veil = try #require(ArtworkVeil(cover, brightest: ArtworkVeil.brightest(.increased)))
             for color in try pixels(veil.deep) + [veil.average] {
                 #expect(contrast(ink.artist, over: color) >= 4.5 && contrast(ink.times, over: color) >= 4.5, "\(name): \(color)")
-                #expect(contrast(ink.quietSymbol, over: color) >= 3 && contrast(ink.played, over: color) >= 3, "\(name): \(color)")
+                #expect(contrast(ink.quietSymbol, over: color) >= 3 && contrast(ink.playedOverLine, over: color) >= 3, "\(name): \(color)")
             }
         }
+    }
+
+    @Test("Sin él se ve más de la carátula: el título y el artista pasan de 4,5:1, y lo demás de 3:1, cada cosa en su sitio")
+    func legible() throws {
+        let ink = MiniPlayerInk(.standard)
+        for (name, cover) in try covers() {
+            let veil = try #require(ArtworkVeil(cover, brightest: ArtworkVeil.brightest(.standard)))
+            for color in try pixels(veil.deep) {
+                // `depth`: a qué altura de los controles está, de arriba abajo.
+                func check(_ what: String, _ opacity: Double, depth: Double, atLeast minimum: Double) {
+                    let behind = color.faded(to: 1 - MiniPlayerBackdrop.darkening * depth)
+                    #expect(contrast(opacity, over: behind) >= minimum, "\(name), \(what): \(contrast(opacity, over: behind)) sobre \(behind)")
+                }
+                check("título", 1, depth: 0.08, atLeast: 4.5)
+                check("artista", ink.artist, depth: 0.2, atLeast: 4.5)
+                check("línea", ink.playedOverLine, depth: 0.43, atLeast: 3)
+                check("tiempos", ink.times, depth: 0.55, atLeast: 3)
+                check("aleatorio", ink.quietSymbol, depth: 0.78, atLeast: 3)
+            }
+        }
+    }
+
+    @Test("Las manchas claras de la carátula se notan detrás de los controles, y con «Aumentar contraste» casi nada")
+    func lightSpotsShow() throws {
+        func difference(_ setting: ColorSchemeContrast) throws -> Double {
+            let veil = try #require(ArtworkVeil(try cover { x, _ in x < 0.5 ? (0.75, 0.75, 0.8) : (0, 0, 0) }, brightest: ArtworkVeil.brightest(setting)))
+            let row = try pixels(veil.deep).prefix(32)
+            return row.first!.red - row.last!.red
+        }
+        #expect(try difference(.standard) > 0.35 && difference(.increased) < 0.16)
     }
 
     @Test("Los símbolos blancos se leen dentro de su círculo")
@@ -62,7 +92,7 @@ struct MiniPlayerBackdropTests {
             let ink = MiniPlayerInk(setting), limit = ArtworkVeil.brightest(setting)
             let behind = BackdropColor(red: 1, green: 1, blue: 1).limited(to: limit)
             func mix(_ channel: Double) -> Double { ink.circle + channel * (1 - ink.circle) }
-            #expect(BackdropColor.contrast(1, BackdropColor(red: mix(behind.red), green: mix(behind.green), blue: mix(behind.blue)).luminance) >= 4.5)
+            #expect(BackdropColor.contrast(1, BackdropColor(red: mix(behind.red), green: mix(behind.green), blue: mix(behind.blue)).luminance) >= (setting == .increased ? 4.5 : 3))
         }
     }
 

@@ -382,6 +382,16 @@ extension MountedTests {
             }
         }
 
+        @Test("Una carátula blanca se oscurece detrás de la cápsula de arriba, y el resto sigue blanca")
+        func theShadeIsOnlyBehindTheCapsule() async throws {
+            player.nowPlaying?.artwork = MiniPlayerCoverTests.spec("a", "ffffff")
+            try await large(MiniPlayerCover(load: { _ in MiniPlayerCoverTests.plain(.white) })) { mounted in
+                #expect(await mounted.until { ((try? mounted.color(x: 300, y: 4))?.red ?? 1) < 0.65 })
+                let left = try mounted.color(x: 10, y: 4).red, below = try mounted.color(x: 300, y: 115).red
+                #expect(left > 0.95 && below > 0.95)
+            }
+        }
+
         @Test("Aleatorio y repetir están a los lados del transporte, y dicen cómo están")
         func playbackOrder() async throws {
             var calls: [String] = []
