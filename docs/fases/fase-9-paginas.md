@@ -203,8 +203,8 @@ Autotest en Release, cada parte a solas y con otros trabajos en marcha: `lists` 
 
 ## Para decidir
 
-1. **El color de la página no depende del modo.** Un álbum oscuro se ve oscuro también en claro, como en Música. No pasa por
-   debajo de la barra lateral ni del panel, salvo en oscuro sobre un color oscuro.
+1. **El color de la página no depende del modo.** Un álbum oscuro se ve oscuro también en claro, como en Música. Desde la
+   [fase 10](fase-10-tinte.md), en modo oscuro la página siempre es oscura, y su color pasa por debajo de las columnas.
 2. **Las carátulas casi grises** se quedan sin color.
 3. **El orden de una playlist no se recuerda.**
 4. **⌥⌘F** para buscar en la página.
@@ -213,8 +213,10 @@ Autotest en Release, cada parte a solas y con otros trabajos en marcha: `lists` 
    sistema. Se probó a separarlo con un hueco en la barra del panel y no se movió.
 
 7. **La barra y la cápsula se ponen en claro** en modo oscuro sobre una carátula clara. Con un panel abierto, que sigue oscuro, el
-   cristal claro cae a medias sobre él. La otra opción es oscurecer el color de la página en modo oscuro.
-8. **Lo encendido en la cápsula** lleva un fondo gris, en vez del color de énfasis, sobre las páginas con color.
+   cristal claro cae a medias sobre él. La otra opción es oscurecer el color de la página en modo oscuro: es lo que se hizo
+   en la [fase 10](fase-10-tinte.md).
+8. **Lo encendido en la cápsula** lleva un fondo gris, en vez del color de énfasis, sobre las páginas con color. Ya no: desde la
+   [fase 10](fase-10-tinte.md) lleva el de énfasis siempre.
 
 ## Cómo deshacerlo
 
