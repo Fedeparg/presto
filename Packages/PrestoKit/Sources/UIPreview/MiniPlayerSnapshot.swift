@@ -21,6 +21,7 @@ enum MiniPlayerSnapshot {
     static func prepare() {
         UIAutomation.simulatesHover = environment["PRESTO_MINI_HOVER"] == "1"
         let model = PreviewPlayer.shared.model
+        UIAutomation.standInForMainWindow(source: PreviewSource.shared, player: model)
         if let cover = environment["PRESTO_MINI_COVER"] {
             model.nowPlaying?.artwork = GeneratedArtwork.spec(cover == "white" ? .blank(100) : cover == "black" ? .blank(0) : .cover(Int(cover) ?? 0))
         }

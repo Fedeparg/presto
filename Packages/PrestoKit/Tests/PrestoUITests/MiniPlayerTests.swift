@@ -5,29 +5,39 @@ import Testing
 
 struct MiniPlayerLayoutTests {
     @Test func theLargeSizeHasEverythingOnTheArtwork() {
-        let contents = MiniPlayerContents(layout: MiniPlayerLayout(hidesArtwork: false), hasContent: true)
+        let contents = MiniPlayerContents(layout: MiniPlayerLayout(hidesArtwork: false), hasContent: true, hasOutput: true)
         #expect(contents.controls == Set(MiniPlayerControl.allCases))
         #expect(contents.menuControls.isEmpty)
     }
 
     @Test func theSmallSizeMovesTheRestToTheMenu() {
-        let contents = MiniPlayerContents(layout: MiniPlayerLayout(hidesArtwork: true), hasContent: true)
+        let contents = MiniPlayerContents(layout: MiniPlayerLayout(hidesArtwork: true), hasContent: true, hasOutput: true)
         #expect(contents.controls == [.previous, .playPause, .next, .progress, .more])
-        #expect(contents.menuControls == [.volume, .lyrics, .queue, .shuffle, .repeatMode])
+        #expect(contents.menuControls == [.lyrics, .queue, .output, .volume, .favorite, .shuffle, .repeatMode])
     }
 
     @Test(arguments: MiniPlayerLayout.allCases) func nothingIsLost(_ layout: MiniPlayerLayout) {
-        let contents = MiniPlayerContents(layout: layout, hasContent: true)
+        let contents = MiniPlayerContents(layout: layout, hasContent: true, hasOutput: true)
         #expect(contents.controls.union(contents.menuControls) == Set(MiniPlayerControl.allCases))
         #expect(contents.controls.isDisjoint(with: contents.menuControls))
     }
 
     @Test(arguments: MiniPlayerLayout.allCases) func whatDoesNotApplyIsNotShown(_ layout: MiniPlayerLayout) {
         let live = MiniPlayerContents(layout: layout, hasContent: true, isLive: true).controls
-        #expect(live.isDisjoint(with: [.progress, .shuffle, .repeatMode]), "en directo no hay progreso ni orden que cambiar")
+        #expect(live.isDisjoint(with: [.progress, .shuffle, .repeatMode, .favorite]), "en directo no hay progreso, ni orden que cambiar, ni canción que marcar")
         let empty = MiniPlayerContents(layout: layout, hasContent: false, hasVolume: false)
         #expect(!empty.controls.contains(.progress) && empty.controls.isSuperset(of: [.previous, .playPause, .next, .more]))
         #expect(!empty.controls.union(empty.menuControls).contains(.volume))
+    }
+
+    @Test("Arriba van en el orden de Música, y AirPlay solo si hay quien lo atienda")
+    func theCornerIsInOrder() {
+        func corner(hasVolume: Bool = true, hasOutput: Bool) -> [MiniPlayerControl] {
+            MiniPlayerContents(layout: .artwork, hasContent: true, hasVolume: hasVolume, hasOutput: hasOutput).corner
+        }
+        #expect(corner(hasOutput: true) == [.lyrics, .queue, .output, .volume])
+        #expect(corner(hasOutput: false) == [.lyrics, .queue, .volume])
+        #expect(corner(hasVolume: false, hasOutput: false) == [.lyrics, .queue])
     }
 
     @Test func controlsAppearForWhoeverNeedsThem() {
@@ -40,7 +50,7 @@ struct MiniPlayerLayoutTests {
 
     @Test func theWindowGrowsWithTheText() {
         let sizes = TextSize.steps.map { MiniPlayerMetrics(textScale: TextSize.scale($0)) }
-        #expect(sizes.first?.width == 300 && sizes.last?.width == 450)
+        #expect(sizes.first?.width == 320 && sizes.last?.width == 480)
         #expect(sizes.map(\.width) == sizes.map(\.width).sorted())
         #expect(sizes.first?.stacksControls == false && sizes.last?.stacksControls == true)
         // La cola mide un ancho fijo: tiene que caber siempre.
@@ -66,6 +76,30 @@ struct MiniPlayerCommandTests {
         #expect(MiniPlayerCommand.swap.steps(isOpen: true) == [.openMain, .closeMini])
         #expect(MiniPlayerCommand.toggle.steps(isOpen: false) == [.openMini])
         #expect(MiniPlayerCommand.toggle.steps(isOpen: true) == [.closeMini])
+    }
+
+    /// Con una vista centrada en una ventana más alta que ella, como la deja SwiftUI mientras la ajusta.
+    @Test func theTitleBarIsMeasuredFromTheWindowAndNotFromTheView() async throws {
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 320, height: 372), styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let reader = TitleBarReader.Reader()
+        var heights: [CGFloat] = []
+        reader.action = { heights.append($0) }
+        reader.frame = CGRect(x: 0, y: 26, width: 320, height: 320)
+        window.contentView?.addSubview(reader)
+        for _ in 0..<1000 where heights.isEmpty { await Task.yield() }
+        let plain = try #require(heights.first)
+        #expect(plain == window.frame.height - window.contentLayoutRect.height && plain > 0)
+
+        window.toolbarStyle = .unified
+        window.toolbar = NSToolbar(identifier: "prueba")
+        for _ in 0..<1000 where heights.count < 2 { await Task.yield() }
+        #expect(heights.count == 2 && heights.last! > plain, "con barra de herramientas es más alta (\(heights))")
+
+        reader.frame.origin.y = 0
+        window.setContentSize(CGSize(width: 320, height: 320))
+        for _ in 0..<100 { await Task.yield() }
+        #expect(heights.count == 2, "ni moverse ni cambiar de tamaño cuentan (\(heights))")
     }
 
     @Test func theWindowLevelFollowsThePreference() {
@@ -215,6 +249,12 @@ struct MiniPlayerModelTests {
         following.cancel()
     }
 
+    @Test func theSecondLineIsTheArtistAndTheAlbum() {
+        #expect(MiniPlayerText.byline(NowPlaying(id: "1", title: "Uno", artist: "Alguien", album: "Disco", isPlaying: true)) == "Alguien — Disco")
+        #expect(MiniPlayerText.byline(NowPlaying(id: "1", title: "Uno", artist: "Alguien", isPlaying: true)) == "Alguien")
+        #expect(MiniPlayerText.byline(NowPlaying(id: "r", title: "Radio", artist: "Emisora", isPlaying: true, isLive: true)) == "Emisora — \(L10n.live.text)")
+    }
+
     @Test func voiceOverHearsTheAlbumToo() {
         #expect(MiniPlayerText.spoken(player().nowPlaying) == "Uno, Alguien, Disco")
         #expect(MiniPlayerText.spoken(nil) == L10n.notPlaying.text)
@@ -232,7 +272,7 @@ extension MountedTests {
 
         private func mounted() -> Mounted {
             let model = MiniPlayerModel(player: player, isLyricsShownElsewhere: { false })
-            return Mounted(MiniPlayerView(model: model), size: CGSize(width: 300, height: 300), styleMask: [.titled], isAccessible: true)
+            return Mounted(MiniPlayerView(model: model), size: CGSize(width: 320, height: 320), styleMask: [.titled], isAccessible: true)
         }
 
         private func press(_ characters: String, code: UInt16, in window: NSWindow) throws {

@@ -33,6 +33,15 @@ extension UIAutomation {
         set { UserDefaults.standard.set(newValue, forKey: MiniPlayerSettings.staysOnTopKey) }
     }
 
+#if !PRESTO_PUBLICA
+    /// En las capturas la ventana principal no llega a abrirse, y de ella salen la estrella y las órdenes de la canción.
+    public static func standInForMainWindow(source: any PageSource, player: PlayerBarModel) {
+        standIn = RootModel(source: source, initialRoute: .home, player: player, isDebugPanelVisible: false)
+        root = standIn
+    }
+    private static var standIn: RootModel?
+#endif
+
     /// Espera a que no quede ninguna carátula por llegar.
     public static func waitForArtwork() async {
         PaintMonitor.shared.painted(.content)

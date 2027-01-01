@@ -2,10 +2,11 @@ import SwiftUI
 
 typealias MiniPlayerFocus = FocusState<MiniPlayerControl?>.Binding
 
-/// Título y artista de lo que suena, o que no suena nada.
+/// Título, y artista y álbum, de lo que suena; o que no suena nada.
 struct MiniPlayerText: View {
     let now: NowPlaying?
-    let alignment: HorizontalAlignment
+    /// Encima de la ilustración, algo mayor.
+    var isLarge = false
     /// Ampliado, guarda siempre el hueco de un título de dos líneas: la ventana no cambia con cada canción.
     var reservesHeight = false
 
@@ -14,26 +15,32 @@ struct MiniPlayerText: View {
 
     var body: some View {
         let _ = BodyCount.add("MiniPlayerText")
-        VStack(alignment: alignment, spacing: 0) {
+        VStack(alignment: .leading, spacing: isLarge ? 1 : 0) {
             HStack(spacing: 6) {
-                Text(verbatim: now?.title ?? L10n.notPlaying.text)
-                    .prestoFont(.headline)
+                title
+                    .prestoFont(isLarge ? .title2.weight(.semibold) : .headline)
                     .foregroundStyle(now == nil ? .secondary : .primary)
-                    .lineLimit(textScale > 1 ? 2 : 1)
-                    .multilineTextAlignment(alignment == .center ? .center : .leading)
                 if now?.isLoading == true, now?.isPlaying == true { MiniPlayerLoading() }
             }
-            Text(verbatim: now.map { $0.isLive ? Self.joined([$0.artist, L10n.live.text]) : $0.artist } ?? " ")
-                .prestoFont(.subheadline)
+            MarqueeText(text: now.map(Self.byline) ?? " ")
+                .prestoFont(isLarge ? .title3 : .subheadline)
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
         }
-        .frame(maxWidth: .infinity, minHeight: reservesHeight && textScale > 1 ? fullHeight : nil, alignment: Alignment(horizontal: alignment, vertical: .center))
-        .help(now.map { Self.joined([$0.title, $0.artist]) } ?? "")
+        .frame(maxWidth: .infinity, minHeight: reservesHeight && textScale > 1 ? fullHeight : nil, alignment: .leading)
+        .help(now.map { [$0.title, Self.byline($0)].filter { !$0.isEmpty }.joined(separator: "\n") } ?? "")
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isStaticText)
         .accessibilityLabel(Self.spoken(now))
     }
+
+    /// Ampliado, en dos líneas: se lee mejor que en marcha.
+    @ViewBuilder private var title: some View {
+        let title = now?.title ?? L10n.notPlaying.text
+        if textScale > 1 { Text(verbatim: title).lineLimit(2) } else { MarqueeText(text: title) }
+    }
+
+    /// «Artista — álbum», como en Música. En una emisora, que es en directo.
+    static func byline(_ now: NowPlaying) -> String { joined([now.artist, now.isLive ? L10n.live.text : now.album]) }
 
     private static func joined(_ parts: [String?]) -> String {
         parts.compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " — ")
@@ -65,7 +72,7 @@ private struct MiniPlayerLoading: View {
 struct MiniPlayerButton: View {
     let label: L10n
     let symbol: String
-    var font: Font = .body
+    var look = MiniPlayerSymbolLook()
     var isOn = false
     /// Lo que VoiceOver dice de cómo está.
     var value = ""
@@ -74,7 +81,7 @@ struct MiniPlayerButton: View {
     let action: PlayerBarActions.Action?
 
     var body: some View {
-        Button { action?() } label: { MiniPlayerSymbol(name: symbol, font: font, isOn: isOn) }
+        Button { action?() } label: { MiniPlayerSymbol(name: symbol, look: look, isOn: isOn) }
             .buttonStyle(.plain)
             .disabled(action == nil)
             .focused(focus, equals: control)
@@ -85,22 +92,61 @@ struct MiniPlayerButton: View {
     }
 }
 
+/// Cómo es el símbolo de un botón.
+struct MiniPlayerSymbolLook: Equatable {
+    var font = Font.body
+    var size = CGSize(width: 26, height: 26)
+    /// Encima de la ilustración crece lo mismo que la ventana. En la fila pequeña, lo mismo que el texto.
+    var growsWithWindow = false
+    /// Más apagado que los demás mientras no está encendido.
+    var isQuiet = false
+    /// Sobre un círculo tenue.
+    var hasCircle = false
+
+    /// Las medidas de Música, tomadas de una captura.
+    static let play = large(33, CGSize(width: 44, height: 36))
+    static let skip = large(23, CGSize(width: 44, height: 36))
+    static let order = large(16, CGSize(width: 36, height: 32), isQuiet: true)
+    static let corner = large(16, CGSize(width: 36, height: 32))
+    static let circle = large(14, CGSize(width: 26, height: 26), hasCircle: true)
+
+    private static func large(_ points: CGFloat, _ size: CGSize, isQuiet: Bool = false, hasCircle: Bool = false) -> Self {
+        Self(font: .system(size: points, weight: .medium), size: size, growsWithWindow: true, isQuiet: isQuiet, hasCircle: hasCircle)
+    }
+}
+
 private struct MiniPlayerSymbol: View {
     let name: String
-    let font: Font
+    var look = MiniPlayerSymbolLook()
     var isOn = false
 
-    @TextScaled private var side = 26
-    @Environment(\.isEnabled) private var isEnabled
+    var body: some View { Image(systemName: name).symbolReplaceTransition().modifier(MiniPlayerSymbolFrame(look: look, isOn: isOn)) }
+}
 
-    var body: some View {
-        Image(systemName: name)
-            .prestoFont(font)
-            .symbolReplaceTransition()
-            .foregroundStyle(isOn ? AnyShapeStyle(.tint) : isEnabled ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
-            .frame(width: side, height: side)
-            .background { if isOn { RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(0.18)) } }
+/// El tamaño, el color y el fondo de un símbolo, sea o no de un botón nuestro.
+struct MiniPlayerSymbolFrame: ViewModifier {
+    let look: MiniPlayerSymbolLook
+    var isOn = false
+
+    @Environment(\.textScale) private var textScale
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        let scale = look.growsWithWindow ? MiniPlayerMetrics(textScale: textScale).growth : textScale
+        content
+            .font(scale == 1 ? look.font : look.font.scaled(by: scale))
+            .foregroundStyle(isOn ? AnyShapeStyle(.tint) : !isEnabled ? AnyShapeStyle(.tertiary) : look.isQuiet ? AnyShapeStyle(.white.opacity(MiniPlayerInk(contrast).quietSymbol)) : AnyShapeStyle(.primary))
+            .frame(width: (look.size.width * scale).rounded(), height: (look.size.height * scale).rounded())
+            .background {
+                if look.hasCircle {
+                    Circle().fill(.white.opacity(MiniPlayerInk(contrast).circle))
+                } else if isOn {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.18))
+                }
+            }
             .contentShape(.rect)
+            .contentShape(.focusEffect, look.hasCircle ? AnyShape(.circle) : AnyShape(.rect(cornerRadius: 8)))
     }
 }
 
@@ -115,27 +161,30 @@ struct MiniPlayerTransport: View {
     let player: PlayerBarModel
     let isPlaying: Bool
     var order: Order?
+    /// Encima de la ilustración.
+    var isLarge = false
     let focus: MiniPlayerFocus
 
-    @TextScaled private var spacing = 12
+    @Environment(\.textScale) private var textScale
 
     var body: some View {
         let _ = BodyCount.add("MiniPlayerTransport")
-        HStack(spacing: spacing) {
+        let skip: MiniPlayerSymbolLook = isLarge ? .skip : .init(font: .title3), play: MiniPlayerSymbolLook = isLarge ? .play : .init(font: .title)
+        HStack(spacing: isLarge ? 14 * MiniPlayerMetrics(textScale: textScale).growth : (12 * textScale).rounded()) {
             if let order {
                 MiniPlayerButton(
-                    label: .shuffle, symbol: "shuffle", font: .callout, isOn: order.isShuffled, value: PlayerSpeech.toggle(order.isShuffled),
+                    label: .shuffle, symbol: "shuffle", look: .order, isOn: order.isShuffled, value: PlayerSpeech.toggle(order.isShuffled),
                     control: .shuffle, focus: focus, action: player.canToggleShuffle ? player.toggleShuffle : nil
                 )
                 Spacer(minLength: 0)
             }
-            MiniPlayerButton(label: .previous, symbol: "backward.fill", font: .title3, control: .previous, focus: focus, action: player.canGoPrevious ? player.previous : nil)
-            MiniPlayerButton(label: isPlaying ? .pause : .play, symbol: isPlaying ? "pause.fill" : "play.fill", font: .title, control: .playPause, focus: focus, action: player.canTogglePlayPause ? player.togglePlayPause : nil)
-            MiniPlayerButton(label: .next, symbol: "forward.fill", font: .title3, control: .next, focus: focus, action: player.canGoNext ? player.next : nil)
+            MiniPlayerButton(label: .previous, symbol: "backward.fill", look: skip, control: .previous, focus: focus, action: player.canGoPrevious ? player.previous : nil)
+            MiniPlayerButton(label: isPlaying ? .pause : .play, symbol: isPlaying ? "pause.fill" : "play.fill", look: play, control: .playPause, focus: focus, action: player.canTogglePlayPause ? player.togglePlayPause : nil)
+            MiniPlayerButton(label: .next, symbol: "forward.fill", look: skip, control: .next, focus: focus, action: player.canGoNext ? player.next : nil)
             if let order {
                 Spacer(minLength: 0)
                 MiniPlayerButton(
-                    label: .repeatMode, symbol: order.repeatMode == .one ? "repeat.1" : "repeat", font: .callout, isOn: order.repeatMode != .off,
+                    label: .repeatMode, symbol: order.repeatMode == .one ? "repeat.1" : "repeat", look: .order, isOn: order.repeatMode != .off,
                     value: PlayerSpeech.repeatMode(order.repeatMode), control: .repeatMode, focus: focus, action: player.canCycleRepeat ? player.cycleRepeat : nil
                 )
             }
@@ -152,13 +201,16 @@ struct MiniPlayerProgress: View {
     let player: PlayerBarModel
     let isVisible: Bool
     let clock: PlaybackClock
-    let showsTimes: Bool
+    /// Encima de la ilustración: más gruesa y con los tiempos debajo.
+    var isLarge = false
     let focus: MiniPlayerFocus
 
     @State private var scrub = PlaybackScrub()
     @State private var isHovering = false
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
+        let ink = MiniPlayerInk(contrast)
         let canSeek = player.actions.seek != nil && clock.duration != nil
         let dragged = scrub.dragged(in: player.nowPlaying?.id)
         // Como en la cápsula: el tirador solo sale cuando se va a usar.
@@ -168,25 +220,25 @@ struct MiniPlayerProgress: View {
             // Con el reloj parado la última fecha puede ser antigua.
             let date = max(context.date, clock.date)
             let labels = clock.labels(at: date, fraction: dragged)
-            VStack(spacing: 0) {
+            VStack(spacing: isLarge ? 6 : 2) {
                 Slider(value: Binding { dragged ?? clock.progress(at: date) } set: { seek(to: scrub.change(to: $0, in: player.nowPlaying?.id)) }) {
                     seek(to: scrub.editingChanged($0, in: player.nowPlaying?.id))
                 }
                 .controlSize(.mini)
                 .labelsHidden()
-                .thinLineWhenIdle(progress: dragged ?? clock.progress(at: date), isInUse: isInUse)
+                .thinLineWhenIdle(progress: dragged ?? clock.progress(at: date), isInUse: isInUse, line: isLarge ? ProgressLineStyle(height: 5, played: ink.played, unplayed: ink.unplayed) : .thin)
                 .modifier(HoverReader(isHovering: $isHovering))
                 .focused(focus, equals: .progress)
                 .accessibilityLabel(L10n.playbackPosition.text)
                 .playbackPositionAccessibility(clock: clock, at: date, dragged: dragged, step: player.step)
-                if showsTimes {
+                if isLarge {
                     HStack {
                         Text(verbatim: labels?.elapsed ?? " ")
                         Spacer()
                         Text(verbatim: labels?.remaining ?? " ")
                     }
-                    .prestoFont(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .prestoFont(.subheadline.monospacedDigit())
+                    .foregroundStyle(.white.opacity(ink.times))
                     .accessibilityHidden(true)
                 }
             }
@@ -218,7 +270,7 @@ struct MiniPlayerVolume: View {
                         .frame(width: 64)
                         .accessibilityLabel(L10n.volume.text)
                 }
-                MiniPlayerButton(label: .volume, symbol: VolumeControl.symbol(for: volume), isOn: model.isVolumeExpanded, control: .volume, focus: focus) {
+                MiniPlayerButton(label: .volume, symbol: VolumeControl.symbol(for: volume), look: .corner, isOn: model.isVolumeExpanded, control: .volume, focus: focus) {
                     withAnimation(reduceMotion ? nil : Motion.appear) { model.isVolumeExpanded.toggle() }
                 }
                 .accessibilityValue(PlayerSpeech.volume(volume))
@@ -240,9 +292,68 @@ struct MiniPlayerPanelButton: View {
     var body: some View {
         let isOn = model.panel == panel
         MiniPlayerButton(
-            label: panel.title, symbol: panel == .queue ? "list.bullet" : isOn ? "quote.bubble.fill" : "quote.bubble", isOn: isOn,
+            label: panel.title, symbol: panel == .queue ? "list.bullet" : isOn ? "quote.bubble.fill" : "quote.bubble", look: .corner, isOn: isOn,
             control: panel == .queue ? .queue : .lyrics, focus: focus, action: toggle
         )
+    }
+}
+
+/// La cápsula de arriba a la derecha, en la barra de herramientas del sistema, que le pone el cristal.
+struct MiniPlayerCorner: ToolbarContent {
+    let model: MiniPlayerModel
+    let focus: MiniPlayerFocus
+
+    var body: some ToolbarContent {
+        ToolbarSpacer(.flexible)
+        ToolbarItem(placement: .primaryAction) { MiniPlayerCornerButtons(model: model, focus: focus) }
+    }
+}
+
+private struct MiniPlayerCornerButtons: View {
+    let model: MiniPlayerModel
+    let focus: MiniPlayerFocus
+
+    var body: some View {
+        let _ = BodyCount.add("MiniPlayerCorner")
+        let shown = MiniPlayerContents(layout: .artwork, player: model.player).corner
+        HStack(spacing: 0) {
+            ForEach(shown, id: \.self) { control in
+                switch control {
+                case .lyrics: MiniPlayerPanelButton(model: model, panel: .lyrics, focus: focus)
+                case .queue: MiniPlayerPanelButton(model: model, panel: .queue, focus: focus)
+                case .output: MiniPlayerButton(label: .output, symbol: "airplay.audio", look: .corner, control: .output, focus: focus, action: model.player.actions.showOutput)
+                case .volume: MiniPlayerVolume(model: model, focus: focus)
+                default: EmptyView()
+                }
+            }
+        }
+        // Sin esto, la barra de herramientas les pone a todos la etiqueta del primero.
+        .accessibilityElement(children: .contain)
+        .foregroundStyle(.white, .white.opacity(0.8), .white.opacity(0.4))
+        .tint(.white)
+        .environment(\.colorScheme, .dark)
+    }
+}
+
+/// Marca como favorita la canción que suena. No sale si no se puede marcar ni lo es.
+struct MiniPlayerStar: View {
+    let model: MiniPlayerModel
+    let now: NowPlaying
+    let focus: MiniPlayerFocus
+
+    var body: some View {
+        let _ = BodyCount.add("MiniPlayerStar")
+        if let root = model.songs(), let favorites = root.source.favorites, let row = SongMenuItems.row(now, isExplicit: false) {
+            let isFavorite = favorites.isFavorite(track: row.id), canEdit = root.source.canEditLibrary
+            ZStack {
+                if canEdit || isFavorite {
+                    FavoriteStar(isFavorite: isFavorite, canEdit: canEdit) { root.source.editLibrary(.setFavorite($0), on: .track(row, route: .home)) }
+                        .modifier(MiniPlayerSymbolFrame(look: .circle))
+                        .focused(focus, equals: .favorite)
+                }
+            }
+            .onChange(of: row.id, initial: true) { root.source.loadFavorite(of: row, at: 0, in: .home) }
+        }
     }
 }
 
@@ -273,6 +384,7 @@ struct MiniPlayerMore: View {
                     Toggle(panel.title.text, isOn: Binding { model.panel == panel } set: { _ in model.toggle(panel) })
                         .disabled(!model.canToggle(panel))
                 }
+                if extra.contains(.output), let showOutput = player.actions.showOutput { Button(L10n.output.text) { showOutput() } }
                 if extra.contains(.volume) {
                     Button(L10n.volumeUp.text) { player.changeVolume(steps: 1) }
                     Button(L10n.volumeDown.text) { player.changeVolume(steps: -1) }
@@ -287,7 +399,7 @@ struct MiniPlayerMore: View {
             Toggle(L10n.miniPlayerOnTop.text, isOn: $staysOnTop)
             Button(L10n.switchFromMiniPlayer.text) { MiniPlayerCommand.swap.perform(isOpen: true, open: openWindow, dismiss: dismissWindow) }
         } label: {
-            MiniPlayerSymbol(name: "ellipsis", font: .body)
+            MiniPlayerSymbol(name: "ellipsis", look: layout == .artwork ? .circle : .init())
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
