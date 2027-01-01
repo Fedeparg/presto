@@ -120,6 +120,23 @@ import Testing
         #expect(header.footnote == nil)
     }
 
+    /// La carátula es la suya y el color, si no lo trae, el de la del catálogo.
+    @Test func loDeLaBibliotecaLlevaElColorDelCatálogo() throws {
+        func cover(own: [String: Any]?, catalog: [String: Any]?) throws -> [ArtworkSpec?] {
+            var attributes: [String: Any] = ["name": "Costa", "artistName": "Ana"]
+            attributes["artwork"] = own
+            let related: [String: Any] = catalog.map { ["catalog": ["data": [["id": "77", "type": "albums", "attributes": ["name": "Costa", "artwork": $0]] as [String: Any]]]] } ?? [:]
+            let album = try Sample.decode(Album.self, ["id": "l.1", "type": "library-albums", "attributes": attributes, "relationships": related] as [String: Any])
+            let list: [String: Any] = catalog.map { ["catalog": ["data": [["id": "pl.1", "type": "playlists", "attributes": ["name": "Costa", "artwork": $0]] as [String: Any]]]] } ?? [:]
+            let playlist = try Sample.decode(Playlist.self, ["id": "p.1", "type": "library-playlists", "attributes": attributes, "relationships": list] as [String: Any])
+            return [DisplayMapper.album(album, tracks: []), DisplayMapper.playlist(playlist, tracks: [])].map { if case .detail(let header, _, _) = $0 { header.artwork } else { nil } }
+        }
+        let plain: [String: Any] = ["url": "https://example.com/suya.jpg", "width": 600, "height": 600]
+        #expect(try cover(own: plain, catalog: Sample.artwork("77")).allSatisfy { $0 == ArtworkSpec(urlTemplate: "https://example.com/suya.jpg", width: 600, height: 600, backgroundHex: "102030") })
+        #expect(try cover(own: plain.merging(["bgColor": "405060"]) { $1 }, catalog: Sample.artwork("77")).allSatisfy { $0?.backgroundHex == "405060" })
+        #expect(try cover(own: plain, catalog: nil).allSatisfy { $0 != nil && $0?.backgroundHex == nil })
+    }
+
     /// Adónde lleva pulsar el artista en la página de un álbum.
     private func artistRoute(library: Bool = false, _ relationships: [String: Any]?) throws -> Route? {
         let album = try Sample.decode(Album.self, Sample.album("1", library: library, relationships: relationships))

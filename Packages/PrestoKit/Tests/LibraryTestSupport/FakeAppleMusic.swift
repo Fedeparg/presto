@@ -159,7 +159,8 @@ package final class FakeAppleMusic: LibraryTransport {
                 if content.omitsTrackTotals { tracks["meta"] = nil }
                 var relationships: [String: Any] = ["tracks": tracks]
                 if include.contains("catalog") {
-                    let attributes = ["name": playlist.name].merging(playlist.hasDetails ? ["curatorName": "Quien la firma"] : [:]) { $1 }
+                    let details: [String: Any] = ["curatorName": "Quien la firma", "artwork": Self.artwork("catalogo", color: "405060")]
+                    let attributes = ["name": playlist.name as Any].merging(playlist.hasDetails ? details : [:]) { $1 }
                     relationships["catalog"] = ["data": [["id": "pl.u-\(playlist.id)", "type": "playlists", "attributes": attributes] as [String: Any]]]
                 }
                 json["relationships"] = relationships

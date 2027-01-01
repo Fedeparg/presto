@@ -296,6 +296,20 @@ private let offline = MusicAPIError.transport(URLError(.notConnectedToInternet))
         #expect(try details() == [false, false, false])
     }
 
+    /// Su carátula llega sin color: se guarda el de la del catálogo, también en una que se guardó antes sin él.
+    @Test func unaPlaylistGuardaElColorDelCatálogo() async throws {
+        let fixture = try await synced(.small())
+        func saved() throws -> LibraryArtwork? { try fixture.library.playlist(id: "p.1")?.artwork }
+        #expect(try saved()?.backgroundHex == "405060" && saved()?.urlTemplate.contains("fija") == true)
+        var old = LibraryPlaylistRecord(id: "p.1", name: try #require(try fixture.library.playlist(id: "p.1")).name)
+        old.artwork = LibraryArtwork(urlTemplate: "https://example.com/vieja.jpg")
+        try await fixture.library.write { [old] in try $0.save([old], isWhole: true) }
+        #expect(try saved()?.backgroundHex == nil)
+        #expect(try await fixture.sync.refreshPlaylist(id: "p.1"), "la página que la enseña se entera")
+        #expect(try saved()?.backgroundHex == "405060")
+        #expect(try await !fixture.sync.refreshPlaylist(id: "p.1"), "y solo una vez")
+    }
+
     /// Abrir una playlist no espera a que acabe la lectura inicial, ni aunque aún no se conozca.
     @Test func openingAPlaylistDuringTheInitialRead() async throws {
         let fixture = SyncFixture(.realSize, delay: .milliseconds(3))

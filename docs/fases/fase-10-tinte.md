@@ -29,7 +29,7 @@ El color que Apple manda con la carátula, pasado a [OKLab](https://bottosson.gi
 | `3a3b55` | `2a2b44` | `2a2b44` |
 | `0f1116` | `101216` | `0f1116` |
 
-Es el mismo dato en el catálogo y en la biblioteca, así que no depende de desde dónde se abra.
+Lo de la biblioteca llega de Apple sin ese color. Se usa el de la carátula del catálogo, que viene en la misma respuesta, y se guarda con lo demás: la página sale ya con él. Una playlist guardada antes sin color lo coge la primera vez que se abre.
 
 - **En modo claro** el color de la página es el de Apple. En los dos álbumes comparados sale el de Música, y el de las columnas también: `898d9e` en el oscuro y `eeeeee` en el blanco.
 - **Una carátula ya más oscura** se queda con su color, como en el tercer álbum.
