@@ -187,6 +187,20 @@ extension MountedTests {
             #expect(faults.isEmpty, "\(faults.prefix(12).joined(separator: "\n"))")
         }
 
+        /// Ni la primera vez, cuando el sistema coloca antes la página en una medida que no es.
+        @Test(arguments: [[Move.lyricsOpen, .lyricsClose], [.queueOpen, .queueClose]]) func thePageIsNotEvaluated(_ moves: [Move]) async throws {
+            let (mounted, root) = try await mount()
+            defer { close(mounted) }
+            for move in moves {
+                let log = try #require(DeliveryLog(mounted.window))
+                defer { log.stop() }
+                BodyCount.reset()
+                press(move, root)
+                #expect(await arrives(mounted, root, log))
+                #expect(BodyCount.counts["DetailPage"] == nil, "\(move): \(BodyCount.counts)")
+            }
+        }
+
         private func arrives(_ mounted: Mounted, _ root: RootModel, _ log: DeliveryLog) async -> Bool {
             await wait { !log.deliveries.isEmpty && root.leavingPanel == nil && self.column(in: mounted)?.isHidden != root.isPanelVisible && !self.isMoving(mounted) }
         }

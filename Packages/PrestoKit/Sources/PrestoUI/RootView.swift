@@ -99,12 +99,12 @@ private struct ContentArea: View {
         // El ancho hace falta antes de pintar la primera tarjeta, y así se conoce en la primera pasada.
         let entry = root.navigation.current
         GeometryReader { proxy in
-            let page = root.page(for: entry)
+            let page = root.page(for: entry), width = width(measured: proxy.size.width)
             if !root.removedPieces.contains(.page) {
                 PageView(page: page)
                     .id(entry.id)
-                    .environment(\.pageLayout, layouts.layout(width: proxy.size.width, textScale: textScale, hasPanel: root.isPanelVisible))
-                    .environment(\.pageBreakpoints, PageBreakpoints(width: proxy.size.width, textScale: textScale))
+                    .environment(\.pageLayout, layouts.layout(width: width, textScale: textScale, hasPanel: root.isPanelVisible))
+                    .environment(\.pageBreakpoints, PageBreakpoints(width: width, textScale: textScale))
                     // Instantáneo, como hace el sistema al cambiar de sección o de página: la nueva se
                     // ve entera en el primer fotograma y la anterior se suelta en ese momento.
                     .transition(.identity)
@@ -117,6 +117,14 @@ private struct ContentArea: View {
         .background { PageFindField(root: root) }
         // Cuando la página ya se ha entregado a la pantalla.
         .onChange(of: entry.id, initial: true) { AfterCommit.run { [root] in root.updateToolbar() } }
+    }
+
+    /// La primera vez que se abre la columna del panel, el sistema coloca antes la página descontándole dos veces la barra
+    /// lateral. Hacerle caso era evaluarla entera para una medida que no se llega a ver, y otra vez para la buena.
+    private func width(measured width: CGFloat) -> CGFloat {
+        guard root.isPanelVisible, root.isSidebarShown else { return width }
+        let asked = root.windowWidth - root.sidebarWidth - root.panelWidth(textScale: textScale)
+        return abs(asked - width - root.sidebarWidth) < 1 ? asked : width
     }
 }
 
