@@ -304,6 +304,21 @@ struct MiniPlayerPanelButton: View {
     }
 }
 
+/// Vuelve a la ventana principal, esté como esté. El mismo dibujo que el de venir, al revés.
+struct MiniPlayerReturnButton: View {
+    var look = MiniPlayerSymbolLook()
+    let focus: MiniPlayerFocus
+
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
+
+    var body: some View {
+        MiniPlayerButton(label: .switchFromMiniPlayer, symbol: "pip.exit", look: look, control: .mainWindow, focus: focus) {
+            MiniPlayerCommand.swap.perform(isOpen: true, open: openWindow, dismiss: dismissWindow)
+        }
+    }
+}
+
 /// La cápsula de arriba a la derecha, en la barra de herramientas del sistema, que le pone el cristal.
 struct MiniPlayerCorner: ToolbarContent {
     let model: MiniPlayerModel
@@ -321,10 +336,11 @@ private struct MiniPlayerCornerButtons: View {
 
     var body: some View {
         let _ = BodyCount.add("MiniPlayerCorner")
-        let shown = MiniPlayerContents(layout: .artwork, player: model.player).corner
+        let shown = MiniPlayerContents(layout: .artwork, player: model.player).corner(isVolumeExpanded: model.isVolumeExpanded)
         HStack(spacing: 0) {
             ForEach(shown, id: \.self) { control in
                 switch control {
+                case .mainWindow: MiniPlayerReturnButton(look: .corner, focus: focus)
                 case .lyrics: MiniPlayerPanelButton(model: model, panel: .lyrics, focus: focus)
                 case .queue: MiniPlayerPanelButton(model: model, panel: .queue, focus: focus)
                 case .output: MiniPlayerButton(label: .output, symbol: "airplay.audio", look: .corner, control: .output, focus: focus, action: model.player.actions.showOutput)
@@ -429,6 +445,9 @@ struct MiniPlayerMore: View {
 struct MiniPlayerActions: View {
     let model: MiniPlayerModel
 
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
+
     var body: some View {
         let player = model.player
         if player.canTogglePlayPause { Button((player.summary.isPlaying ? L10n.pause : .play).text) { player.togglePlayPause() } }
@@ -437,5 +456,6 @@ struct MiniPlayerActions: View {
         ForEach(MiniPlayerPanel.allCases, id: \.self) { panel in
             if model.canToggle(panel) { Button(panel.title.text) { model.toggle(panel) } }
         }
+        Button(L10n.switchFromMiniPlayer.text) { MiniPlayerCommand.swap.perform(isOpen: true, open: openWindow, dismiss: dismissWindow) }
     }
 }

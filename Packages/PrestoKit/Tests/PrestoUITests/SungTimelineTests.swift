@@ -247,24 +247,25 @@ struct SungLayoutTests {
         #expect(shown(layout, span, x: span.maxX + 2, at: 1500) == 1)
     }
 
-    @Test("Cada máscara solo se mueve mientras le toca, a saltos de un sesentavo")
-    func steps() throws {
+    @Test("Cada máscara solo se mueve mientras le toca, y lo que se manda al servidor es su recorrido")
+    func animation() throws {
         let layout = try layout([("sol ", 1000..<1500), ("mar ", 1700..<2000)], count: 8)
         let paths = layout.spans.map { layout.curtain(of: $0, in: layout.area(of: $0, margin: 2, height: 22), margin: 2) }
         try #require(paths.count == 2)
-        func moves(_ path: SungPath, _ range: ClosedRange<Int>) -> Int {
-            Set(range.map { path.visible(Double($0)) }).count - 1
-        }
-        #expect(moves(paths[0], 0...999) == 0 && moves(paths[1], 0...1699) == 0, "ninguna antes de su palabra")
-        #expect((29...31).contains(moves(paths[0], 1000...1500)))
-        #expect(moves(paths[0], 1500...5000) == 0, "ni después")
-        #expect((17...20).contains(moves(paths[1], 1700...2000)))
-        // Nunca adelanta a la canción ni retrocede.
-        var last = -CGFloat.infinity
-        for position in stride(from: 900.0, through: 2100, by: 3) {
-            let value = paths[0].value(at: paths[0].visible(position))
-            #expect(value >= last && value <= paths[0].value(at: position) + 0.001)
-            last = value
+        #expect(paths[0].animation(from: 0, to: 999, duration: 1) == nil && paths[1].animation(from: 0, to: 1699, duration: 1) == nil, "ninguna antes de su palabra")
+        #expect(paths[0].animation(from: 1500, to: 5000, duration: 1) == nil, "ni después")
+        #expect(paths[0].animation(from: 1200, to: 1200, duration: 0) == nil)
+        // De media sílaba al final de la línea: en cada instante cae donde dice el recorrido.
+        for path in paths {
+            let animation = try #require(path.animation(from: 1250, to: 2250, duration: 0.5))
+            let values = try #require(animation.values as? [CGFloat]), times = try #require(animation.keyTimes?.map(\.doubleValue))
+            #expect(values.count == times.count && times.first == 0 && times.last == 1 && animation.duration == 0.5)
+            #expect(zip(times, times.dropFirst()).allSatisfy { $0 <= $1 } && zip(values, values.dropFirst()).allSatisfy { $0 <= $1 })
+            // A mitad de cada tramo: donde el recorrido salta hay dos valores en el mismo instante.
+            for index in times.indices.dropLast() where times[index + 1] > times[index] {
+                let middle = (times[index] + times[index + 1]) / 2
+                #expect(abs((values[index] + values[index + 1]) / 2 - path.value(at: 1250 + middle * 1000)) < 0.001)
+            }
         }
     }
 
@@ -290,6 +291,6 @@ struct SungLayoutTests {
         let span = try #require(layout.spans.first)
         let path = layout.curtain(of: span, in: layout.area(of: span, margin: 2, height: 22), margin: 2)
         #expect(path.progress(at: 999) == 0 && path.progress(at: 1000) == 1)
-        #expect(SungPath(stops: []).value(at: 5) == 0 && SungPath(stops: []).visible(5) == 0)
+        #expect(SungPath(stops: []).value(at: 5) == 0)
     }
 }

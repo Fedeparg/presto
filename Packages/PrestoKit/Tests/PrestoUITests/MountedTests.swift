@@ -51,6 +51,15 @@ import Testing
             #expect(await mounted.until { list.contentInsets.bottom == (isMini ? 0 : PageLayout.playerClearance) }, "\(list.contentInsets.bottom)")
         }
 
+        /// La barra de título se descontaba dos veces y el panel acababa por debajo de la ventana: la última no se veía.
+        @Test(arguments: MiniPlayerPanel.allCases, [CGFloat(600), 700, 800]) func thePanelEndsWhereTheWindowDoes(panel: MiniPlayerPanel, height: CGFloat) async throws {
+            let mounted = Mounted(mini(player(), showing: panel), size: CGSize(width: 320, height: height), styleMask: [.titled, .fullSizeContentView])
+            defer { mounted.close() }
+            #expect(mounted.window.contentLayoutRect.height < height, "tiene barra de título")
+            func end() -> CGFloat? { mounted.views(NSScrollView.self).first.map { $0.convert($0.bounds, to: nil).minY } }
+            #expect(await mounted.until { end().map { abs($0) < 1 } == true }, "acaba a \(end() ?? .nan) del borde de abajo")
+        }
+
         enum LyricsPlace: CaseIterable { case window, mini, fullScreen }
 
         @Test(arguments: LyricsPlace.allCases) func neitherDoTheLyrics(place: LyricsPlace) async throws {

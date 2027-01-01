@@ -231,7 +231,7 @@ enum IdleCostSelfTest {
         await SelfTest.pause(1000)
         let singing = await measure("Álbum con la letra cantando en el panel")
         // El relleno solo se apunta cuando se cuenta.
-        if BodyCount.isEnabled { SelfTest.check("se ha medido con la letra rellenándose", singing.draws > 0) }
+        if BodyCount.isEnabled { SelfTest.check("se ha medido con la letra rellenándose", singing.isSinging) }
         if !isQuick {
             await piecemeal(before: rewind)
             UIAutomation.toggleLyricsFullScreen()
@@ -288,8 +288,8 @@ enum IdleCostSelfTest {
     private struct Reading {
         /// Evaluaciones en todo lo medido, por vista.
         var bodies: [String: Int]
-        /// Veces que se ha movido el relleno de la letra.
-        var draws: Int
+        /// Si el relleno de la letra avanza.
+        var isSinging: Bool
         /// Milisegundos por segundo de los decodificadores.
         var decoder: Double
     }
@@ -297,7 +297,6 @@ enum IdleCostSelfTest {
     private static func measure(_ name: String) async -> Reading {
         var instructions: [Double] = [], cpu: [Double] = [], main: [Double] = [], decoder: [Double] = []
         BodyCount.reset()
-        LyricsDrawing.reset()
         // Con `PRESTO_PROFILE` y `PRESTO_PROFILE_METRICS=idle.profile`, en qué se va el hilo principal.
         let profile = Metrics.begin("idle.profile", name.trimmingCharacters(in: .whitespaces))
         defer { profile.end() }
@@ -311,11 +310,11 @@ enum IdleCostSelfTest {
             main.append((mainThread() - mainBefore) / elapsed)
             decoder.append(max(0, decoderCPU() - decoderBefore) / elapsed)
         }
-        let reading = Reading(bodies: BodyCount.counts, draws: LyricsDrawing.count, decoder: median(decoder))
+        let reading = Reading(bodies: BodyCount.counts, isSinging: LyricsDrawing.isMoving, decoder: median(decoder))
         let total = Double(rounds * seconds)
         let counts = reading.bodies.sorted { $0.key < $1.key }.map { "\($0.key) \((Double($0.value) / total).formatted(.number.precision(.fractionLength(0...1))))/s" }.joined(separator: ", ")
         let videos = settings.videos.count(where: \.isPlaying)
-        let fill = reading.draws == 0 ? "" : ", relleno \(Int(Double(reading.draws) / total))/s"
+        let fill = reading.isSinging ? ", letra avanzando" : ""
         print("  \(name.padding(toLength: 50, withPad: " ", startingAt: 0)) \(text(median(instructions))) M instr/s (\(text(instructions.min() ?? 0))–\(text(instructions.max() ?? 0))), app \(text(median(cpu))) ms/s (hilo principal \(text(median(main)))), decodificador \(text(reading.decoder)) ms/s\(videos == 0 ? "" : ", vídeos \(videos)"), \(text(MemoryProbe.footprintMB())) MB\(counts.isEmpty ? "" : "  [\(counts)]")\(fill)")
         return reading
     }
