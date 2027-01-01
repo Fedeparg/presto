@@ -24,7 +24,7 @@ struct LocalizationTests {
         for (section, page) in [
             (L10n.search, "page.search"), (.home, "page.home"), (.browse, "page.browse"), (.radio, "page.radio"), (.recentlyAdded, "page.recentlyAdded"),
             (.artists, "page.artists"), (.albums, "page.albums"), (.songs, "page.songs"), (.allPlaylists, "page.allPlaylists"), (.musicVideos, "page.musicVideos"),
-            (.madeForYou, "page.madeForYou"), (.pins, "page.pins"),
+            (.madeForYou, "page.madeForYou"), (.pins, "page.pins"), (.libraryMix, "mix.title"),
         ] {
             #expect(sidebar[section.rawValue] == pages[page] && pages[page] != nil, "\(page)")
         }

@@ -95,6 +95,7 @@ public final class AppEnvironment {
             (try? libraryStore.song(id: $0))?.catalogID
         })
         player.connectAutoplay(Autoplay.source(access: access) { (try? libraryStore.song(id: $0))?.catalogID })
+        pages.mixer = LibraryMixer(library: libraryStore, state: store.state, player: player)
         configureArtwork(.init(directory: paths.caches.appendingPathComponent("Artwork", isDirectory: true)) { [library] in
             try await library.freshArtworkAddress(replacing: $0)
         })

@@ -309,6 +309,7 @@ enum PreviewText {
     static let artists = isSpanish ? "Artistas" : "Artists"
     static let albums = isSpanish ? "Álbumes" : "Albums"
     static let songs = isSpanish ? "Canciones" : "Songs"
+    static let libraryMix = isSpanish ? "Mezcla de tu biblioteca" : "Library Mix"
     static let pins = isSpanish ? "Fijados" : "Pins"
     static let musicVideos = isSpanish ? "Videoclips" : "Music Videos"
     static let madeForYou = isSpanish ? "Hecho para ti" : "Made for You"

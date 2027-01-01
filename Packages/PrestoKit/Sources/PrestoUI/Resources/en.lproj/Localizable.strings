@@ -24,6 +24,8 @@
 "action.play" = "Play";
 "action.pause" = "Pause";
 "action.shuffle" = "Shuffle";
+"action.libraryMix" = "Library Mix";
+"action.libraryMix.help" = "Play songs from your library that go well together";
 "action.repeat" = "Repeat";
 "action.previous" = "Previous";
 "action.next" = "Next";

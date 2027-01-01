@@ -152,4 +152,36 @@ struct PageToolbarTests {
         let find = items(NSHostingMenu(rootView: FindInPageButton(root: root(.librarySongs, songs)))).first
         #expect(find?.keyEquivalent == "f" && find?.keyEquivalentModifierMask.intersection([.command, .option, .shift, .control]) == [.command, .option])
     }
+
+    // MARK: Mezcla de la biblioteca
+
+    @Test func laMezclaVaDetrásDeAnteriorConSuAtajo() throws {
+        _ = NSApplication.shared
+        var mixes = 0
+        let player = PlayerBarModel(actions: PlayerBarActions(playLibraryMix: { mixes += 1 }))
+        let menu = NSHostingMenu(rootView: PlayerMenu(player: player, root: nil)), all = items(menu)
+        let index = try #require(all.firstIndex { $0.title == L10n.libraryMix.text }), mix = all[index]
+        #expect(all[index - 1].title == L10n.previous.text)
+        #expect(mix.keyEquivalent == " " && mix.keyEquivalentModifierMask.intersection([.command, .option, .shift, .control]) == .option)
+        #expect(mix.isEnabled && !all[index - 1].isEnabled, "no hace falta que suene nada")
+        menu.performActionForItem(at: menu.index(of: mix))
+        #expect(mixes == 1)
+        #expect(items(NSHostingMenu(rootView: PlayerMenu(player: PlayerBarModel(), root: nil))).first { $0.title == L10n.libraryMix.text }?.isEnabled == false)
+    }
+
+    @Test func laMezclaTieneBotónEnCancionesYSoloAhí() async throws {
+        #expect(NSImage(systemSymbolName: "wand.and.stars", accessibilityDescription: nil) != nil)
+        func labels(_ route: Route, _ player: PlayerBarModel) async throws -> [String] {
+            _ = NSApplication.shared
+            source.page = route == .librarySongs ? songs : .grid(title: "Álbumes", [])
+            let mounted = Mounted(RootView(source: source, initialRoute: route, player: player), size: CGSize(width: 1_000, height: 600), styleMask: [.titled, .fullSizeContentView], isAccessible: true)
+            defer { mounted.close() }
+            await mounted.settle(20)
+            return mounted.elements(in: try #require(mounted.window.contentView?.superview)).map(\.label)
+        }
+        let player = PlayerBarModel(actions: PlayerBarActions(playLibraryMix: {}))
+        #expect(try await labels(.librarySongs, player).contains(L10n.libraryMix.text))
+        #expect(try await !labels(.libraryAlbums, player).contains(L10n.libraryMix.text))
+        #expect(try await !labels(.librarySongs, PlayerBarModel()).contains(L10n.libraryMix.text))
+    }
 }

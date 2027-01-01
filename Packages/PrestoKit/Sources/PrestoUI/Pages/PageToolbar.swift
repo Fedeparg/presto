@@ -9,6 +9,11 @@ struct PageToolbar: ToolbarContent {
 
     var body: some ToolbarContent {
         if !root.isLyricsFullScreen, let page = root.toolbarPage {
+            // Es de toda la biblioteca, así que va en la página que la enseña entera.
+            if page.route == .librarySongs, let play = root.player?.actions.playLibraryMix {
+                ToolbarItem(placement: .primaryAction) { LibraryMixButton(play: play) }
+                ToolbarSpacer(.fixed, placement: .primaryAction)
+            }
             // El de una playlist va en las cabeceras de sus columnas y en el menú Visualización.
             if page.abilities.memory != nil {
                 ToolbarItem(placement: .primaryAction) { PageSortButton(page: page) }
@@ -35,6 +40,16 @@ extension PageModel {
         case .grid(let title, _): return route.isArtist ? MediaCard(id: route.name, title: title, shape: .circle, route: route) : nil
         default: return nil
         }
+    }
+}
+
+/// La misma orden que en el menú Controles, para quien no conozca el atajo.
+private struct LibraryMixButton: View {
+    let play: @MainActor () -> Void
+
+    var body: some View {
+        Button(action: play) { Label(L10n.libraryMix.text, systemImage: "wand.and.stars") }
+            .help(L10n.libraryMixHelp.text)
     }
 }
 

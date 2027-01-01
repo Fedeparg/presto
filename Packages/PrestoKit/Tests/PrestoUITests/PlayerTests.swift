@@ -343,6 +343,7 @@ struct PlayerBarModelTests {
     @Test func shortcutsThatATextFieldKeeps() {
         #expect(PlayerKeyGuard.isPlayerShortcut(keyCode: 49, modifiers: []))
         #expect(PlayerKeyGuard.isPlayerShortcut(keyCode: 123, modifiers: [.command, .function, .numericPad]))
+        #expect(PlayerKeyGuard.isPlayerShortcut(keyCode: 49, modifiers: .option), "⌥Espacio escribe un espacio de no separación")
         #expect(!PlayerKeyGuard.isPlayerShortcut(keyCode: 49, modifiers: .command))
         #expect(!PlayerKeyGuard.isPlayerShortcut(keyCode: 123, modifiers: []))
         #expect(!PlayerKeyGuard.isPlayerShortcut(keyCode: 123, modifiers: [.command, .shift]))
