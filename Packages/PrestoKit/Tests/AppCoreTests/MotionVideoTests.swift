@@ -105,6 +105,22 @@ struct MotionVideoRepositoryTests {
         URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "ids" }?.value?.components(separatedBy: ",") ?? []
     }
 
+    @Test("Los álbumes y las playlists se preguntan a la vez")
+    func kindsTogether() async throws {
+        let gate = Gate()
+        let server = StubServer { url, _ in
+            var reply = Self.batch(url)
+            reply.gate = gate
+            return reply
+        }
+        let videos = try repository(server)
+        async let found = ask(videos, [MotionSource(kind: .album, id: "2"), MotionSource(kind: .album, id: "4"), MotionSource(kind: .playlist, id: "pl.2"), MotionSource(kind: .playlist, id: "pl.4")])
+        #expect(await eventuallyOnMain { server.received.count == 2 })
+        gate.open()
+        #expect(await found.values.allSatisfy { $0 != nil })
+        #expect(server.received.count == 2)
+    }
+
     private func ask(_ videos: MotionVideoRepository, _ sources: [MotionSource]) async -> [String: String?] {
         let tasks = sources.map { source in (source.id, Task { await videos.video(for: source)?.lastPathComponent }) }
         var found: [String: String?] = [:]
@@ -228,11 +244,15 @@ struct MotionSourceMappingTests {
         #expect(try motion("p.1") == nil && motion("p.1", globalID: "pl.u-1") == nil)
     }
 
-    @Test func albumCardsUseTheCatalogIdentifier() throws {
-        func motion(_ album: [String: Any]) throws -> MotionSource? { DisplayMapper.card(.album(try Sample.decode(Album.self, album)))?.motion }
-        #expect(try motion(Sample.album("1", library: false)) == MotionSource(kind: .album, id: "1"))
-        #expect(try motion(Sample.album("l.1", relationships: ["catalog": Sample.page([Sample.album("9", library: false)])])) == MotionSource(kind: .album, id: "9"))
-        #expect(try motion(Sample.album("l.1")) == nil)
+    /// Como en Música: la de un álbum solo se mueve con el álbum abierto.
+    @Test func albumCardsStayStill() async throws {
+        func card(_ album: [String: Any]) throws -> MediaCard { try #require(DisplayMapper.card(.album(try Sample.decode(Album.self, album)))) }
+        #expect(try card(Sample.album("1", library: false)).motion == nil)
+        #expect(try card(Sample.album("l.1", relationships: ["catalog": Sample.page([Sample.album("9", library: false)])])).motion == nil)
+
+        let store = LocalStore.inMemory()
+        try await store.library.write { _ = try $0.save([LibraryAlbumRecord(id: "l.1", title: "Disco", artist: "Alguien", catalogID: "9")]) }
+        #expect(LibraryMapper.card(try #require(try store.library.album(id: "l.1"))).motion == nil)
     }
 
     @Test func savedPlaylistsAnimateInTheLibraryToo() async throws {

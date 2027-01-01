@@ -22,8 +22,9 @@ enum LibraryMapper {
         artwork.map { ArtworkSpec(urlTemplate: $0.urlTemplate, width: $0.width, height: $0.height, backgroundHex: $0.backgroundHex) }
     }
 
+    /// Sin carátula en movimiento: la de un álbum solo se mueve al abrirlo.
     static func card(_ album: LibraryAlbum) -> MediaCard {
-        MediaCard(id: album.id, title: album.title, subtitle: album.artist.nilIfEmpty, artwork: artwork(album.artwork), isExplicit: album.isExplicit, route: albumRoute(album.id, catalogID: album.catalogID), motion: MotionSource(.album, catalogID: album.catalogID))
+        MediaCard(id: album.id, title: album.title, subtitle: album.artist.nilIfEmpty, artwork: artwork(album.artwork), isExplicit: album.isExplicit, route: albumRoute(album.id, catalogID: album.catalogID))
     }
 
     static func card(_ artist: LibraryArtist) -> MediaCard {

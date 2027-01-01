@@ -21,6 +21,7 @@ public final class AppEnvironment {
     public let videos: VideoCoordinator
     /// Lo que enseña la ventana de Ajustes.
     public let settings: SettingsModel
+    private let session: AccountSession
     /// Permiso, cuenta y primera sincronización: lo que se enseña mientras no se puede entrar.
     public let firstRun: FirstRunModel
     /// Dónde se buscan los conciertos de Inicio.
@@ -82,6 +83,7 @@ public final class AppEnvironment {
         player = PlayerCoordinator(state: store.state) {
             let engine = makeEngine(developerTokens)
             crossfade.drive(engine)
+            engine.inputDelay = Self.inputDelay
             return engine
         }
         pages.player = player
@@ -93,6 +95,7 @@ public final class AppEnvironment {
         let editing = LibraryEditor.editing(environment)
         pages.editor = LibraryEditor(library: library, transport: AppLibraryTransport(access: access), editing: editing)
         session.connect(tokens: userTokens, library: library)
+        self.session = session
         settings = SettingsModel(source: pages, crossfade: crossfade, libraryEditing: editing, concerts: concerts, session: session)
         self.concerts = concerts
         if let fixed = ConcertLocation.fixedSearch(environment) {
@@ -108,9 +111,15 @@ public final class AppEnvironment {
         })
         player.connectAutoplay(Autoplay.source(access: access) { (try? libraryStore.song(id: $0))?.catalogID })
         pages.mixer = LibraryMixer(library: libraryStore, state: store.state, player: player)
-        configureArtwork(.init(directory: paths.caches.appendingPathComponent("Artwork", isDirectory: true)) { [library] in
+        let caches = paths.caches
+        configureArtwork(.init(
+            directory: caches.appendingPathComponent("Artwork", isDirectory: true), libraryDirectory: caches.appendingPathComponent("LibraryArtwork", isDirectory: true)
+        ) { [library] in
             try await library.freshArtworkAddress(replacing: $0)
         })
+        pages.keepArtwork = { [player] in
+            ArtworkPipeline.keepLibrary({ try libraryStore.artworks().compactMap(LibraryMapper.artwork) }, unless: { player.bar.nowPlaying?.isLoading == true })
+        }
         memoryPressure = MemoryPressureWatcher(relief: Self.memoryRelief(pages: pages, store: store))
         interval.end("\(store.opening)")
         // La primera fecha que se escribe carga los datos de idioma del sistema (unos 7 ms). Se hace
@@ -121,11 +130,40 @@ public final class AppEnvironment {
         }
     }
 
-    /// Con la primera página ya pintada. Desde entonces, al volver a Presto se mira si toca leer otra vez la ubicación.
+    /// Segundos desde la pulsación que se está atendiendo, también los que haya esperado a que la app la recoja. Las de hace
+    /// más de un segundo son de otra cosa: desde el Centro de Control o sola, la app sigue teniendo la última.
+    private static func inputDelay() -> Double {
+        guard let event = NSApp?.currentEvent else { return 0 }
+        let delay = ProcessInfo.processInfo.systemUptime - event.timestamp
+        return 0..<1 ~= delay ? delay : 0
+    }
+
+    /// Con la primera página ya pintada. Desde entonces, al volver a Presto se mira si toca leer otra vez la ubicación, y
+    /// si sigue habiendo permiso para Apple Music.
     func startConcerts() {
         concerts.refresh()
         Task { [weak self] in
-            for await _ in NotificationCenter.default.notifications(named: NSApplication.didBecomeActiveNotification) { self?.concerts.refresh() }
+            for await _ in NotificationCenter.default.notifications(named: NSApplication.didBecomeActiveNotification) {
+                self?.concerts.refresh()
+                // Mientras no se miraba, el permiso se ha podido retirar en Ajustes del Sistema.
+                Task.detached(priority: .utility) { MusicSession().refreshAccess() }
+            }
+        }
+    }
+
+    /// Con la primera página ya pintada.
+    func warmUpPlayer() {
+        // Apretar el botón del ratón es la primera noticia de un clic. No se queda con él: solo mira.
+        NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [player] event in
+            MainActor.assumeIsolated { player.mouseDown() }
+            return event
+        }
+#if !PRESTO_PUBLICA
+        // Para medir el primer clic sin esto.
+        if ProcessInfo.processInfo.environment["PRESTO_COLD_PLAYER"] == "1" { return }
+#endif
+        Task { [player, session] in
+            await PlayerWarmUp.run(player) { MusicSession().access == .authorized && !session.isSignedOut }
         }
     }
 

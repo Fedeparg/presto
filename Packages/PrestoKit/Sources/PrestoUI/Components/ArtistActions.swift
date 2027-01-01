@@ -152,6 +152,7 @@ private struct ArtistPlayButton: View {
         .buttonStyle(.plain)
         .background(.primary, in: .circle)
         .help((isPlaying ? L10n.pause : .play).text)
+        .onHover { if mark == nil || !$0 { root.source.preparePlay(cards[0], isInside: $0) } }
         .accessibilityLabel(isPlaying ? L10n.pause.text : L10n.playNamed.text(name))
         // Control por voz: también con lo que dice la ayuda.
         .accessibilityInputLabels([Text(verbatim: (isPlaying ? L10n.pause : .play).text), Text(verbatim: L10n.playNamed.text(name))])

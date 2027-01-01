@@ -17,7 +17,9 @@ struct ConcertCardView: View {
 
     var body: some View {
         let _ = BodyCount.add("ConcertCardView")
-        CardLink(card: card) {
+        // La hoja y las líneas de debajo, por separado, no dicen el día de la semana con su mes: se lee la fecha entera,
+        // que va en el subtítulo.
+        CardSurface(card: card, spoken: [card.title, card.subtitle].compactMap(\.self).joined(separator: ", ")) {
             VStack(alignment: .leading, spacing: Self.textGap) {
                 ArtworkView(card.artwork, size: CGSize(width: side, height: side), placeholder: MediaCard.Shape.circle.placeholder, loadSize: MediaCard.Shape.square.size(width: ArtworkStep.size(side)))
                     .overlay(alignment: .topLeading) {
@@ -31,16 +33,9 @@ struct ConcertCardView: View {
                 .prestoFont(.callout)
                 .lineLimit(MediaCardView.lines(textScale: textScale))
                 .multilineTextAlignment(.leading)
-                .frame(width: side, alignment: .topLeading)
-                .frame(minHeight: Self.textHeight(textScale: textScale), alignment: .top)
+                .frame(width: side, height: Self.textHeight(textScale: textScale), alignment: .topLeading)
             }
-            .contentShape(Rectangle())
-            // La hoja y las líneas de debajo, por separado, no dicen el día de la semana con su mes: se lee la
-            // fecha entera, que va en el subtítulo.
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel([card.title, card.subtitle].compactMap(\.self).joined(separator: ", "))
-        }
-        .modifier(CardHelp(card: card))
+        } buttons: {}
     }
 }
 

@@ -4,9 +4,10 @@ import Metrics
 
 /// Biblioteca del usuario en local: consultas para pintar las pantallas y escritura por lotes.
 ///
-/// Todas las lecturas son síncronas, no esperan a las escrituras en curso y tardan milisegundos o
-/// menos, así que se pueden hacer desde el hilo principal para el primer fotograma. Las que
-/// devuelven una lista admiten ventana (`offset` y `limit`); sin `limit`, llegan hasta el final.
+/// Las lecturas son síncronas y no esperan a las escrituras en curso. Son para llamarlas desde el fondo. Desde el hilo
+/// principal solo las de una fila, que tardan décimas de milisegundo por su propia conexión, y la primera ventana de una
+/// página que nadie ha adelantado; `MainThreadWait` avisa de las demás. Las que devuelven una lista admiten ventana
+/// (`offset` y `limit`); sin `limit`, llegan hasta el final.
 public final class LibraryStore: Sendable {
     let connection: StoreConnection
     /// Cambios del usuario que se aplican encima de lo sincronizado.
@@ -42,6 +43,17 @@ public final class LibraryStore: Sendable {
     public func songs(ofArtist id: String) throws -> [LibrarySong] {
         try read("library.artistSongs") {
             try Self.songs($0, "WHERE isInLibrary = 1 AND \(Self.songIsByArtist) ORDER BY albumSort, albumID, discNumber, trackNumber, key", [id])
+        }
+    }
+
+    /// Las carátulas de los álbumes, las playlists y los artistas, en ese orden.
+    public func artworks() throws -> [LibraryArtwork] {
+        try read("library.artworks") { db in
+            try Row.fetchAll(db, sql: """
+                SELECT url, width, height, background FROM libraryArtwork WHERE key IN (SELECT artworkKey FROM libraryAlbum)
+                UNION ALL SELECT artworkURL, artworkWidth, artworkHeight, artworkBackground FROM libraryPlaylist WHERE artworkURL IS NOT NULL
+                UNION ALL SELECT artworkURL, artworkWidth, artworkHeight, artworkBackground FROM libraryArtist WHERE artworkURL IS NOT NULL
+                """).compactMap { Self.artwork($0, from: 0) }
         }
     }
 
@@ -229,7 +241,7 @@ public final class LibraryStore: Sendable {
     // MARK: - Piezas comunes
 
     func read<T>(_ name: StaticString, _ body: (Database) throws -> T) throws -> T {
-        try Metrics.measureSync(name) { try connection.read(body) }
+        try Metrics.measureSync(name) { try connection.read(name, body) }
     }
 
     // El índice se dice a mano: sin estadísticas, SQLite elige otro cualquiera cuando el orden va

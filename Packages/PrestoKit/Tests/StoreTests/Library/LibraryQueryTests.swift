@@ -74,7 +74,7 @@ import Testing
         #expect(try shown() == ["Ana", "Bea"])
         try library.revertEdits([album])
         #expect(try shown() == ["Ana", "Bea", "Carla", "Diana"])
-        try library.confirmEdit(library.applyEdit(.removeSong(.init(id: "i.1"))))
+        try await library.confirmEdit(library.applyEdit(.removeSong(.init(id: "i.1"))))
         #expect(try shown() == ["Carla", "Diana"])
     }
 
@@ -200,6 +200,7 @@ import Testing
         try await save(songs: [same, other, without], albums: [album])
         #expect(try library.songs().map { $0.artwork?.backgroundHex } == ["112233", "112233", nil])
         #expect(try library.album(id: "l.1")?.artwork?.backgroundHex == "112233")
+        #expect(try library.artworks().map(\.urlTemplate) == ["https://example.com/album"], "las de los álbumes, sin las de canciones sueltas")
     }
 
     @Test func albumTracksGoByDiscAndNumber() async throws {

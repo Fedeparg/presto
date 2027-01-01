@@ -82,6 +82,9 @@ public enum Metrics {
     /// Apunta una medida ya tomada (por ejemplo, el tiempo de arranque).
     public static func record(name: String, detail: String = "", milliseconds: Double, cpuMilliseconds: Double? = nil) {
         buffer.withLock { $0.append(name: name, detail: detail, milliseconds: milliseconds, cpuMilliseconds: cpuMilliseconds) }
+#if !PRESTO_PUBLICA
+        NetworkLog.sample(name: name, detail: detail, milliseconds: milliseconds)
+#endif
     }
 
     public static func event(_ name: StaticString, _ detail: String = "") {

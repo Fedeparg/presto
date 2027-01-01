@@ -245,6 +245,27 @@ extension MountedTests {
             BodyCount.reset()
             #expect(await mounted.until { CardBackdrops.backdrop(of: artwork) != nil && (BodyCount.counts["CardReflection"] ?? 0) > 0 })
         }
+
+        /// La misma carátula, ya vista a otro tamaño en otra tarjeta: de esa no se sabe ni el reflejo ni lo clara que es, y si
+        /// la suya no llega se quedaría así.
+        @Test("Una imagen de otra tarjeta no se enseña sin su reflejo ni su velo")
+        func aBorrowedImageIsNotShownBare() async throws {
+            // En este Mac y donde no escucha nadie: no llega nunca ni sale a la red.
+            let artwork = ArtworkSpec(urlTemplate: "https://127.0.0.1:1/\(UUID())/{w}x{h}.jpg", width: 1000, height: 1000, backgroundHex: "202020")
+            let red = NSImage(size: CGSize(width: 10, height: 10), flipped: false) { NSColor.red.setFill(); $0.fill(); return true }
+            LastArtwork.shared.keep(red, of: artwork)
+            func reds(_ view: some View) async throws -> Int {
+                let root = RootModel(source: RecordingSource(), initialRoute: .home, isDebugPanelVisible: false, defaults: .temporary())
+                let mounted = Mounted(view.environment(root), size: CGSize(width: 240, height: 320))
+                defer { mounted.close() }
+                await mounted.settle()
+                return try mounted.pixels().count { $0.red > 0.8 && $0.green < 0.4 }
+            }
+            let card = MediaCard(id: "1", title: "Azotea", artwork: artwork, route: .album(id: "1", library: false))
+            #expect(try await reds(MediaCardView(card: card, side: 200)) > 500, "en una pequeña no hace falta nada más")
+            #expect(try await reds(LargeCardView(card: card, size: CGSize(width: 240, height: 320))) == 0)
+            withExtendedLifetime(red) {}
+        }
     }
 
     @MainActor struct LargeCardAccessTests {

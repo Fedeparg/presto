@@ -122,14 +122,16 @@ enum ArtworkForecast {
         func add(_ shelves: [Shelf]) {
             // Lo que se ve de cada fila y una pantalla más hacia la derecha.
             for shelf in shelves where shelf.style == .cards || shelf.style == .concerts {
-                for card in shelf.items.prefix(layout.columns * 2) { add(card.artwork, ArtworkStep.size(layout.cardSide)) }
+                let isOfVideos = shelf.isOfVideos, side = ArtworkStep.size(isOfVideos ? layout.videoWidth : layout.cardSide)
+                for card in shelf.items.prefix(layout.columns * 2) { add(card.artwork, (isOfVideos ? .wide : MediaCard.Shape.square).size(width: side)) }
             }
         }
         switch content {
         case .shelves(_, let shelves): add(shelves)
         case .grid(_, let cards):
             let side = gridSide(of: route, layout: layout, textScale: textScale)
-            for card in cards.prefix(limit) { add(card.artwork, card.shape.size(width: side)) }
+            let isOfVideos = cards.areVideos
+            for card in cards.prefix(limit) { add(card.artwork, (isOfVideos ? card : card.inMixedRow).shape.size(width: side)) }
         case .tracks(_, let tracks): for track in tracks.prefix(limit) { add(track.artwork, TrackColumns.artwork) }
         case .detail(_, let tracks, let more):
             for track in tracks.prefix(limit / 2) { add(track.artwork, TrackColumns.artwork) }
@@ -155,7 +157,7 @@ struct ShelvesPage: View {
         PageScrollView(page: page) {
             LazyVStack(alignment: .leading, spacing: 26) {
                 PageTitle(title: title).padding(.bottom, -6)
-                ForEach(uniqueItems(shelves)) { ShelfView(shelf: $0.value, page: page) }
+                ForEach(uniqueItems(shelves)) { ShelfView(shelf: $0.value, page: page).preparesNext(after: $0.index, in: shelves) }
                 if shelves.isEmpty { EmptyListNotice(page: page) }
             }
         }
@@ -172,13 +174,13 @@ struct GridPage: View {
     @State private var place = GridPlace()
 
     var body: some View {
-        let items = uniqueItems(cards)
+        let items = uniqueItems(cards), isOfVideos = cards.areVideos
         ScrollViewReader { reader in
             PageScrollView(page: page) {
                 VStack(alignment: .leading, spacing: 18) {
                     PageTitle(title: title).id(ListTop.id)
-                    CardGrid(items: items, columns: layout.columns, spacing: layout.gridSpacing, place: place) { item in
-                        GridCard(card: item.value, side: layout.cardSide)
+                    CardGrid(items: items, columns: layout.columns, spacing: layout.gridSpacing, place: place, upcoming: CaptionPainter.shared.prepare) { item in
+                        GridCard(card: isOfVideos ? item.value : item.value.inMixedRow, side: layout.cardSide)
                             .focused($focusedItem, equals: item.id)
                             .modifier(CardFavoriteLoad(card: item.value, index: item.index, cards: cards))
                     }

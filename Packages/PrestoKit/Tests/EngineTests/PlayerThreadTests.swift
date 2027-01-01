@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import Engine
+@testable import EngineTestSupport
 
 /// Leer la posición o dar una orden al reproductor fuera del hilo principal cerró la app: ver `MusicKitBackend.player`.
 /// El fallo solo ocurre con el reproductor de verdad; aquí se protege lo que lo evita.
@@ -20,7 +21,7 @@ struct PlayerThreadTests {
     @Test("Una función asíncrona sin actor se queda en el hilo principal con el ejecutor, y sin él no")
     func asyncOrdersStayOnTheMainThread() async {
         #expect(await Self.order() == [false, false])
-        #expect(await withTaskExecutorPreference(MainThreadExecutor.shared) { await Self.order() } == [true, true])
+        #expect(await withTaskExecutorPreference(MainThreadExecutor()) { await Self.order() } == [true, true])
     }
 
     /// Hace de `ApplicationMusicPlayer`: no se puede mandar a otro hilo, y sus funciones asíncronas no son de ningún actor.
@@ -36,6 +37,51 @@ struct PlayerThreadTests {
         #expect(player.threads == [true, true])
     }
 
+    /// Lo que tarda cada vuelta del hilo principal con el Mac ocupado.
+    private static func stall(turns: Int) {
+        guard turns > 0 else { return }
+        DispatchQueue.main.async {
+            usleep(150_000)
+            stall(turns: turns - 1)
+        }
+    }
+
+    /// Da las órdenes como `MusicKitBackend`, con un reproductor cuyas funciones son como las de MusicKit.
+    private final class Target {
+        nonisolated(unsafe) var sent: [String] = []
+        @concurrent nonisolated func order(_ name: String) async {
+            sent.append(name + (pthread_main_np() == 1 ? "" : " en otro hilo"))
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+    }
+
+    @Test("La orden sale antes de que el hilo principal haga otra cosa, aunque cada vuelta suya tarde 150 ms")
+    func ordersLeaveAtOnce() async throws {
+        let target = Target(), backend = FakeBackend()
+        backend.onOrder = { name in try? await MainThreadExecutor.run(target) { await $0.order(name) } }
+        let engine = PlayerEngine(backend: backend)
+        func track(_ id: Character) -> PlayableTrack {
+            PlayableTrack(id: String(id), kind: .song, playParams: .init(id: String(id), kind: "song"), title: String(id), artist: "x", duration: 200)
+        }
+        let list = "ABCDE".map(track)
+        func leaves(_ name: String, _ action: () -> Void) {
+            target.sent = []
+            let start = ContinuousClock.now
+            Self.stall(turns: 2)
+            action()
+            #expect(target.sent == [name], "\(name): \(target.sent)")
+            // Ni una vuelta: cada una son 150 ms.
+            #expect(ContinuousClock.now - start < .milliseconds(100), "\(name)")
+        }
+        func settle() async { for _ in 0..<400 where engine.hasPendingOrder { try? await Task.sleep(for: .milliseconds(10)) } ; try? await Task.sleep(for: .milliseconds(450)) }
+        leaves("preparar") { engine.play(list, startingAt: 1) }
+        await settle()
+        leaves("siguiente") { engine.skipToNext() }
+        await settle()
+        leaves("anterior") { engine.skipToPrevious() }
+        await settle()
+    }
+
     /// El compilador ya impide sacar el reproductor del hilo principal, pero solo mientras se importe MusicKit sin
     /// `@preconcurrency`, y no ve a quien vaya a por `ApplicationMusicPlayer.shared` desde otro sitio.
     @Test("Nadie se salta la comprobación del compilador")
@@ -44,7 +90,7 @@ struct PlayerThreadTests {
         let files = try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)).compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
         // `EngineProbe` es una herramienta de desarrollo que no va en la app.
         let users = try files.filter { try !$0.path.contains("/EngineProbe/") && String(contentsOf: $0, encoding: .utf8).contains("ApplicationMusicPlayer.shared") }
-        #expect(Set(users.map(\.lastPathComponent)) == ["PlayerBackend.swift", "PlayerProbe.swift", "SavedPosition.swift"])
+        #expect(Set(users.map(\.lastPathComponent)) == ["PlayerBackend.swift", "PlayerProbe.swift", "SavedPosition.swift", "LoadingOrders.swift"])
         for file in users {
             let text = try String(contentsOf: file, encoding: .utf8)
             #expect(!text.contains("@preconcurrency import MusicKit") && !text.contains("nonisolated(unsafe)") && !text.contains("Task.detached"), "\(file.lastPathComponent)")
@@ -85,11 +131,11 @@ struct PlayerThreadTests {
         let backend = try lines("PlayerBackend.swift"), engine = try lines("PlayerEngine.swift")
         let position = backend.filter { $0.contains("player.playbackTime") }
         #expect(position.count == 2 && position[1] == "func sendPosition(_ seconds: TimeInterval) { player.playbackTime = seconds }")
-        #expect(position[0].contains("PositionReader(isSaved: { saved.isKnown }, isPlaying: { [player] in player.state.playbackStatus == .playing }, read: { [player] in player.playbackTime })"))
+        #expect(position[0].contains("PositionReader(isSaved: { saved.isKnown }, isPlaying: { [player] in player.state.playbackStatus == .playing }, read: { [player] in player.playbackTime }, mark: { saved.value })"))
         #expect(!engine.contains { $0.contains("backend.send") || $0.contains("position.") && $0.contains("backend") })
         // Una propia taparía la de `PositionedPlayer`.
         let own = try #require(backend.firstIndex { $0.hasPrefix("final class MusicKitBackend") })
-        for order in ["setQueue", "prepare", "play", "pause", "stop", "skipToNext", "skipToPrevious", "select", "seek", "sampleTime", "waitForService"] {
+        for order in ["setQueue", "prepare", "prepareAndPlay", "playLoaded", "play", "pause", "stop", "skipToNext", "skipToPrevious", "select", "seek", "sampleTime", "waitForService"] {
             #expect(!backend[own...].contains { $0.hasPrefix("func \(order)(") }, "\(order)")
         }
     }

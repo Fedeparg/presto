@@ -17,6 +17,7 @@ final class PositionReader {
     private let isSaved: () -> Bool
     private let isPlaying: () -> Bool
     private let read: () -> TimeInterval
+    private let mark: () -> AnyObject?
     private let clock: EngineClock
 
     private var last: TimeInterval = 0
@@ -32,12 +33,20 @@ final class PositionReader {
     /// La posición guardada puede ser aún la de la canción de antes: ponerle otra cola al sistema no la borra.
     private var isFromOldQueue = false
     private(set) var queueCount = 0
+    /// La que había guardada al poner la última cola.
+    private var oldMark: AnyObject?
+    /// La cola ha cargado con la orden de sonar ya dada, que no ha borrado la posición: mientras sea `oldMark`, no vale.
+    private var mayBeStale = false
 
     /// - Parameters:
     ///   - isSaved: el sistema tiene la posición, y leerla no es preguntarla.
     ///   - read: la posición del sistema. Bloquea si `isSaved` es falso.
-    init(isSaved: @escaping () -> Bool, isPlaying: @escaping () -> Bool, read: @escaping () -> TimeInterval, clock: EngineClock = EngineClock()) {
-        (self.isSaved, self.isPlaying, self.read, self.clock) = (isSaved, isPlaying, read, clock)
+    ///   - mark: lo que tiene guardado, para saber si ha llegado otra.
+    init(
+        isSaved: @escaping () -> Bool, isPlaying: @escaping () -> Bool, read: @escaping () -> TimeInterval, mark: @escaping () -> AnyObject? = { nil },
+        clock: EngineClock = EngineClock()
+    ) {
+        (self.isSaved, self.isPlaying, self.read, self.mark, self.clock) = (isSaved, isPlaying, read, mark, clock)
     }
 
     /// La del sistema si la tiene; si no, la última que se sabe. No espera nunca.
@@ -62,21 +71,24 @@ final class PositionReader {
         last = position ?? (isFromOldQueue ? last : time)
         missingSince = nil
         hasAnswered = false
-        isFromOldQueue = false
+        (isFromOldQueue, mayBeStale, oldMark) = (false, false, nil)
     }
 
     /// Se va a poner otra cola. Si se pausa mientras carga, el servicio no manda ninguna posición, y la última que se sabe
     /// tiene que ser el principio de la nueva.
     func willChangeQueue() {
         willOrder(from: 0)
+        oldMark = mark()
         isFromOldQueue = true
         queueCount += 1
     }
 
     /// Ha acabado de cargar una cola. Si no es la última que se ha puesto (`queueCount`), solo dice que el servicio contesta.
-    func didLoad(_ queue: Int) {
+    /// - Parameter isPlaying: llevaba detrás la orden de sonar.
+    func didLoad(_ queue: Int, isPlaying: Bool = false) {
         serviceAnswered()
-        if queue == queueCount { isFromOldQueue = false }
+        guard queue == queueCount, isFromOldQueue else { return }
+        (isFromOldQueue, mayBeStale) = (false, isPlaying)
     }
 
     func serviceAnswered() { hasAnswered = true }
@@ -92,6 +104,10 @@ final class PositionReader {
 
     private var isKnown: Bool {
         guard isSaved() else { return isBlind }
+        if mayBeStale, let oldMark {
+            guard mark() !== oldMark else { return false }
+            (mayBeStale, self.oldMark) = (false, nil)
+        }
         (hasBeenSaved, isBlind, missingSince) = (true, false, nil)
         // Aunque luego la borre una orden de fuera, que puede no traer otra: pausar lo que ya está en pausa.
         hasAnswered = true

@@ -215,7 +215,7 @@ enum EditCheck {
         let outsider = isLasting ? await outsiderSongs(1).first : nil
 
         let name = "Prueba Presto \(state.token)"
-        guard await step("Crear una playlist vacía", act: { editor.createPlaylist(name: name) }, verify: {
+        guard await step("Crear una playlist vacía", act: { await editor.createPlaylist(name: name) }, verify: {
             guard let local = try store.editablePlaylists().first(where: { $0.name == name }) else { return (false, "no está en la base local") }
             guard local.id.hasPrefix(MusicID.playlist) else { return (false, "la base local no tiene aún el identificador de Apple") }
             playlistID = local.id
@@ -462,7 +462,7 @@ enum EditCheck {
             save()
             addedID = nil
             let added = await step("Añadir a la biblioteca un álbum que no estaba (\(tracks.count) canciones)", act: {
-                editor.perform(.addToLibrary, on: .card(card), content: DisplayMapper.album(album, tracks: tracks))
+                await editor.perform(.addToLibrary, on: .card(card), content: DisplayMapper.album(album, tracks: tracks))
             }, verify: {
                 guard let id = try await counterpart(.albums, album.id) else { return (false, "Apple aún no lo da por añadido") }
                 addedID = id

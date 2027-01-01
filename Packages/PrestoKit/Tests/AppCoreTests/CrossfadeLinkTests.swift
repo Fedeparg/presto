@@ -123,7 +123,7 @@ struct CrossfadeLinkTests {
             coordinator.play(rows("A")[0], in: album("ABC"), routeName: "album")
             #expect(await eventuallyOnMain(turns: 1200) { coordinator.engineStatus == .playing && backend.text == "[A]BC" })
             coordinator.play(rows("Z")[0], in: album("XYZ"), routeName: "album")
-            #expect(await eventuallyOnMain(turns: 1200) { coordinator.engineStatus == .playing && backend.text == "Y[Z]" })
+            #expect(await eventuallyOnMain(turns: 1200) { coordinator.engineStatus == .playing && backend.text.hasSuffix("Y[Z]") })
             #expect(backend.crossfades.isEmpty)
         }
     }

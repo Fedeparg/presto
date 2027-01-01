@@ -66,7 +66,8 @@ struct ArtworkView: View {
         .clipShape(shape)
         .overlay { if hasBorder { ArtworkBorder(shape: shape) } }
         .accessibilityHidden(true)
-        .task(id: request) { await load(request) }
+        // Con la suya ya en memoria no hay nada que esperar, y una tarea por carátula se nota.
+        .background { if holder.request != request || holder.image == nil { Color.clear.task(id: request) { await load(request) } } }
     }
 
     @ViewBuilder private var background: some View {
@@ -84,8 +85,9 @@ struct ArtworkView: View {
         guard let request else { return nil }
         if holder.request != request, let cached = request.cachedImage { keep(cached, from: request) }
         // Una vista nueva tampoco parpadea si la misma carátula ya se ha visto a otro tamaño: al estrechar la ventana
-        // cambian las columnas de una rejilla y con ellas las tarjetas. La suya se pide igual.
-        return holder.image ?? LastArtwork.shared.image(of: artwork)
+        // cambian las columnas de una rejilla y con ellas las tarjetas. La suya se pide igual. Si hay que hacer algo con ella
+        // antes de enseñarla, no vale: aquí no ha pasado por ahí, y si la suya no llegara se quedaría así.
+        return holder.image ?? (prepare == nil ? LastArtwork.shared.image(of: artwork) : nil)
     }
 
     private func keep(_ image: NSImage, from request: ArtworkRequest) {
@@ -117,7 +119,17 @@ struct ArtworkView: View {
             await PageResizing.shared.settled()
             guard !Task.isCancelled else { return }
         }
-        guard let image = try? await request.load(), !Task.isCancelled else { return }
+        // Si solo hay en el disco una copia más pequeña, se ve esa mientras baja la buena. A las que se preparan antes de
+        // enseñarlas no: se prepararían dos veces.
+        var preview: (@MainActor (NSImage) -> Void)?
+        if prepare == nil, self.image(for: request) == nil {
+            preview = { small in
+                guard !Task.isCancelled else { return }
+                (holder.image, holder.artwork, holder.width) = (small, artwork, 0)
+                revision += 1
+            }
+        }
+        guard let image = try? await request.load(preview: preview), !Task.isCancelled else { return }
         if let prepare {
             await prepare(image)
             guard !Task.isCancelled else { return }
@@ -147,8 +159,9 @@ final class PageResizing {
     }
 }
 
-/// De qué tamaño se piden las carátulas de las tarjetas, que cambian de lado con cada punto de la ventana: el
-/// siguiente múltiplo de 20. Así, al redimensionar, casi siempre vale la que ya hay, y nunca se amplía.
+/// A qué tamaño se decodifican las carátulas de las tarjetas, que cambian de lado con cada punto de la ventana: el
+/// siguiente múltiplo de 20. Así, al redimensionar, casi siempre vale la que ya hay, y nunca se amplía. Lo que se baja
+/// y se guarda va por escalones mucho mayores: ver `ArtworkURL.steps`.
 enum ArtworkStep {
     static let points: CGFloat = 20
 

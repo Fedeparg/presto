@@ -1094,6 +1094,15 @@ struct PlayerCoordinatorPreparationTests {
     /// Espera a que la preparación llegue al reproductor del sistema.
     private func prepared() async { await settle(300) }
 
+    @Test("El ratón sobre «Reproducir» deja lista la primera que se pueda reproducir")
+    func preparesTheFirstOfAPage() async {
+        coordinator.prepareFirst(of: .tracks(title: "Lista", rows("XYZ")), for: "page")
+        await prepared()
+        #expect(backend.log == ["cola X", "preparar"])
+        coordinator.prepareFirst(of: nil, for: "otra")
+        #expect(backend.log == ["cola X", "preparar"])
+    }
+
     @Test func elRatonEncimaPreparaSinCambiarLaBarraNiLaCola() async {
         coordinator.prepare(rows("X")[0])
         await prepared()

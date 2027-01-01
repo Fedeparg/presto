@@ -85,9 +85,11 @@ Se pasan con `open -g -n Presto.app --env NOMBRE=valor`. La `-g` abre la app det
 | `PRESTO_PLAYBACK_CHECK=/ruta.json` | Reproduce la última canción del historial, mide y sale |
 | `PRESTO_PLAYBACK_LYRICS=only` | Con la anterior: pide la letra de las cinco últimas canciones del historial sin reproducir nada |
 | `PRESTO_LYRICS_IDS=123,456` | Con la anterior: las letras de esas canciones del catálogo |
-| `PRESTO_QUEUE_CHECK=/ruta.json` | Recorre una cola con los pasos de `PRESTO_QUEUE_STEPS` y sale; mejor con `Scripts/queue-check.sh`. `PRESTO_QUEUE_SONGS`, cuántas canciones; `PRESTO_QUEUE_LIBRARY=1`, las de la biblioteca si están; `PRESTO_QUEUE_PERIOD`, cada cuántos milisegundos mira; `PRESTO_QUEUE_STALL`, desde cuántos milisegundos cuenta un parón; `PRESTO_QUEUE_THREADS=/ruta.txt`, qué hacía cada hilo de la app en cada parón de la ventana |
+| `PRESTO_QUEUE_CHECK=/ruta.json` | Recorre una cola con los pasos de `PRESTO_QUEUE_STEPS` y sale; mejor con `Scripts/queue-check.sh`. `PRESTO_QUEUE_SONGS`, cuántas canciones; `PRESTO_QUEUE_LIBRARY=1`, las de la biblioteca si están; `PRESTO_QUEUE_PERIOD`, cada cuántos milisegundos mira; `PRESTO_QUEUE_STALL`, desde cuántos milisegundos cuenta un parón; `PRESTO_QUEUE_THREADS=/ruta.txt`, qué hacía cada hilo de la app en cada parón de la ventana; `PRESTO_PLAY_WAITS=1`, la orden de sonar espera a que cargue la canción, para comparar |
+| `PRESTO_NEW_QUEUES=1` | Un clic con música sonando pone otra cola, en vez de meter la canción en la que hay. Para comparar |
 | `PRESTO_VIDEO_CHECK=/ruta.json` | Abre un videoclip sin sonido, mide y sale; mejor con `Scripts/video-check.sh`. `PRESTO_VIDEO_ID` elige cuál |
 | `PRESTO_PROFILE=/ruta.txt` | Muestreador del hilo principal |
+| `PRESTO_NETWORK_LOG=/ruta.jsonl` | Una línea por petición, con sus fases, entre las medidas de la app. Sin parámetros ni identificadores |
 | `PRESTO_ANIMATED_ARTWORK=0` | Apaga las carátulas animadas. Encendidas por defecto |
 | `PRESTO_MOTION_BRAKE=rate` | Cómo se paran las carátulas animadas al pasar a otra app: `rate` (frenan, por defecto), `fade` (fundido con la fija) o `cut` (en seco) |
 | `PRESTO_MOTION_CHECK=/ruta.json` | Con `PRESTO_ROUTE`: mide las carátulas animadas de esa página, guarda dos capturas y sale |

@@ -19,6 +19,9 @@ final class SidebarFeed {
     private var subscribers: [Int: Subscriber] = [:]
     private var nextSubscriber = 0
     private let favorites: SidebarDetail<ListRecipe<Playlist, [String]>>
+    /// La lectura en marcha tras un cambio, y si hay que repetirla porque ha llegado otro.
+    private var reading: Task<Void, Never>?
+    private var mustReadAgain = false
     /// Lo último que se ha enseñado, tal como llegó.
     private var latest: [SidebarPlaylist]?
 
@@ -42,6 +45,8 @@ final class SidebarFeed {
             subscribers[id]?.download = nil
         }
         favorites.reset()
+        reading?.cancel()
+        reading = nil
         latest = nil
         let playlists = read()
         for id in Array(subscribers.keys) {
@@ -78,7 +83,20 @@ final class SidebarFeed {
         case nil: favorites.askAgainIfDownloading()
         case false?: break
         }
-        let playlists = read()
+        mustReadAgain = true
+        guard reading == nil else { return }
+        reading = Task(priority: .userInitiated) { [weak self, store = library.store] in
+            while self?.mustReadAgain == true {
+                self?.mustReadAgain = false
+                let playlists = await Self.readInBackground(store)
+                guard let self, !Task.isCancelled else { return }
+                show(playlists)
+            }
+            self?.reading = nil
+        }
+    }
+
+    private func show(_ playlists: [SidebarPlaylist]?) {
         for id in Array(subscribers.keys) {
             if let playlists {
                 subscribers[id]?.download?.cancel()
@@ -91,10 +109,15 @@ final class SidebarFeed {
     }
 
     /// `nil` mientras la lista no esté entera.
-    private func read() -> [SidebarPlaylist]? {
-        guard (try? library.store.isComplete([.playlists])) == true, let tree = try? library.store.playlistTree() else { return nil }
+    private func read() -> [SidebarPlaylist]? { Self.read(library.store) }
+
+    private nonisolated static func read(_ store: LibraryStore) -> [SidebarPlaylist]? {
+        guard (try? store.isComplete([.playlists])) == true, let tree = try? store.playlistTree() else { return nil }
         return LibraryMapper.sidebar(tree)
     }
+
+    @concurrent
+    private static func readInBackground(_ store: LibraryStore) async -> [SidebarPlaylist]? { read(store) }
 
     private func startDownload(for id: Int) {
         guard let continuation = subscribers[id]?.continuation else { return }

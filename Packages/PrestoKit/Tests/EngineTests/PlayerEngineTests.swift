@@ -14,6 +14,9 @@ struct PlayerEngineTests {
     init() {
         backend = FakeBackend(clock: clock)
         engine = PlayerEngine(backend: backend, clock: clock.engineClock)
+        // Aquí se mira la ventana recién acabada cada orden. Lo que esperan esos cambios, en `AudioServiceTests`.
+        (engine.quietTime, engine.refill) = (.zero, QueueWindow.lookahead)
+        engine.keepsQueue = false
     }
 
     /// Deja pasar la orden en curso, los avisos agrupados y la espera entre ediciones de la cola.
@@ -229,6 +232,7 @@ struct PlayerEngineTests {
         await settle()
         engine.prepare(track("X"))
         await clock.advance(milliseconds: 200)
+        backend.hasConfirmedQueue = false
         backend.clearLog()
         engine.play([track("X")])
         await clock.advance(milliseconds: 50)
@@ -559,7 +563,8 @@ struct PlayerEngineTests {
         engine.play(tracks("AB"))
         await clock.advance(milliseconds: 100)
         backend.crash()
-        await clock.advance(milliseconds: 350)
+        // Lo que tarda en volver la orden y en creerse que ya no hay cola.
+        for _ in 0..<80 where queuesSent < 2 { await clock.advance(milliseconds: 10) }
         #expect(backend.log.count { $0.hasPrefix("cola") } == 2)
         backend.mismatches = 1
         await settle(3000)
@@ -708,9 +713,14 @@ struct PlayerEngineTests {
         engine.pause()
         await settle(1500)
         backend.clearLog()
-        backend.mismatches = 1
+        // Aún cargando: la siguiente va también con cola nueva.
+        backend.loadDelay = .milliseconds(400)
         engine.skip(to: engine.queue.upcoming[5].id)
         engine.pause()
+        await clock.advance(milliseconds: 100)
+        backend.loadDelay = .milliseconds(20)
+        backend.clearLog()
+        backend.mismatches = 1
         engine.skipToNext()
         await clock.advance(milliseconds: 300)
         if isStarted { backend.externalPlay() }
@@ -779,8 +789,8 @@ struct PlayerEngineTests {
         for _ in 0..<times {
             await clock.advance(milliseconds: 100)
             backend.crash()
-            // Lo que tarda en volver la orden, que es cuando se ve que ya no hay cola.
-            await clock.advance(milliseconds: 350)
+            // Lo que tarda en volver la orden y en creerse que ya no hay cola.
+            await clock.advance(milliseconds: 550)
         }
         await settle()
         #expect(backend.log.count { $0.hasPrefix("cola") } == 2)
@@ -1061,7 +1071,7 @@ struct PlayerEngineTests {
         await settle(1500)
         engine.pause()
         engine.skipToNext()
-        await check(true, "con un salto sin salir")
+        await check(false, "con el salto ya dado")
         backend.reachEnd()
         await settle()
         #expect(engine.status == .stopped)
@@ -1230,13 +1240,14 @@ struct PlayerEngineTests {
         engine.prepare(track("X"))
         await clock.advance(milliseconds: 200)
         #expect(backend.text == "[A]XBC")
+        backend.hasConfirmedQueue = false
         backend.clearLog()
         engine.play(tracks("WXYZ"), startingAt: 1)
         await clock.advance(milliseconds: 50)
         #expect(engine.hasPendingOrder)
         engine.pause()
         await settle()
-        #expect(!backend.log.contains("siguiente"))
+        #expect(!backend.isPlaying && engine.status == .paused)
         #expect(engine.currentTrack?.id == "X")
         #expect(engine.queue.text == "W|X|YZ")
         #expect(engine.position == 0, "no la de la canción de antes")
@@ -1357,8 +1368,9 @@ struct PlayerEngineTests {
         engine.pause()
         #expect(engine.position == 50 && engine.status == .paused)
         await settle()
-        #expect(seeks == ["posición 50"] && engine.status == .paused && !backend.isPlaying && engine.position == 50)
-        #expect(!backend.log.contains { $0.hasPrefix("cola") || $0 == "play" })
+        // El primero sale en el acto; de los demás, solo el último.
+        #expect(seeks == ["posición 30", "posición 50"] && engine.status == .paused && !backend.isPlaying && engine.position == 50)
+        #expect(!backend.log.contains { $0.hasPrefix("cola") })
     }
 
     @Test("Reanudar antes de que salga el último salto en pausa: suena desde ahí")

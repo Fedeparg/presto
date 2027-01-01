@@ -1,5 +1,5 @@
 /// Trozo de la cola que se le da al reproductor del sistema: la anterior, la actual y las
-/// dos siguientes. La cola completa vive en `PlaybackQueue`.
+/// dos siguientes, que luego se completan hasta ocho. La cola completa vive en `PlaybackQueue`.
 ///
 /// Una ventana corta arranca igual de rápido con un álbum que con una lista de mil canciones,
 /// y permite que el aleatorio, mover o quitar no obliguen a rehacer la cola del sistema.
@@ -16,6 +16,9 @@ struct QueueWindow: Equatable {
     }
 
     static let lookahead = 2
+    /// Las que se dejan detrás al retocarla con una canción ya sonando. Pasando canciones seguidas, para la que no esté aquí
+    /// hay que esperar a que el servicio la acepte (de 30 a 320 ms). Con cuatro se acababan a la quinta «siguiente».
+    static let refill = 8
     /// Entradas ya pasadas que se dejan acumular antes de podarlas.
     static let maxBehind = 6
 
@@ -35,12 +38,12 @@ struct QueueWindow: Equatable {
     /// Cambios mínimos para que lo que rodea a la actual coincida con la cola. No toca la
     /// actual ni lo que ya está bien puesto: la siguiente puede estar precargada.
     /// Los cambios se aplican en orden; van de atrás hacia delante para no mover índices.
-    func edits(for queue: PlaybackQueue, prepared: PlayableTrack?) -> [Edit] {
+    func edits(for queue: PlaybackQueue, prepared: PlayableTrack?, lookahead: Int = Self.lookahead) -> [Edit] {
         guard slots.indices.contains(index) else { return [] }
         var edits: [Edit] = []
 
         // La preparada va pegada a la actual: el sistema solo precarga la inmediatamente siguiente.
-        var wanted = queue.next(Self.lookahead).map { Slot(item: $0.id, track: $0.track) }
+        var wanted = queue.next(lookahead).map { Slot(item: $0.id, track: $0.track) }
         if let prepared { wanted.insert(Slot(item: nil, track: prepared), at: 0) }
         let tail = Array(slots[(index + 1)...])
         if tail != wanted {
@@ -61,6 +64,13 @@ struct QueueWindow: Equatable {
             edits.append(Edit(range: 0..<(index - 1), slots: []))
         }
         return edits
+    }
+
+    /// Si la actual se acaba ahora, entra la que toca: lo que falte por cambiar puede esperar.
+    /// - Parameter ignoringPrepared: la preparada no da tiempo a que entre sola.
+    func hasRightNext(for queue: PlaybackQueue, ignoringPrepared: Bool) -> Bool {
+        let next = slots.dropFirst(index + 1).first { !ignoringPrepared || $0.item != nil }
+        return next == queue.next(1).first.map { Slot(item: $0.id, track: $0.track) }
     }
 
     /// El sistema quita por su cuenta las entradas que no reconoce. Busca cuáles faltan y las

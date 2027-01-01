@@ -67,6 +67,8 @@ public final class LivePageSource: PageSource {
     var now: () -> Date = Date.init
     /// Borra las imágenes guardadas. Lo pone la app: así ninguna prueba toca las del usuario.
     var forgetArtwork: @MainActor () async -> Void = {}
+    /// La biblioteca ha quedado al día: el momento de bajar las carátulas que le falten.
+    var keepArtwork: @MainActor () -> Void = {}
     /// A quién avisar de que lo que hay en pantalla ya no vale.
     private let resets = Broadcast<Void>()
     /// Lo que hay montado es de cuando no había sesión: errores, sobre todo.
@@ -93,19 +95,36 @@ public final class LivePageSource: PageSource {
         pins.onResponse = { [pinPresenter] in pinPresenter.received(requestedAt: $0) }
         access.onContextChange = { [weak self] in self?.reset() }
         library.onChange = { [weak self] in self?.libraryChanged($0) }
-        library.onSettled = { [weak self] in self?.loaders.values.forEach { $0.librarySettled() } }
+        library.onSettled = { [weak self] in
+            self?.loaders.values.forEach { $0.librarySettled() }
+            self?.keepArtwork()
+        }
         library.willForgetAccount = { [weak self] in await self?.willForgetAccount($0) }
         library.didForgetAccount = { [weak self] in await self?.didForgetAccount($0) }
         library.onRound = { [weak self] in self?.roundStarted() }
     }
 
+    // Las páginas de la barra lateral se leen al abrir la app (`warmSections`) y las demás al pasar el ratón por encima.
+    // Solo lee aquí la que se abre sin eso: esperarla fuera enseñaría un instante la página vacía.
     public func cachedState(for route: Route) -> PageState? {
-        loader(for: route).cachedState()
+        MainThreadWait.allow("primer fotograma de una página sin adelantar") { loader(for: route).cachedState() }
     }
 
     public func states(for route: Route) -> AsyncStream<PageState> {
-        loader(for: route).subscribe()
+        MainThreadWait.allow("primer fotograma de una página sin adelantar") { loader(for: route).subscribe() }
     }
+
+    /// Lee del disco, fuera del hilo principal y sin pedir nada a la red, las páginas de la barra lateral. Abrirlas ya no
+    /// espera a nada. De una en una: la app acaba de arrancar.
+    func warmSections() async {
+        for route in Self.sections where loaders[route] == nil {
+            await loader(for: route).warm()
+        }
+    }
+
+    private static let sections: [Route] = [
+        .home, .recentlyAdded, .libraryArtists, .libraryAlbums, .librarySongs, .libraryPlaylists, .libraryMusicVideos, .madeForYou, .pins, .browse, .radio,
+    ]
 
     public func reload(_ route: Route) {
         loader(for: route).reload()
@@ -115,10 +134,16 @@ public final class LivePageSource: PageSource {
     /// que haya en el Mac: si al final se abre, ya se pedirá.
     public func prefetch(_ route: Route) {
         let loader = loader(for: route)
-        if loaders.values.count(where: \.isAskingApple) < Self.maximumPrefetches { loader.prefetch() } else { _ = loader.cachedState() }
+        if loaders.values.count(where: \.isAskingApple) < Self.maximumPrefetches { loader.prefetch() } else { Task { await loader.warm() } }
     }
 
     nonisolated static let maximumPrefetches = 4
+
+    /// La página con la que se abre la app. Mientras el sistema monta la ventana, Apple ya está contestando.
+    /// Sin sesión conocida no se pide nada: preguntaría por la cuenta antes de la pantalla de bienvenida.
+    func prefetchFirst(_ route: Route) {
+        if hasSession { prefetch(route) }
+    }
 
     // MARK: Conciertos
 
@@ -146,7 +171,9 @@ public final class LivePageSource: PageSource {
     private var concertDetailsPrefix: String? { access.context.map { "/v1/catalog/\($0.storefront)/concerts/" } }
 
     public func cachedSidebar() -> SidebarContents {
-        SidebarContents(playlists: sidebar.cached(), pins: pins.current() ?? [], account: account.current() ?? (hasSession ? .unnamed : nil))
+        MainThreadWait.allow("barra lateral del primer fotograma") {
+            SidebarContents(playlists: sidebar.cached(), pins: pins.current() ?? [], account: account.current() ?? (hasSession ? .unnamed : nil))
+        }
     }
 
     public func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> {
@@ -219,6 +246,24 @@ public final class LivePageSource: PageSource {
     public func prepare(_ track: TrackRow, in route: Route) { player?.prepare(track) }
 
     public func cancelPreparation(of track: TrackRow) { player?.cancelPreparation(of: track) }
+
+    public func preparePlayAll(in route: Route, isInside: Bool) {
+        // Solo si ya está en memoria: pasar el ratón no lee del disco.
+        prepareFirst(of: loaders[route]?.cachedState()?.content, for: "page:\(route.name)", isInside: isInside)
+    }
+
+    public func preparePlay(_ card: MediaCard, isInside: Bool) {
+        let content: PageContent? = switch card.playable {
+        case .track(let row): .tracks(title: card.title, [row])
+        case .tracks(let rows): .tracks(title: card.title, rows)
+        default: card.route.flatMap { loaders[$0]?.cachedState()?.content }
+        }
+        prepareFirst(of: content, for: "card:\(card.id)", isInside: isInside)
+    }
+
+    private func prepareFirst(of content: PageContent?, for id: String, isInside: Bool) {
+        if isInside { player?.prepareFirst(of: content, for: id) } else { player?.cancelPreparation(for: id) }
+    }
 
     public func playAll(in route: Route, shuffled: Bool) {
         let state = cachedState(for: route)
@@ -338,11 +383,27 @@ public final class LivePageSource: PageSource {
     // MARK: Adónde se puede ir
 
     /// Lo que Apple ha contestado en esta sesión de lo que no se sabía.
-    private var found: [String: MusicLinks] = [:]
+    private var found: [String: MusicLinks] = [:] {
+        didSet { knownLinks = [:] }
+    }
+
+    /// Lo ya contestado, hasta que cambie algo de la biblioteca. Son varias lecturas por canción, y la barra y la fila que
+    /// tiene el ratón encima lo preguntan cada vez que se pintan.
+    private var knownLinks: [LibraryTarget: MusicLinks] = [:]
 
     public func links(of target: LibraryTarget) -> MusicLinks {
+        let target = shown(target)
+        if let known = knownLinks[target] { return known }
+        let links = MainThreadWait.allow("adónde lleva una fila: lecturas de una sola fila, que se recuerdan") { readLinks(of: target) }
+        if knownLinks.count >= 200 { knownLinks = [:] }
+        // Sin saber la tienda no hay dirección: no es la última palabra.
+        if access.context != nil { knownLinks[target] = links }
+        return links
+    }
+
+    private func readLinks(of target: LibraryTarget) -> MusicLinks {
         let store = library.store
-        switch shown(target) {
+        switch target {
         case .track(let track, _):
             return links(of: track)
         case .card(let card):
@@ -698,6 +759,7 @@ public final class LivePageSource: PageSource {
     }
 
     private func libraryChanged(_ changes: Set<LibraryChange>) {
+        knownLinks = [:]
         let changes = withProvisionalIDs(changes)
         loaders.values.forEach { $0.libraryChanged(changes) }
         sidebar.libraryChanged(changes)
@@ -723,6 +785,7 @@ public final class LivePageSource: PageSource {
     }
 
     private func libraryEdited(_ changes: Set<LibraryChange>) {
+        knownLinks = [:]
         let changes = withProvisionalIDs(changes)
         loaders.values.forEach { $0.libraryEdited(changes) }
         sidebar.libraryChanged(changes)
@@ -742,11 +805,12 @@ public final class LivePageSource: PageSource {
     public var canEditLibrary: Bool { editor?.isEnabled == true }
 
     public func libraryMenu(for target: LibraryTarget) -> LibraryMenuState? {
-        editor?.menu(for: shown(target))
+        // Un menú se abre ya hecho: esperarlo fuera lo enseñaría a medias.
+        MainThreadWait.allow("menú que se abre") { editor?.menu(for: shown(target)) }
     }
 
     public func librarySelection(of tracks: [TrackRow], in route: Route) -> LibrarySelection {
-        editor?.selection(of: tracks, in: route) ?? LibrarySelection()
+        MainThreadWait.allow("menú que se abre") { editor?.selection(of: tracks, in: route) } ?? LibrarySelection()
     }
 
     public func editLibrary(_ command: LibraryCommand, on target: LibraryTarget) {
@@ -757,7 +821,14 @@ public final class LivePageSource: PageSource {
         case .track(_, let route): route
         case .card(let card): card.route
         }
-        editor?.perform(command, on: shown(target), content: route.flatMap { loaders[$0]?.cachedState()?.content })
+        let shown = shown(target), content = route.flatMap { loaders[$0]?.cachedState()?.content }
+        guard let editor, editor.isEnabled else { return }
+        var settle: (@MainActor () async -> Void)?
+        if case .setFavorite(let value) = command { settle = favoriteFeed.expect(shown, value) }
+        editor.submit { [settle] in
+            await $0.perform(command, on: shown, content: content)
+            await settle?()
+        }
     }
 
     /// Mete en una playlist todas las canciones de una página. Se esperan todas: a medias, faltarían sin que se notara.
@@ -772,15 +843,16 @@ public final class LivePageSource: PageSource {
             // Con otra cuenta, la playlist ya no es la que se eligió.
             guard let self, pageGeneration == generation else { return }
             guard last?.isPartial == false, !rows.isEmpty else { return notices.send(last?.errorMessage ?? Strings.text("edit.addTracks")) }
-            editor?.perform(command, on: rows, route: route, content: last?.content)
+            editor?.submit { await $0.perform(command, on: rows, route: route, content: last?.content) }
         }
     }
 
     public func editLibrary(_ command: LibraryCommand, on tracks: [TrackRow], in route: Route) {
-        editor?.perform(command, on: tracks, route: route, content: loaders[route]?.cachedState()?.content)
+        let content = loaders[route]?.cachedState()?.content
+        editor?.submit { await $0.perform(command, on: tracks, route: route, content: content) }
     }
 
-    public func organizeSidebar(_ command: SidebarCommand) { editor?.organize(command) }
+    public func organizeSidebar(_ command: SidebarCommand) { editor?.submit { await $0.organize(command) } }
 
     public func canReorderTracks(in route: Route) -> Bool {
         guard case .playlist(let id, true) = route else { return false }
@@ -789,7 +861,8 @@ public final class LivePageSource: PageSource {
 
     public func moveTracks(at places: IndexSet, to destination: Int, of shown: [TrackRow], in route: Route) -> Bool {
         guard case .playlist(let id, true) = route, let editor, editor.reorderable(playlist: id) != nil else { return false }
-        editor.moveTracks(at: places, to: destination, of: shown.map(\.id), inPlaylist: id)
+        (loaders[route] as? LibraryRouteLoader)?.moveTracks(at: places, to: destination, of: shown.map(\.id))
+        editor.submit { await $0.moveTracks(at: places, to: destination, of: shown.map(\.id), inPlaylist: id) }
         return true
     }
 
@@ -838,6 +911,7 @@ public final class LivePageSource: PageSource {
     /// Lo montado en memoria se suelta antes de esperar a la red.
     private func didForgetAccount(_ change: LibraryService.AccountChange) async {
         wasClosed = change == .closed
+        knownLinks = [:]
         switch change {
         case .closed, .another:
             player?.forgetAccount()

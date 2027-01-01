@@ -8,6 +8,8 @@ import SwiftUI
 /// la abra, y no existen mientras no se enseñan.
 struct CardButtons<Buttons: View>: ViewModifier {
     let card: MediaCard
+    /// Si tiene el ratón encima, para quien ya lo sigue por su cuenta (`CardSurface`).
+    var isPointed: Bool?
     /// Dónde van, desde la esquina de arriba a la izquierda de la tarjeta.
     @ViewBuilder let buttons: Buttons
 
@@ -20,7 +22,7 @@ struct CardButtons<Buttons: View>: ViewModifier {
         if card.isPlayable || card.hasMenu {
             content
                 .overlay(alignment: .topLeading) {
-                    if isHovering || isFocused || isMenuOpen || UIAutomation.simulatesHover {
+                    if (isPointed ?? isHovering) || isFocused || isMenuOpen || UIAutomation.simulatesHover {
                         // Solo escucha la tarjeta que los enseña. El aviso es del sistema: SwiftUI no dice cuándo se abre un `Menu`.
                         buttons.accessibilityHidden(true)
                             .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in isMenuOpen = true }
@@ -29,11 +31,20 @@ struct CardButtons<Buttons: View>: ViewModifier {
                 }
                 .focused($isFocused)
                 // El único sitio que sigue al ratón: de aquí sale todo lo que aparece encima de una tarjeta, también su menú.
-                .onRestingHover { isHovering = $0 }
+                .modifier(CardButtonsPointer(isOn: isPointed == nil) { isHovering = $0 })
                 .modifier(CardPlayAction(card: card))
         } else {
             content
         }
+    }
+}
+
+private struct CardButtonsPointer: ViewModifier {
+    let isOn: Bool
+    let action: @MainActor (Bool) -> Void
+
+    func body(content: Content) -> some View {
+        if isOn { content.onRestingHover(perform: action) } else { content }
     }
 }
 
@@ -72,7 +83,7 @@ struct CardButtonRow: View {
 }
 
 /// Reproducir, para VoiceOver.
-private struct CardPlayAction: ViewModifier {
+struct CardPlayAction: ViewModifier {
     let card: MediaCard
 
     @Environment(RootModel.self) private var root
@@ -96,6 +107,7 @@ struct CardPlayButton: View {
             Button { root.source.play(card) } label: { CardButtonFace(symbol: "play.fill") }
                 .buttonStyle(.plain)
                 .help(L10n.play.text)
+                .onHover { root.source.preparePlay(card, isInside: $0) }
                 // Con el teclado, el sistema solo atiende al espacio.
                 .onKeyPress(.return) {
                     root.source.play(card)

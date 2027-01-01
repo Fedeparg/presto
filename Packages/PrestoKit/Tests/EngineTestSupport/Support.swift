@@ -37,6 +37,7 @@ final class FakeBackend: PlayerBackend {
     var entries: [PlayableTrack] = []
     var currentIndex: Int?
     var repeatsCurrent = false
+    var hasConfirmedQueue = true
     var loadDelay = Duration.milliseconds(20)
     var playError: (any Error)?
     /// Cuántas colas más no reconocerá el sistema al prepararlas, como el de verdad: contesta con un error, pero se queda con la
@@ -63,6 +64,8 @@ final class FakeBackend: PlayerBackend {
     /// Lo que se le ha pedido, por orden. `nil`, sin fundido.
     private(set) var crossfades: [Double?] = []
     private(set) var log: [String] = []
+    /// Lo primero de las órdenes asíncronas: lo que en el de verdad hace MusicKit.
+    var onOrder: (@MainActor (String) async -> Void)?
 
     private var startedAt: ContinuousClock.Instant?
     private var offset: TimeInterval = 0
@@ -163,8 +166,13 @@ final class FakeBackend: PlayerBackend {
         }
     }
 
+    /// Este espera a que cargue: lo otro lo prueba `FakeService`.
+    var canPlayWhileLoading: Bool { false }
+    func prepareAndPlay() async throws { try await play() }
+    func playLoaded() {}
     func prepare() async throws {
         log.append("preparar")
+        await onOrder?("preparar")
         if ignoresCancellation { await Task { try? await clock.sleep(for: loadDelay) }.value } else { try await clock.sleep(for: loadDelay) }
         try failIfMismatched()
         if let playError { throw playError }
@@ -199,8 +207,8 @@ final class FakeBackend: PlayerBackend {
     }
 
     func stop() { log.append("parar"); pause() }
-    func skipToNext() async throws { log.append("siguiente"); if !ignoresJumps { move(to: currentIndex! + 1, playing: isPlaying) } }
-    func skipToPrevious() async throws { log.append("anterior"); if !ignoresJumps { move(to: currentIndex! - 1, playing: isPlaying) } }
+    func skipToNext() async throws { log.append("siguiente"); await onOrder?("siguiente"); if !ignoresJumps { move(to: currentIndex! + 1, playing: isPlaying) } }
+    func skipToPrevious() async throws { log.append("anterior"); await onOrder?("anterior"); if !ignoresJumps { move(to: currentIndex! - 1, playing: isPlaying) } }
     func select(_ index: Int) { log.append("elegir \(index)"); if !ignoresJumps { move(to: index, playing: isPlaying) } }
     func setVolume(_ volume: Double) { volumes.append(volume) }
     func setCrossfade(_ seconds: Double?) {

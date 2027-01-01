@@ -510,6 +510,91 @@ final class FakeAppleMusic: Sendable {
         #expect(music.server.count(path: "/v1/me/library/albums/l.1") == 1)
     }
 
+    /// La carga de una página empieza en el acto, sin esperar a que el hilo principal quede libre: es justo cuando se
+    /// pinta la página vacía. Se ve en que al volver ya se ha pedido con qué preguntar.
+    @Test func theLoadDoesNotWaitForTheMainThread() throws {
+        let store = LocalStore.inMemory(), clients = Shared(0)
+        try store.state.set(testContext, for: .apiContext)
+        let server = StubServer { url, _ in .json(Sample.page([Sample.album(url.lastPathComponent)])) }
+        let access = APIAccess(state: store.state) { context in
+            clients.withLock { $0 += 1 }
+            return makeClient(server, context: context)
+        }
+        let source = LivePageSource(access: access, cache: store.responses, library: makeLibrary(store, access: access))
+        source.prefetch(.album(id: "1", library: false))
+        #expect(clients.withLock { $0 } == 1)
+        #expect(source.isLoading)
+    }
+
+    /// Con el hilo principal ocupado de principio a fin, como al montar la ventana, la petición sale igual. Y con algo de
+    /// otro día guardado, que hay que leer antes, también.
+    @Test(arguments: [false, true]) func theRequestLeavesWhileTheMainThreadIsBusy(hasOldCopy: Bool) async throws {
+        let store = LocalStore.inMemory(), music = FakeAppleMusic()
+        try store.state.set(testContext, for: .apiContext)
+        func asked() -> Int { music.server.count(path: "/v1/me/recommendations") }
+        if hasOldCopy {
+            _ = await collect(makeSource(music, store: store, freshness: .zero).states(for: .home)) { $0.content != nil && !$0.isRefreshing }
+            #expect(await waitForCache(store, entries: 1))
+        }
+        let before = asked(), source = makeSource(music, store: store, freshness: .zero)
+        source.prefetch(.home)
+        func waitWithoutYielding() {
+            let limit = ContinuousClock.now + .seconds(10)
+            while asked() == before, ContinuousClock.now < limit { usleep(1_000) }
+        }
+        waitWithoutYielding()
+        #expect(asked() == before + 1)
+        #expect((source.cachedState(for: .home)?.content != nil) == hasOldCopy)
+    }
+
+    /// Pasar el ratón por algo que se ha visto hace un rato lo trae del disco, y nada más.
+    @Test func whatIsRecentOnDiskIsNotAskedForAgain() async throws {
+        let store = LocalStore.inMemory(), album = Route.album(id: "1", library: false)
+        try store.state.set(testContext, for: .apiContext)
+        let server = StubServer { url, _ in .json(Sample.page([Sample.album(url.lastPathComponent)])) }
+        let access = makeAccess(server, store: store)
+        func source() -> LivePageSource { LivePageSource(access: access, cache: store.responses, library: makeLibrary(store, access: access)) }
+        _ = await collect(source().states(for: album)) { $0.content != nil && !$0.isRefreshing }
+        #expect(await waitForCache(store, entries: 1))
+        let asked = server.received.count, again = source()
+        again.prefetch(album)
+        #expect(again.isLoading)
+        // Quien la abre a la vez no se queda esperando a una red que no se va a usar.
+        let states = await collect(again.states(for: album)) { !$0.isRefreshing }
+        #expect(states.last?.content != nil)
+        #expect(await eventually { await !again.isLoading })
+        #expect(server.received.count == asked)
+        // Recargar en medio de esa lectura sí pregunta.
+        let reloaded = source()
+        reloaded.prefetch(album)
+        reloaded.reload(album)
+        #expect(await eventually { server.received.count == asked + 1 })
+        #expect(await eventually { await !reloaded.isLoading })
+    }
+
+    /// Al abrir la app se pide la primera página sin esperar a la ventana, pero solo si ya se sabe de quién es la cuenta.
+    @Test func theFirstPageIsAskedForOnlyWithASession() async throws {
+        let store = LocalStore.inMemory()
+        let server = StubServer { url, _ in .json(Sample.page([Sample.album(url.lastPathComponent)])) }
+        func source() -> LivePageSource {
+            let access = makeAccess(server, store: store)
+            return LivePageSource(access: access, cache: store.responses, library: makeLibrary(store, access: access))
+        }
+        let stranger = source()
+        stranger.prefetchFirst(.album(id: "1", library: false))
+        #expect(!stranger.isLoading)
+        await drain()
+        #expect(server.received.isEmpty)
+
+        try store.state.set(testContext, for: .apiContext)
+        let known = source()
+        known.prefetchFirst(.album(id: "1", library: false))
+        // La ventana llega después y comparte la descarga.
+        let states = await collect(known.states(for: .album(id: "1", library: false))) { $0.content != nil && !$0.isRefreshing }
+        #expect(states.last?.content != nil)
+        #expect(server.count(path: "/v1/catalog/es/albums/1") == 1)
+    }
+
     @Test func sectionsWithoutBackendShowAPlaceholderWithoutNetwork() async throws {
         let music = FakeAppleMusic()
         let store = LocalStore.inMemory()

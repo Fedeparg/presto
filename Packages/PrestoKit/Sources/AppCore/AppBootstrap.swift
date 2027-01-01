@@ -9,8 +9,8 @@ public enum AppBootstrap {
     private static let state = BootstrapState()
     @MainActor private static var launchInterval: Metrics.Interval?
 
-    /// Se llama lo antes posible, desde el `init` de la app. Abre la base de datos y deja
-    /// lista la fuente de páginas; no toca la red.
+    /// Se llama lo antes posible, desde el `init` de la app. Abre la base de datos, deja lista la fuente de páginas
+    /// y pide la primera, sin esperar a que haya ventana.
     @MainActor
     public static func start() {
         // En Debug no: el depurador se detiene cada vez que un proceso se vuelve a ejecutar.
@@ -28,7 +28,7 @@ public enum AppBootstrap {
         MainThreadProfiler.startIfRequested()
         launchInterval = Metrics.begin("launch.profile")
         Metrics.record(name: "launch.process", detail: "desde que nace el proceso hasta el código de la app", milliseconds: millisecondsSinceProcessStart())
-        _ = AppEnvironment.shared
+        AppEnvironment.shared.pages.prefetchFirst(LaunchOptions.current.route ?? .home)
     }
 
     /// `open Presto.app --args -library.editing YES` llega a `UserDefaults` como un ajuste más, por delante del que
@@ -49,6 +49,8 @@ public enum AppBootstrap {
             defer {
                 AppEnvironment.shared.library.start()
                 AppEnvironment.shared.startConcerts()
+                AppEnvironment.shared.warmUpPlayer()
+                Task(priority: .utility) { await AppEnvironment.shared.pages.warmSections() }
             }
             let launchDate = Date().addingTimeInterval(-millisecondsSinceProcessStart() / 1000)
             for _ in 0..<3000 {

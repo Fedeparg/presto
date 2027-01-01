@@ -9,14 +9,14 @@ private typealias Source = EmptySource
 extension Mounted {
     /// Los gestos solo llegan a una ventana puesta en pantalla. Así lo está sin que se note: transparente, detrás
     /// de todo, sin activar la app y sin quedarse con el ratón de nadie.
-    fileprivate func orderUnseen() {
+    func orderUnseen() {
         window.alphaValue = 0
         window.ignoresMouseEvents = true
         window.orderBack(nil)
     }
 
     /// Un clic en el centro de un elemento.
-    fileprivate func click(_ element: Element) {
+    func click(_ element: Element) {
         guard let frame = (element.object.value(forKey: "accessibilityFrame") as? NSValue)?.rectValue else { return }
         let point = window.convertPoint(fromScreen: CGPoint(x: frame.midX, y: frame.midY))
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {

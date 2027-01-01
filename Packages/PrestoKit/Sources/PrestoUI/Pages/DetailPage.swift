@@ -338,6 +338,7 @@ struct DetailHeaderView: View {
         }
         .buttonStyle(.plain)
         .disabled(!isPlayable)
+        .onHover { root.preparePlayAll(in: page.route, isInside: $0) }
         .help(minWidth == nil ? L10n.play.text : "")
         .accessibilityLabel(L10n.play.text)
     }

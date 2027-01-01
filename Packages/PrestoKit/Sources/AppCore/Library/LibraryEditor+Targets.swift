@@ -191,17 +191,17 @@ extension LibraryEditor {
     }
 
     /// Las órdenes de los fijados son las mismas para todo. Devuelve si era una de ellas.
-    private func performPin(_ command: LibraryCommand, on target: LibraryTarget) -> Bool {
+    private func performPin(_ command: LibraryCommand, on target: LibraryTarget) async -> Bool {
         switch command {
         case .pin:
-            if let record = pinRecord(for: target) { pin(record) }
+            if let record = pinRecord(for: target) { await pin(record) }
         case .unpin:
-            if let id = pinnedID(target) { unpin(id: id) }
+            if let id = pinnedID(target) { await unpin(id: id) }
         case .movePin(let direction):
             guard let id = pinnedID(target), let pinned = pinned(), let index = pinned.firstIndex(of: id) else { break }
             // Detrás del que tiene dos por delante, o del siguiente.
-            if direction == .up, index > 0 { movePin(id: id, after: index > 1 ? pinned[index - 2] : nil) }
-            if direction == .down, index < pinned.count - 1 { movePin(id: id, after: pinned[index + 1]) }
+            if direction == .up, index > 0 { await movePin(id: id, after: index > 1 ? pinned[index - 2] : nil) }
+            if direction == .down, index < pinned.count - 1 { await movePin(id: id, after: pinned[index + 1]) }
         default: return false
         }
         return true
@@ -280,16 +280,16 @@ extension LibraryEditor {
     // MARK: Órdenes
 
     /// - Parameter content: la página de la que sale la fila, o la de la tarjeta, si está montada.
-    func perform(_ command: LibraryCommand, on target: LibraryTarget, content: PageContent?) {
-        guard isEnabled, !performPin(command, on: target) else { return }
+    func perform(_ command: LibraryCommand, on target: LibraryTarget, content: PageContent?) async {
+        guard isEnabled, await !performPin(command, on: target) else { return }
         switch target {
         case .track(let row, let route):
-            perform(command, onTrack: row, route: route, content: content)
+            await perform(command, onTrack: row, route: route, content: content)
         case .card(let card):
             if let row = Self.row(card) {
-                perform(command, onTrack: row, card, route: .search, content: nil)
+                await perform(command, onTrack: row, card, route: .search, content: nil)
             } else {
-                perform(command, onCard: card, content: content)
+                await perform(command, onCard: card, content: content)
             }
         }
     }
@@ -299,7 +299,7 @@ extension LibraryEditor {
 
     /// La misma orden para varias canciones de una página, en su orden. Meterlas en una playlist es una
     /// petición por tanda, como con las canciones de un álbum; lo demás, la orden de siempre para cada una.
-    func perform(_ command: LibraryCommand, on rows: [TrackRow], route: Route, content: PageContent?) {
+    func perform(_ command: LibraryCommand, on rows: [TrackRow], route: Route, content: PageContent?) async {
         func tracks(_ rows: ArraySlice<TrackRow>, _ editor: LibraryEditor) -> [Track] {
             rows.compactMap { row in
                 let song = editor.song(row, content: content)
@@ -311,51 +311,51 @@ extension LibraryEditor {
         // Van en orden y se paran en la primera que falle.
         let series = Series(total: songs.count)
         switch command {
-        case .createPlaylist(let name) where songs.isEmpty: createPlaylist(name: name)
+        case .createPlaylist(let name) where songs.isEmpty: await createPlaylist(name: name)
         case .addToPlaylist(let id):
-            inBatches(of: Self.playlistBatchSize, songs) { editor, part in
-                if !series.isStopped { editor.addTracks(tracks(part, editor), toPlaylist: id, of: series, isLast: part.endIndex == songs.count) }
+            await inBatches(of: Self.playlistBatchSize, songs) { editor, part in
+                if !series.isStopped { await editor.addTracks(tracks(part, editor), toPlaylist: id, of: series, isLast: part.endIndex == songs.count) }
             }
         case .createPlaylist(let name):
             // Las que no caben en la primera petición se le meten a la que se acaba de crear. Si no se llega
             // a crear, caen con ella.
             var created: String?
-            inBatches(of: Self.playlistBatchSize, songs) { editor, part in
+            await inBatches(of: Self.playlistBatchSize, songs) { editor, part in
                 guard !series.isStopped else { return }
                 if let created {
-                    editor.addTracks(tracks(part, editor), toPlaylist: created, of: series, isLast: part.endIndex == songs.count)
+                    await editor.addTracks(tracks(part, editor), toPlaylist: created, of: series, isLast: part.endIndex == songs.count)
                 } else {
-                    created = editor.createPlaylist(name: name, tracks: tracks(part, editor), of: series)
+                    created = await editor.createPlaylist(name: name, tracks: tracks(part, editor), of: series)
                 }
             }
         default:
-            inBatches(rows) { editor, rows in for row in rows { editor.perform(command, onTrack: row, route: route, content: content) } }
+            await inBatches(rows) { editor, rows in for row in rows { await editor.perform(command, onTrack: row, route: route, content: content) } }
         }
     }
 
-    private func perform(_ command: LibraryCommand, onTrack row: TrackRow, _ card: MediaCard? = nil, route: Route, content: PageContent?) {
+    private func perform(_ command: LibraryCommand, onTrack row: TrackRow, _ card: MediaCard? = nil, route: Route, content: PageContent?) async {
         let song = song(row, content: content)
         let track = song.reference.map { Track(song: song.record, reference: $0) }
         switch command {
-        case .addToLibrary where song.isVideo: addVideo(row, card, route: route)
-        case .removeFromLibrary where song.isVideo: removeVideo(row, card, route: route)
+        case .addToLibrary where song.isVideo: await addVideo(row, card, route: route)
+        case .removeFromLibrary where song.isVideo: await removeVideo(row, card, route: route)
         case .setFavorite where song.isVideo, .suggestLess where song.isVideo: break
-        case .addToLibrary: add(song.record)
-        case .removeFromLibrary: removeSong(song.key)
-        case .setFavorite(let value): setFavorite(.song, song.key, value)
-        case .suggestLess(let value): suggestLess(.song, song.key, value)
-        case .addToPlaylist(let id): track.map { addTracks([$0], toPlaylist: id) }
-        case .createPlaylist(let name): createPlaylist(name: name, tracks: track.map { [$0] } ?? [])
+        case .addToLibrary: await add(song.record)
+        case .removeFromLibrary: await removeSong(song.key)
+        case .setFavorite(let value): await setFavorite(.song, song.key, value)
+        case .suggestLess(let value): await suggestLess(.song, song.key, value)
+        case .addToPlaylist(let id): if let track { await addTracks([track], toPlaylist: id) }
+        case .createPlaylist(let name): await createPlaylist(name: name, tracks: track.map { [$0] } ?? [])
         case .removeFromPlaylist:
-            if case .playlist(let id, true) = route, let track { removeTrack(track, fromPlaylist: id) }
+            if case .playlist(let id, true) = route, let track { await removeTrack(track, fromPlaylist: id) }
         case .moveInPlaylist(let direction):
             guard case .playlist(let id, true) = route, let tracks = reorderable(playlist: id), let place = place(of: row, in: tracks) else { break }
-            moveTracks(at: [place], to: direction == .up ? max(0, place - 1) : min(tracks.count, place + 2), of: tracks.map(\.song.id), inPlaylist: id)
+            await moveTracks(at: [place], to: direction == .up ? max(0, place - 1) : min(tracks.count, place + 2), of: tracks.map(\.song.id), inPlaylist: id)
         case .renamePlaylist, .pin, .unpin, .movePin: break
         }
     }
 
-    private func perform(_ command: LibraryCommand, onCard card: MediaCard, content: PageContent?) {
+    private func perform(_ command: LibraryCommand, onCard card: MediaCard, content: PageContent?) async {
         guard let collection = collection(card) else { return }
         let artwork = card.artwork.map(LibraryArtwork.init)
         switch (collection, command) {
@@ -368,24 +368,24 @@ extension LibraryEditor {
                 id: id, title: card.title, artist: card.subtitle ?? "", artwork: artwork, isExplicit: card.isExplicit, dateAdded: Date(),
                 catalogID: catalogID, playParameters: LibraryPlayParameters(id: catalogID, kind: "album", isLibrary: false, catalogID: catalogID)
             )
-            add(record, songs: rows.map { song($0, content: content).record })
-        case (.album(let key), .removeFromLibrary): removeAlbum(key)
-        case (.album(let key), .setFavorite(let value)): setFavorite(.album, key, value)
-        case (.album(let key), .suggestLess(let value)): suggestLess(.album, key, value)
-        case (.album(let key), .addToPlaylist(let id)): addTracks(albumTracks(key), toPlaylist: id)
-        case (.album(let key), .createPlaylist(let name)): createPlaylist(name: name, tracks: albumTracks(key))
+            await add(record, songs: rows.map { song($0, content: content).record })
+        case (.album(let key), .removeFromLibrary): await removeAlbum(key)
+        case (.album(let key), .setFavorite(let value)): await setFavorite(.album, key, value)
+        case (.album(let key), .suggestLess(let value)): await suggestLess(.album, key, value)
+        case (.album(let key), .addToPlaylist(let id)): await addTracks(albumTracks(key), toPlaylist: id)
+        case (.album(let key), .createPlaylist(let name)): await createPlaylist(name: name, tracks: albumTracks(key))
         case (.playlist(let key), .addToLibrary):
             guard let catalogID = key.catalogID else { return }
             let id = MusicID.local + catalogID
-            add(LibraryPlaylistRecord(
+            await add(LibraryPlaylistRecord(
                 id: id, name: card.title, curator: card.subtitle, artwork: artwork, dateAdded: Date(), catalogID: catalogID,
                 playParameters: LibraryPlayParameters(id: catalogID, kind: "playlist", isLibrary: false, catalogID: catalogID)
             ))
-        case (.playlist(let key), .removeFromLibrary): removePlaylist(key)
-        case (.playlist(let key), .setFavorite(let value)): setFavorite(.playlist, key, value)
-        case (.playlist(let key), .suggestLess(let value)): suggestLess(.playlist, key, value)
-        case (.artist(let key), .setFavorite(let value)): setFavorite(.artist, key, value)
-        case (.playlist(let key), .renamePlaylist(let name)): renamePlaylist(id: key.id, to: name)
+        case (.playlist(let key), .removeFromLibrary): await removePlaylist(key)
+        case (.playlist(let key), .setFavorite(let value)): await setFavorite(.playlist, key, value)
+        case (.playlist(let key), .suggestLess(let value)): await suggestLess(.playlist, key, value)
+        case (.artist(let key), .setFavorite(let value)): await setFavorite(.artist, key, value)
+        case (.playlist(let key), .renamePlaylist(let name)): await renamePlaylist(id: key.id, to: name)
         default: break
         }
     }

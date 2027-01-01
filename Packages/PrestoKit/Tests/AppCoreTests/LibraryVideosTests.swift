@@ -19,6 +19,8 @@ private final class FakeVideos: Sendable {
         /// Si el vídeo sigue en la biblioteca cuando se pregunta por él.
         var isStillThere = true
         var gate: Gate?
+        /// La lista no llega hasta que se abre.
+        var listGate: Gate?
     }
 
     let state = Mutex(State())
@@ -27,7 +29,10 @@ private final class FakeVideos: Sendable {
         state.withLock { state in
             switch url.path {
             case "/v1/me/storefront": return .json(Sample.storefront)
-            case "/v1/me/library/music-videos", "/v1/me/library/pins": return .json(Sample.page(state.listed.map { Self.video($0.0, $0.1, $0.2) }))
+            case "/v1/me/library/music-videos", "/v1/me/library/pins":
+                var reply = StubServer.Reply.json(Sample.page(state.listed.map { Self.video($0.0, $0.1, $0.2) }))
+                reply.gate = state.listGate
+                return reply
             case "/v1/me/library":
                 var reply = state.status < 300 ? StubServer.Reply.json(["data": [["id": "i.nuevo", "type": "library-music-videos"]]]) : .init(status: state.status)
                 reply.gate = state.gate
@@ -129,6 +134,7 @@ struct LibraryVideosTests {
         #expect(app.pages.libraryMenu(for: found("11"))?.membership == .canRemove, "visto en el catálogo es el mismo")
         let revision = app.service.revision.value
         app.pages.editLibrary(.removeFromLibrary, on: try app.card("Ana"))
+        await app.editor.applied()
         #expect(app.titles == ["Eva"] && app.service.revision.value > revision, "sin esperar a Apple, y los menús se enteran")
         #expect(app.pages.libraryMenu(for: found("11"))?.membership == .canAdd)
         await app.editor.idle()
@@ -148,6 +154,7 @@ struct LibraryVideosTests {
         let notices = app.pages.libraryNotices()
         app.pages.editLibrary(.removeFromLibrary, on: try app.card("Ana"))
         app.pages.editLibrary(.addToLibrary, on: found("12"))
+        await app.editor.applied()
         #expect(app.titles == ["Bea", "Eva"])
         await app.editor.idle()
         #expect(app.titles == ["Ana", "Eva"])
@@ -161,6 +168,7 @@ struct LibraryVideosTests {
         await app.load()
         let notices = app.pages.libraryNotices()
         app.pages.editLibrary(.removeFromLibrary, on: try app.card("Ana"))
+        await app.editor.applied()
         await app.editor.idle()
         #expect(app.titles == (isStillThere ? ["Ana", "Eva"] : ["Eva"]))
         #expect(await collect(notices, turns: 30) { _ in false }.filter { !$0.isSpokenOnly }.map(\.message) == (isStillThere ? [Strings.text("edit.unconfirmed")] : []))
@@ -173,9 +181,11 @@ struct LibraryVideosTests {
         #expect(app.pages.libraryMenu(for: found("12")) == LibraryMenuState(membership: .canAdd, playlists: []))
         app.pages.editLibrary(.addToLibrary, on: found("12"))
         app.pages.editLibrary(.addToLibrary, on: found("12"))
+        await app.editor.applied()
         #expect(app.titles == ["Ana", "Bea", "Eva"], "por título, y una vez")
         #expect(app.pages.libraryMenu(for: try app.card("Bea"))?.membership == .canRemove)
         app.pages.editLibrary(.removeFromLibrary, on: try app.card("Bea"))
+        await app.editor.applied()
         #expect(app.titles == ["Ana", "Eva"])
         gate.open()
         await app.editor.idle()
@@ -188,6 +198,7 @@ struct LibraryVideosTests {
         let app = try await App()
         await app.load()
         app.pages.editLibrary(.addToLibrary, on: found("12"))
+        await app.editor.applied()
         await app.editor.idle()
         #expect(await app.load().map(\.id) == ["i.ana", "12", "i.eva"])
         app.videos.state.withLock { $0.listed.append(("i.nuevo", "12", "Bea")) }
@@ -202,6 +213,7 @@ struct LibraryVideosTests {
         let selection = app.pages.librarySelection(of: rows, in: .search)
         #expect(selection == LibrarySelection(removable: [rows[0], rows[2]], canAdd: true))
         app.pages.editLibrary(.removeFromLibrary, on: rows, in: .search)
+        await app.editor.applied()
         await app.editor.idle()
         #expect(app.titles.isEmpty && app.writes.count == 2)
     }
@@ -228,10 +240,11 @@ struct LibraryVideosTests {
     /// La tarjeta trae sus dos identificadores: no hace falta haber abierto «Vídeos musicales».
     @Test func unoFijadoEsDeLaBibliotecaSinHaberCargadoSuPágina() async throws {
         let app = try await App()
-        let ana = LibraryTarget.card(try #require(await app.load(.pins).first { $0.title == "Ana" }))
+        let ana = LibraryTarget.card(try await #require( app.load(.pins).first { $0.title == "Ana" }))
         #expect(app.pages.libraryMenu(for: ana)?.membership == .canRemove)
         app.pages.editLibrary(.addToLibrary, on: ana)
         app.pages.editLibrary(.removeFromLibrary, on: ana)
+        await app.editor.applied()
         #expect(app.pages.libraryMenu(for: ana)?.membership == .canAdd)
         await app.editor.idle()
         #expect(app.writes == ["DELETE /v1/me/library/music-videos/i.ana"], "añadir lo que ya está no envía nada")
@@ -248,6 +261,7 @@ struct LibraryVideosTests {
         let ana = LibraryTarget.track(try #require(app.pages.cachedSidebar().pins.first?.track), route: .pins)
         #expect(app.pages.libraryMenu(for: ana) == LibraryMenuState(membership: .canRemove, playlists: [], pin: .pinned(moves: .down)), "sin haber cargado la página de los vídeos")
         app.pages.editLibrary(.removeFromLibrary, on: ana)
+        await app.editor.applied()
         #expect(pins() == ["Eva"])
         await app.editor.idle()
         #expect(app.writes == ["DELETE /v1/me/library/music-videos/i.ana"])
@@ -264,6 +278,7 @@ struct LibraryVideosTests {
         for target in [found("13"), try app.card("Eva")] { #expect(app.pages.libraryMenu(for: target)?.pin == .pinned(moves: .up)) }
         #expect(app.pages.libraryMenu(for: found("12"))?.pin == nil, "fijar vídeos no está probado")
         app.pages.editLibrary(.unpin, on: found("13"))
+        await app.editor.applied()
         #expect(app.pages.cachedSidebar().pins.map(\.title) == ["Ana"])
         await app.editor.idle()
         #expect(app.writes == ["DELETE /v1/me/library/pins/i.eva"])
@@ -271,7 +286,8 @@ struct LibraryVideosTests {
 
     /// Las pistas de una playlist llevan un `i.…` aunque no estén en la biblioteca.
     @Test func elDeUnaPlaylistSoloEstáEnLaBibliotecaSiLoDiceSuPágina() async throws {
-        let app = try await App()
+        let app = try await App(), held = Gate()
+        app.videos.state.withLock { $0.listGate = held }
         try await app.store.library.write { change in
             _ = try change.save([LibraryPlaylistRecord(id: "p.1", name: "Lista", canEdit: true)])
             _ = try change.replaceTracks(ofPlaylist: "p.1", with: [("i.solo", "12"), ("i.otro", "11")].map { id, catalogID in
@@ -288,18 +304,24 @@ struct LibraryVideosTests {
         #expect(menus() == [nil, nil])
         #expect(app.pages.librarySelection(of: rows, in: route) == LibrarySelection())
         for command in [LibraryCommand.addToLibrary, .removeFromLibrary] { app.pages.editLibrary(command, on: rows, in: route) }
+        await app.editor.applied()
+        // La página llega después: las órdenes se han atendido sin saberlo.
+        held.open()
         await app.settled()
         #expect(app.writes.isEmpty && app.stub.count(path: "/v1/me/library/music-videos") == 1)
         #expect(menus() == [.canAdd, .canRemove])
         #expect(app.pages.librarySelection(of: rows, in: route) == LibrarySelection(removable: [rows[1]], canAdd: true))
         app.pages.editLibrary(.removeFromLibrary, on: rows, in: route)
+        await app.editor.applied()
         await app.editor.idle()
         #expect(app.writes == ["DELETE /v1/me/library/music-videos/i.ana"], "con su nombre en la biblioteca, no el de la playlist")
         app.pages.editLibrary(.addToLibrary, on: .track(rows[0], route: route))
+        await app.editor.applied()
         #expect(menus() == [.canRemove, .canAdd])
         await app.editor.idle()
         #expect(app.writes.last == "POST /v1/me/library ids[music-videos]=12")
         app.pages.editLibrary(.removeFromLibrary, on: .track(rows[0], route: route))
+        await app.editor.applied()
         await app.editor.idle()
         #expect(app.writes.last == "DELETE /v1/me/library/music-videos/i.nuevo")
     }
@@ -310,6 +332,7 @@ struct LibraryVideosTests {
         app.videos.state.withLock { $0.gate = gate }
         await app.load()
         for command in [LibraryCommand.removeFromLibrary, .addToLibrary, .removeFromLibrary] { app.pages.editLibrary(command, on: found("11", "Ana")) }
+        await app.editor.applied()
         #expect(app.titles == ["Eva"])
         gate.open()
         await app.editor.idle()
@@ -326,6 +349,7 @@ struct LibraryVideosTests {
         await app.load()
         #expect(asked() == first, "sin tocar nada, lo de hace un momento vale")
         app.pages.editLibrary(command, on: found(command == .addToLibrary ? "12" : "11"))
+        await app.editor.applied()
         await app.editor.idle()
         await app.load()
         #expect(asked() == first + 1)

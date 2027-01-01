@@ -102,6 +102,7 @@ private struct LibraryArtistHeader: View {
         .buttonStyle(.plain)
         .background(.quaternary, in: .circle)
         .help(title.text)
+        .onHover { if !shuffled { root.source.preparePlayAll(in: page.route, isInside: $0) } }
         .accessibilityLabel(shuffled ? title.text : L10n.playNamed.text(artist.card.title))
         .accessibilityInputLabels([Text(verbatim: title.text)])
     }
