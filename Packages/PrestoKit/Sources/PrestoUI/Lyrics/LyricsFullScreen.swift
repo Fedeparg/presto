@@ -23,7 +23,7 @@ struct LyricsFullScreen: View {
                 ZStack {
                     switch root.fullScreenPanel {
                     case .lyrics:
-                        LyricsContent(player: player, root: root, style: .fullScreen).transition(Motion.fade)
+                        AfterFirstFrame { LyricsContent(player: player, root: root, style: .fullScreen) }.transition(Motion.fade)
                     case .queue:
                         // Con el ancho entero, la hora de cada canción quedaría lejos de su título.
                         QueuePanel(player: player, isVisible: true)
