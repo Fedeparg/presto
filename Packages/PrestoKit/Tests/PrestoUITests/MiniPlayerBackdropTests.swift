@@ -187,6 +187,12 @@ struct MiniPlayerCoverTests {
         images.answer(.red)
         await skipped.value
         #expect(cover.shown?.artwork?.backgroundHex == "00ff00")
+
+        // La que no ha llegado también es la de su canción.
+        cover.forget(unless: lost)
+        #expect(cover.shown != nil)
+        cover.forget(unless: red)
+        #expect(cover.shown == nil)
     }
 }
 

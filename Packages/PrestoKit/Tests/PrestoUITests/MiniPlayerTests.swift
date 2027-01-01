@@ -382,6 +382,31 @@ extension MountedTests {
             }
         }
 
+        @Test("Si la canción cambia con la fila pequeña, al volver a la ilustración no se ve la de antes")
+        func theOldCoverIsGoneWhenTheArtworkComesBack() async throws {
+            let defaults = UserDefaults.temporary(), images = MiniPlayerCoverTests.Images(), cover = MiniPlayerCover(load: images.load)
+            player.nowPlaying?.artwork = MiniPlayerCoverTests.spec("a", "ff0000")
+            let model = MiniPlayerModel(player: player, isLyricsShownElsewhere: { false }, cover: cover)
+            let mounted = Mounted(MiniPlayerView(model: model).defaultAppStorage(defaults), size: CGSize(width: 320, height: 320))
+            defer { mounted.close() }
+            #expect(await mounted.until { images.count == 1 })
+            images.answer(.red)
+            #expect(await mounted.until { cover.shown != nil })
+
+            await resize(mounted, hidesArtwork: true, in: defaults)
+            await resize(mounted, hidesArtwork: false, in: defaults)
+            #expect(cover.shown != nil, "la misma canción: no se pierde lo que ya había")
+
+            await resize(mounted, hidesArtwork: true, in: defaults)
+            player.nowPlaying?.artwork = MiniPlayerCoverTests.spec("b", "0000ff")
+            await mounted.settle()
+            await resize(mounted, hidesArtwork: false, in: defaults)
+            // La nueva aún no ha llegado: se ve el color que manda Apple para ella, que es lo que pinta mientras.
+            let color = try mounted.color(x: 20, y: 90)
+            #expect(color.blue > 0.8 && color.red < 0.2, "\(color)")
+            while images.count > 0 { images.answer(.blue) }
+        }
+
         private func large(_ cover: MiniPlayerCover, _ look: @MainActor (Mounted) async throws -> Void) async throws {
             UIAutomation.simulatesHover = true
             defer { UIAutomation.simulatesHover = false }

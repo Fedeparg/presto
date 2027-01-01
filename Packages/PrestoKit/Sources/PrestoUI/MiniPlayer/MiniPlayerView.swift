@@ -142,7 +142,7 @@ private struct MiniPlayerArtwork: View {
             usesAssistiveControl: usesVoiceOver || usesSwitchControl, hasContent: now != nil
         ).showsControls
         // El fondo se prepara con la carátula y no al pasar el ratón: los controles salen con él puesto.
-        let cover = model.cover.shown ?? .init(artwork: now?.artwork)
+        let cover = model.cover.shown ?? .init(requested: now?.artwork, artwork: now?.artwork)
         ArtworkView(cover.artwork, side: metrics.width, cornerRadius: 0, hasBorder: false)
             .gesture(WindowDragGesture())
             .modifier(TabReader(isFocused: $isArtworkFocused, isRevealed: isRevealed, isTabbing: $isTabbing))
@@ -275,6 +275,7 @@ private struct MiniPlayerCompact: View {
         .padding(10)
         .background { Color.clear.contentShape(.rect).gesture(WindowDragGesture()) }
         .modifier(HoverReader(isHovering: $isHovering))
+        .onChange(of: now?.artwork, initial: true) { [cover = model.cover] _, artwork in cover.forget(unless: artwork) }
         .windowButtons(isVisible: MiniPlayerReveal(
             isHovering: isHovering || UIAutomation.simulatesHover, hasFocus: focus != nil,
             usesAssistiveControl: usesVoiceOver || usesSwitchControl, hasContent: now != nil

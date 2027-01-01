@@ -7,6 +7,8 @@ import SwiftUI
 @Observable
 final class MiniPlayerCover {
     struct Shown {
+        /// La que se pidió. `artwork` es otra cosa si no ha llegado.
+        var requested: ArtworkSpec?
         var artwork: ArtworkSpec?
         var veil: ArtworkVeil?
     }
@@ -22,7 +24,12 @@ final class MiniPlayerCover {
     func show(_ artwork: ArtworkSpec?, request: ArtworkRequest?, brightest: Double) async {
         let veil = await veil(request, brightest: brightest)
         guard !Task.isCancelled else { return }
-        shown = Shown(artwork: veil == nil ? artwork.map { ArtworkSpec(urlTemplate: "", backgroundHex: $0.backgroundHex) } : artwork, veil: veil)
+        shown = Shown(requested: artwork, artwork: veil == nil ? artwork.map { ArtworkSpec(urlTemplate: "", backgroundHex: $0.backgroundHex) } : artwork, veil: veil)
+    }
+
+    /// Con la fila pequeña no se prepara ninguna: si la canción cambia, al volver a la grande se vería la de la anterior.
+    func forget(unless artwork: ArtworkSpec?) {
+        if let shown, shown.requested != artwork { self.shown = nil }
     }
 
     private func veil(_ request: ArtworkRequest?, brightest: Double) async -> ArtworkVeil? {
