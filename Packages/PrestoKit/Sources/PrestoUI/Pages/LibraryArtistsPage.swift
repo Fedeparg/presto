@@ -34,13 +34,14 @@ private struct ArtistColumn: View {
     let width: CGFloat
 
     @Environment(\.textScale) private var textScale
+    @State private var layouts = PageLayoutMemory()
 
     var body: some View {
         ZStack {
             if let detail = artists.detail {
                 PageStateView(page: detail)
                     .id(ObjectIdentifier(detail))
-                    .environment(\.pageLayout, PageLayout(width: width, textScale: textScale))
+                    .environment(\.pageLayout, layouts.layout(width: width, textScale: textScale))
                     .environment(\.pageBreakpoints, PageBreakpoints(width: width, textScale: textScale))
                     .transition(.identity)
             }

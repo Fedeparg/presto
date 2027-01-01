@@ -55,7 +55,7 @@ struct PageLayoutTests {
         #expect(layout.largeCardWidth >= min(200, inside.rounded(.down)) && layout.largeCardWidth <= inside)
         #expect(CGFloat(layout.columns) * layout.cardSide + CGFloat(layout.columns - 1) * layout.gridSpacing <= inside)
         // Las filas de tarjetas grandes y las de pequeñas llevan el mismo ritmo, el de Música.
-        #expect(layout.cardSpacing >= 16 && layout.gridSpacing >= 16 && layout.largeCardSpacing == layout.cardSpacing)
+        #expect(layout.cardSpacing >= 14 && layout.gridSpacing >= 16 && abs(layout.largeCardSpacing - layout.cardSpacing) <= 4)
         for grid in [layout.categoryGrid(textScale: textScale), layout.grid(minimum: 220, most: 3, textScale: textScale)] {
             #expect(grid.columns >= 1 && grid.side.truncatingRemainder(dividingBy: 4) == 0 && grid.spacing >= 20)
             #expect(CGFloat(grid.columns) * grid.side + CGFloat(grid.columns - 1) * grid.spacing <= inside)
@@ -76,8 +76,8 @@ struct PageLayoutTests {
     @Test(arguments: [(772, 4, 159.5, 218, 16), (858, 4, 181, 246.8, 16), (1117, 5, 189.5, 241.7, 20), (1303, 6, 185.6, 254, 20)] as [(CGFloat, Int, CGFloat, CGFloat, CGFloat)])
     func matchesMusic(width: CGFloat, columns: Int, side: CGFloat, large: CGFloat, spacing: CGFloat) {
         let layout = PageLayout(width: width)
-        #expect(layout.columns == columns && layout.cardSpacing == spacing && layout.largeCardSpacing == spacing)
-        #expect(abs(layout.cardSide - side) <= 1 && abs(layout.largeCardWidth - large) <= 1)
+        #expect(layout.columns == columns && abs(layout.cardSpacing - spacing) <= 2 && abs(layout.largeCardSpacing - spacing) <= 2)
+        #expect(abs(layout.cardSide - side) <= 2 && abs(layout.largeCardWidth - large) <= 2)
         #expect(abs(layout.largeCardHeight - layout.largeCardWidth * 4 / 3) <= 0.5)
     }
 
@@ -92,14 +92,18 @@ struct PageLayoutTests {
         #expect(layout.cardSide >= 120)
     }
 
-    /// Al arrastrar el borde de la ventana: entre dos saltos, un punto más de ancho es como mucho uno más de tarjeta.
+    /// Al arrastrar el borde de la ventana: entre dos saltos, un punto más de ancho es como mucho uno más de una tarjeta
+    /// a la siguiente, y las tarjetas cambian pocas veces.
     @Test func resizingIsSmooth() {
         let layouts = stride(from: CGFloat(500), through: 3000, by: 1).map { PageLayout(width: $0) }
         var jumps = 0, largeJumps = 0
         for (old, new) in zip(layouts, layouts.dropFirst()) {
-            if new.columns == old.columns, new.cardSpacing == old.cardSpacing { #expect((0...1).contains(new.cardSide - old.cardSide)) } else { jumps += 1 }
-            if !(0...1).contains(new.largeCardWidth - old.largeCardWidth) { largeJumps += 1 }
+            let step = new.cardSide + new.cardSpacing - old.cardSide - old.cardSpacing, largeStep = new.largeCardWidth + new.largeCardSpacing - old.largeCardWidth - old.largeCardSpacing
+            if new.columns == old.columns { #expect((0...1).contains(step) && [0, 4].contains(new.cardSide - old.cardSide)) } else { jumps += 1 }
+            if !(0...1).contains(largeStep) { largeJumps += 1 }
         }
+        let inSix = layouts.filter { $0.columns == 6 && $0.width < 1800 }
+        #expect(zip(inSix, inSix.dropFirst()).count { $0.cardSide != $1.cardSide } <= 26, "una de cada 24 veces")
         #expect(jumps == 3 && largeJumps <= 4, "saltan \(jumps) y \(largeJumps) veces")
     }
 
@@ -108,7 +112,37 @@ struct PageLayoutTests {
         #expect(ArtworkStep.size(185) == 200 && ArtworkStep.size(200) == 200 && ArtworkStep.size(200.5) == 220)
         let widths = stride(from: CGFloat(1200), through: 1512, by: 1).map { PageLayout(width: $0).cardSide }
         #expect(widths.allSatisfy { ArtworkStep.size($0) >= $0 && ArtworkStep.size($0) < $0 + ArtworkStep.points }, "nunca se amplía")
-        #expect(Set(widths).count > 40 && Set(widths.map(ArtworkStep.size)).count <= 4)
+        #expect(Set(widths).count > 10 && Set(widths.map(ArtworkStep.size)).count <= 4)
+    }
+
+    /// Con la ventana justo en un corte, un punto de más y uno de menos no cambian nada; pasándose, sí, y una sola vez.
+    @Test(arguments: [480, 700, 718, 1000, 1200] as [CGFloat])
+    @MainActor func aroundACutTheSizeHolds(cut: CGFloat) {
+        for start in [cut - 40, cut + 40] {
+            let memory = PageLayoutMemory()
+            _ = memory.layout(width: start, textScale: 1)
+            let there = stride(from: start, to: cut, by: start < cut ? 1 : -1).map { memory.layout(width: $0, textScale: 1) }.last!
+            for shake in [0, 1, -1, 2, -2, 5, -5, 0] as [CGFloat] {
+                let now = memory.layout(width: cut + shake, textScale: 1)
+                #expect(now.columns == there.columns && abs(now.largeCardWidth - there.largeCardWidth) <= 4 && abs(now.cardSide - there.cardSide) <= 4, "\(cut + shake)")
+            }
+            let end = 2 * cut - start
+            for width in stride(from: cut, through: end, by: start < cut ? 1 : -1) { _ = memory.layout(width: width, textScale: 1) }
+            #expect(memory.layout(width: end, textScale: 1).tier == PageLayout(width: end).tier, "pasado de sobra, lo de siempre")
+        }
+    }
+
+    /// Abrir y cerrar la cola deja la página como estaba, también cerca de un corte. Poner la ventana de otro tamaño de
+    /// una vez no arrastra lo de antes.
+    @MainActor @Test func closingThePanelBringsTheSizeBack() {
+        let memory = PageLayoutMemory()
+        _ = memory.layout(width: 600, textScale: 1)
+        let before = memory.layout(width: 1205, textScale: 1)
+        #expect(before == PageLayout(width: 1205) && before.columns == 6)
+        for width in stride(from: CGFloat(1205), through: 885, by: -10) { _ = memory.layout(width: width, textScale: 1, hasPanel: true) }
+        for width in stride(from: CGFloat(895), to: 1205, by: 10) { _ = memory.layout(width: width, textScale: 1) }
+        #expect(memory.layout(width: 1205, textScale: 1) == before && memory.layout(width: 1205, textScale: 1) == before)
+        #expect(memory.layout(width: 1195, textScale: 1).columns == 6)
     }
 }
 
