@@ -262,7 +262,14 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
 
     private func refresh() {
         guard task == nil else { return }
-        task = Task { [weak self] in await self?.load() }
+        // Sale en el acto: con una tarea corriente esperaría a que el hilo principal acabara de pintar la página vacía.
+        // Si acaba sin haber esperado a nada, `load` ya ha soltado la tarea y no hay que volver a guardarla.
+        var isOver = false
+        let started = Task.immediate { [weak self] in
+            await self?.load()
+            isOver = true
+        }
+        if !isOver { task = started }
     }
 
     private func load() async {
