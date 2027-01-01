@@ -75,19 +75,7 @@ final class ReducedArtworkStore: Sendable {
     /// Lo que Nuke necesita para pedir los bytes, cancelable. Con `ImageRequest(id:data:)` ejecutaría el
     /// cierre en una `Task` suelta: la descarga seguiría aunque ya no la esperara nadie.
     static func publisher(_ work: @escaping @Sendable () async throws -> Data) -> AnyPublisher<Data, any Error> {
-        Deferred {
-            let task = Mutex<Task<Void, Never>?>(nil)
-            return Future<Data, any Error> { promise in
-                nonisolated(unsafe) let promise = promise
-                task.withLock {
-                    $0 = Task {
-                        do { promise(.success(try await work())) } catch { promise(.failure(error)) }
-                    }
-                }
-            }
-            .handleEvents(receiveCancel: { task.withLock { $0?.cancel() } })
-        }
-        .eraseToAnyPublisher()
+        DataWork(work: work).eraseToAnyPublisher()
     }
 
     /// Cambia con `forget()`. Quien pide una imagen lo apunta: si entretanto se cierra la sesión, lo
@@ -227,5 +215,65 @@ final class ReducedArtworkStore: Sendable {
         guard let destination = CGImageDestinationCreateWithData(output, type, 1, nil) else { return nil }
         CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
         return CGImageDestinationFinalize(destination) ? output as Data : nil
+    }
+}
+
+/// Un trabajo que da unos bytes, como publicador: empieza al suscribirse y se cancela con la suscripción.
+///
+/// No se hace con `Future`, tampoco a través de `ImageRequest(id:data:)`: si el resultado llega desde otro hilo mientras
+/// se está suscribiendo, `Future` (macOS 27.3) suelta los bytes una vez de más. La carátula no se descodificaba, se daba
+/// por rota y se borraba del disco, o la app se cerraba.
+private struct DataWork: Publisher {
+    typealias Output = Data
+    typealias Failure = any Error
+
+    let work: @Sendable () async throws -> Data
+
+    func receive<S: Subscriber>(subscriber: S) where S.Input == Data, S.Failure == any Error {
+        subscriber.receive(subscription: Running(subscriber: AnySubscriber(subscriber), work: work))
+    }
+
+    /// `@unchecked` por `AnySubscriber`: se saca con el candado puesto, así que solo lo usa quien se lo lleva.
+    private final class Running: Subscription, @unchecked Sendable {
+        private let lock = NSLock()
+        private var subscriber: AnySubscriber<Data, any Error>?
+        private var task: Task<Void, Never>?
+        private let work: @Sendable () async throws -> Data
+
+        init(subscriber: AnySubscriber<Data, any Error>, work: @escaping @Sendable () async throws -> Data) {
+            (self.subscriber, self.work) = (subscriber, work)
+        }
+
+        func request(_ demand: Subscribers.Demand) {
+            guard demand > .none else { return }
+            lock.withLock {
+                guard subscriber != nil, task == nil else { return }
+                task = Task { [self, work] in
+                    do { finish(.success(try await work())) } catch { finish(.failure(error)) }
+                }
+            }
+        }
+
+        func cancel() {
+            let (_, task) = take()
+            task?.cancel()
+        }
+
+        private func finish(_ result: Result<Data, any Error>) {
+            guard let subscriber = take().subscriber else { return }
+            switch result {
+            case .success(let data):
+                _ = subscriber.receive(data)
+                subscriber.receive(completion: .finished)
+            case .failure(let error): subscriber.receive(completion: .failure(error))
+            }
+        }
+
+        private func take() -> (subscriber: AnySubscriber<Data, any Error>?, task: Task<Void, Never>?) {
+            lock.withLock {
+                defer { (subscriber, task) = (nil, nil) }
+                return (subscriber, task)
+            }
+        }
     }
 }
