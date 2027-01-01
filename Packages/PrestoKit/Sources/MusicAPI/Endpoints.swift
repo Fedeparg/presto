@@ -328,6 +328,11 @@ extension APIRequest where Response == Page<Song> {
         Self(path: APIPath.catalog("songs", id), parameters: ["include": "albums,artists", "fields[songs]": "name", "fields[albums]": "name", "fields[artists]": "name"])
     }
 
+    /// Quién firma cada una de estas canciones, y nada más.
+    public static func catalogSongArtists(ids: [String]) -> Self {
+        Self(path: APIPath.catalog("songs"), parameters: merge(query(["ids": list(ids)]), ["include": "artists", "fields[songs]": "name", "fields[artists]": "name"]))
+    }
+
     public static func catalogSong(id: String, include: [String] = ["albums", "artists"]) -> Self {
         Self(path: APIPath.catalog("songs", id), parameters: query(["include": list(include)]))
     }
@@ -370,6 +375,16 @@ extension APIRequest where Response == Page<Artist> {
         // Lo que se dice del lanzamiento destacado y el año de cada canción.
         for (type, extra) in [("albums", ",trackCount"), ("playlists", ",description"), ("songs", ",releaseDate")] { fields["fields[\(type)]", default: ""] += extra }
         return Self(path: APIPath.catalog("artists", id), parameters: merge(web, withoutExtras, fields.merging(FieldSet.trackArtists) { $1 }, own))
+    }
+
+    /// Las canciones más escuchadas de varios artistas, hasta 20 de cada uno, en una sola petición.
+    /// - Parameter similar: con los artistas que se les parecen, unos diez de cada uno. De ellos solo llega el nombre.
+    public static func catalogArtistsSongs(ids: [String], similar: Bool = false) -> Self {
+        let own = query([
+            "ids": list(ids), "views": list(similar ? [ViewName.similarArtists, ViewName.topSongs] : [ViewName.topSongs]),
+            "limit[\(ViewName.topSongs)]": "20", "fields[artists]": "name",
+        ])
+        return Self(path: APIPath.catalog("artists"), parameters: merge(web, withoutExtras, FieldSet.cards, own))
     }
 
     /// Artista del catálogo que corresponde a uno de la biblioteca.

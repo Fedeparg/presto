@@ -370,54 +370,40 @@ struct PlayerEngineTests {
 
     // MARK: Emisoras
 
-    // MARK: Seguir al acabarse la cola
+    // MARK: Reproducción automática
 
-    @Test func alAcabarseLaColaSigueConLoQueLeDen() async {
-        var asked: [String] = []
-        engine.onQueueEnd = { [station] in asked.append($0.id); return station }
-        engine.play(tracks("AB"))
-        await settle()
+    /// Las canciones añadidas entran en la cola del sistema como cualquier otra: pasa a ellas solo.
+    @Test func lasAñadidasSuenanSinCortes() async {
+        engine.play(tracks("A"))
+        await settle(2000)
+        backend.clearLog()
+        engine.appendAutoplay(tracks("XY") + [station])
+        #expect(engine.queue.text == "|A|XY" && engine.queue.autoplayCount == 2, "una emisora no entra nunca")
+        await settle(2000)
+        #expect(backend.text == "[A]XY" && !backend.log.contains { $0.hasPrefix("cola") })
         backend.reachEnd()
         await settle()
-        #expect(asked.isEmpty && engine.currentTrack?.id == "B", "aún queda una")
-        backend.reachEnd()
-        await settle()
-        #expect(asked == ["B"])
-        #expect(engine.queue.text == "AB|ra.1|" && engine.queue.history.ids == "AB")
-        #expect(engine.status == .playing && backend.text == "[ra.1]")
-
-        // «Anterior» vuelve a la última canción, sin la emisora por detrás en el sistema.
+        #expect(engine.queue.text == "A|X|Y" && engine.status == .playing && backend.isPlaying)
         engine.skipToPrevious()
         await settle()
-        #expect(engine.queue.text == "A|B|" && backend.text == "A[B]" && engine.status == .playing)
-    }
-
-    @Test func siNoHayConQueSeguirSePuedeDarDespués() async {
-        engine.onQueueEnd = { _ in nil }
-        engine.play(tracks("AB"), startingAt: 1)
-        await settle()
-        // Antes de acabar no hace nada.
-        engine.continueAfterEnd(with: station)
-        #expect(engine.currentTrack?.id == "B")
+        #expect(engine.queue.text == "|A|XY" && engine.status == .playing)
+        #expect(engine.removeAutoplay().map(\.id) == ["X", "Y"])
+        await settle(2000)
+        #expect(backend.text == "[A]" && backend.isPlaying)
         backend.reachEnd()
         await settle()
         #expect(engine.status == .stopped)
-        engine.continueAfterEnd(with: station)
-        await settle()
-        #expect(engine.queue.text == "AB|ra.1|" && engine.status == .playing && backend.text == "[ra.1]")
     }
 
-    @Test func trasPararOVolverAEmpezarYaNoSeSigue() async {
+    @Test func añadidasConLaListaAcabadaSuenanAlReanudar() async {
         engine.play(tracks("A"))
         await settle()
         backend.reachEnd()
         await settle()
+        engine.appendAutoplay(tracks("X"))
         engine.resume()
-        engine.continueAfterEnd(with: station)
-        #expect(engine.currentTrack?.id == "A")
-        engine.stop()
-        engine.continueAfterEnd(with: station)
-        #expect(engine.queue.isEmpty && engine.status == .stopped)
+        await settle()
+        #expect(engine.queue.text == "A|X|" && backend.isPlaying)
     }
 
     private let station = PlayableTrack(id: "ra.1", kind: .station, playParams: .init(id: "ra.1", kind: "radioStation"), title: "Emisora")

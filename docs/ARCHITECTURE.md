@@ -104,7 +104,7 @@ The whole queue lives in `Engine/PlaybackQueue.swift` (what the interface draws 
 
 `ApplicationMusicPlayer` has no volume on macOS. `Engine/RelativeVolumeControl.swift` calls `setRelativeVolume:` on the underlying player, a method that is **not in Apple's public headers**. If it disappears, the volume control is disabled and playback still works. Crossfade (`Engine/CrossfadeControl.swift`) also depends on a function that is not public: it is off by default, and its setting is not shown if the function is missing.
 
-When the queue ends, autoplay (`AppCore/Player/Autoplay.swift`, off by default) asks Apple for a station that starts from the last song.
+Autoplay (`AppCore/Player/Autoplay.swift`, off by default) keeps ten similar songs at the end of the queue: from the catalog or, failing that, from the library (`SimilarSongs.swift`). They are single songs; it never continues with a station.
 
 **Music videos are the only thing that uses a web view**, because native MusicKit does not show video on macOS. `VideoEngine` loads Apple's MusicKit JS, always from Apple's servers, into a `WKWebView` that stores nothing on disk and whose main page cannot navigate anywhere else. The view only exists while the video window is open. `VideoCoordinator` makes sure music and video never sound at the same time.
 

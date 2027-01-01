@@ -145,9 +145,12 @@ struct PartialPagePlaybackTests {
 
     @Test("Mientras falta parte de la lista, su última canción no es el final: no se busca con qué seguir")
     func autoplayWaitsForTheRest() async {
-        final class Asked { var after: [String] = [] }
+        @MainActor final class Asked { var after: [String] = [] }
         let asked = Asked(), watching = await openCatalog()
-        player.connectAutoplay { asked.after.append($0.id); return nil }
+        player.connectAutoplay([{ @MainActor request in
+            asked.after.append(request.seeds.first?.id ?? "")
+            return []
+        }])
         bar.actions.toggleAutoplay?()
         source.playAll(in: Self.catalog, shuffled: false)
         bar.actions.next?()
@@ -156,9 +159,7 @@ struct PartialPagePlaybackTests {
         #expect(asked.after.isEmpty)
         gate.open()
         await wait("llegan las demás") { queued == 3 }
-        bar.actions.next?()
-        bar.actions.next?()
-        await wait("la última sí") { asked.after == ["4"] }
+        await wait("ahora sí, y parecidas a la última") { asked.after == ["4"] }
         watching.cancel()
     }
 

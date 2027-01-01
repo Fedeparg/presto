@@ -104,7 +104,7 @@ La cola entera vive en `Engine/PlaybackQueue.swift` (lo que pinta la interfaz es
 
 `ApplicationMusicPlayer` no tiene volumen en macOS. `Engine/RelativeVolumeControl.swift` llama a `setRelativeVolume:` en el reproductor que hay debajo, un método que **no está en las cabeceras públicas de Apple**. Si desaparece, el control de volumen se desactiva y la reproducción sigue funcionando. El fundido entre canciones (`Engine/CrossfadeControl.swift`) también depende de una función que no es pública: viene apagado, y si la función no está, su ajuste no se enseña.
 
-Al acabar la cola, la reproducción automática (`AppCore/Player/Autoplay.swift`, apagada de serie) pide a Apple una emisora que parte de la última canción.
+La reproducción automática (`AppCore/Player/Autoplay.swift`, apagada de serie) mantiene al final de la cola diez canciones parecidas: del catálogo o, si no se puede, de la biblioteca (`SimilarSongs.swift`). Son canciones sueltas; con una emisora no se sigue nunca.
 
 **Los vídeos musicales son lo único que usa una vista web**, porque MusicKit nativo no enseña vídeo en macOS. `VideoEngine` carga MusicKit JS de Apple, siempre desde sus servidores, en un `WKWebView` que no guarda nada en disco y cuya página principal no puede navegar a ningún otro sitio. La vista solo existe mientras la ventana de vídeo está abierta. `VideoCoordinator` impide que la música y el vídeo suenen a la vez.
 

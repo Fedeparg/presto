@@ -66,6 +66,7 @@ Un documento por fase. Cada uno cuenta qué se quería conseguir, qué se decidi
 | 10. Desplazarse y abrir álbumes al ritmo de la pantalla | `trabajo/fase-10-fluidez` | [fase-10-fluidez.md](fase-10-fluidez.md) |
 | 10. Todo lo que Presto pide por la red | `trabajo/fase-10-red` | [fase-10-red.md](fase-10-red.md) |
 | 10. El hilo principal al cambiar de canción | `trabajo/fase-10-hilo-principal` | [fase-10-hilo-principal.md](fase-10-hilo-principal.md) |
+| 10. La reproducción automática, con canciones y sin emisoras | `trabajo/fase-10-sin-emisoras` | [fase-10-sin-emisoras.md](fase-10-sin-emisoras.md) |
 | Experimento descartado: páginas vivas | `experimento/fase-6-paginas-vivas` | [experimento-paginas-vivas.md](experimento-paginas-vivas.md) |
 
 Las cifras de velocidad y memoria tras cada cambio están en [../MEDICIONES.md](../MEDICIONES.md).

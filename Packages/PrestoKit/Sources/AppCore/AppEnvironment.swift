@@ -109,7 +109,7 @@ public final class AppEnvironment {
         player.lyrics = LyricsService(bar: player.bar, repository: LyricsRepository(access: access, cache: store.responses) {
             (try? libraryStore.song(id: $0))?.catalogID
         })
-        player.connectAutoplay(Autoplay.source(access: access) { (try? libraryStore.song(id: $0))?.catalogID })
+        player.connectAutoplay(SimilarSongs(access: access, library: libraryStore).sources)
         pages.mixer = LibraryMixer(library: libraryStore, state: store.state, player: player)
         let caches = paths.caches
         configureArtwork(.init(

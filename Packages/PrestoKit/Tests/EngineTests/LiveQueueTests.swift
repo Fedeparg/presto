@@ -119,6 +119,30 @@ struct LiveQueueTests {
     }
 
     /// El segundo salto contesta en el acto, y el primero aún no: la cola no se puede tocar.
+    /// Añadir o quitar las de la reproducción automática es un cambio como los demás: espera a que se confirme el anterior.
+    @Test("Lo de la reproducción automática no toca la cola con un cambio sin confirmar", arguments: [5, 40, 150, 400], [45, 300, 900])
+    func autoplayWaitsItsTurn(pause: Int, editTime: Int) async {
+        engine.play(tracks("AB"))
+        await clock.advance(by: .seconds(6))
+        service.editTime = .milliseconds(editTime)
+        service.clearLog()
+        engine.appendAutoplay(tracks("KLMNOPQRST"))
+        await clock.advance(milliseconds: pause)
+        engine.removeAutoplay()
+        await clock.advance(milliseconds: pause)
+        engine.appendAutoplay(tracks("KLMNOPQRST"))
+        for (index, title) in "BKLMN".map(String.init).enumerated() {
+            await clock.advance(milliseconds: pause)
+            engine.skipToNext()
+            engine.appendAutoplay([track(String("UVWXY".dropFirst(index).prefix(1)))])
+            #expect(engine.currentTrack?.title == title)
+        }
+        await clock.advance(by: .seconds(5))
+        #expect(service.aborts.isEmpty && service.hangs.isEmpty && service.earlyJumps.isEmpty)
+        #expect(engine.currentTrack?.title == "N" && service.currentTitle?.title == "N" && engine.status == .playing && service.isSounding)
+        #expect(service.entries.map(\.id).joined().hasSuffix("NOPQRSTUV"), "\(service.entries.map(\.id))")
+    }
+
     @Test("Otra orden de saltar con la primera sin contestar: la cola no se cambia hasta que conteste")
     func editWaitsForEveryJump() async {
         engine.play(tracks("ABCDEFGH"))
