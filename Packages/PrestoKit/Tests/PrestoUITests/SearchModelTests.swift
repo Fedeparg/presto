@@ -297,8 +297,10 @@ private func terms(_ model: SearchModel) -> [String] {
         #expect(library.model.items.count == SearchModel.typingSongs + SearchModel.typingCards)
         let catalog = Fixture()
         catalog.model.setText("la")
-        await catalog.search.answer("la", (0..<12).map(String.init))
-        #expect(catalog.model.items.count == SearchModel.typingSuggestions)
+        let cards = (0..<12).map { SearchSuggestion.item(MediaCard(id: "\($0)", title: "\($0)")) }
+        await catalog.search.answer("la", with: .success(cards + (0..<12).map { .term(search: "\($0)", display: "\($0)") }))
+        #expect(catalog.model.panel.terms.count == SearchModel.typingTerms && catalog.model.panel.found.count == SearchModel.typingItems)
+        #expect(catalog.model.items == catalog.model.panel.terms + catalog.model.panel.found, "las flechas van por lo que se ve")
     }
 }
 
@@ -347,7 +349,7 @@ private func terms(_ model: SearchModel) -> [String] {
         #expect(model.selectedTitle == "uno")
         let library = typedInLibrary().model
         library.move(1)
-        #expect(library.selectedTitle == "Canción 0, Artista")
+        #expect(library.selectedTitle == "Canción 0, \(L10n.infoSong.text) · Artista")
     }
 
     @Test func arrowsDoNothingOnTheCategories() {
@@ -371,10 +373,18 @@ private func terms(_ model: SearchModel) -> [String] {
         #expect(model.selection == nil)
     }
 
-    @Test func escapeDropsTheSelectionThenTheTextThenNothing() async {
+    @Test func escapeClosesThePanelThenDropsTheTextThenNothing() async {
         let model = await typed().model
         model.move(1)
-        #expect(model.escape() && model.selection == nil && model.text == "la")
+        #expect(model.escape() && model.selection == nil && !model.isPanelShown && model.text == "la")
+        // Las flechas lo vuelven a abrir, y escribir también.
+        #expect(!model.move(-1) && !model.isPanelShown)
+        #expect(model.move(1) && model.isPanelShown && model.selection == 0)
+        model.escape()
+        model.setText("las")
+        #expect(model.isPanelShown)
+        model.setText("la")
+        model.escape()
         #expect(model.escape() && model.text.isEmpty && model.mode == .landing)
         #expect(!model.escape())
     }
@@ -462,10 +472,63 @@ private func terms(_ model: SearchModel) -> [String] {
         #expect(model.escape() && model.mode == .landing && model.resultsPage == nil)
     }
 
-    @Test func typingLeavesTheResults() {
+    /// La página no cambia hasta que se vuelve a buscar.
+    @Test(arguments: SearchScope.allCases) func typingLeavesTheResultsWhereTheyWere(_ scope: SearchScope) {
+        let fixture = results(scope), model = fixture.model
+        let page = model.resultsPage, songs = model.songRows, groups = model.libraryGroups.map(\.id)
+        model.setText("las")
+        #expect(model.mode == .typing && page != nil && model.resultsPage === page)
+        #expect(model.songRows == songs && model.libraryGroups.map(\.id) == groups && model.resultsText == "la")
+        // Sus teclas siguen siendo suyas aunque haya otra cosa escrita.
+        model.closePanel()
+        #expect(model.moveInResults(1) && page?.selectedTrack == 0)
+        model.playInResults()
+        #expect(fixture.pages.played.last?.id == songs.first?.id)
+        // ⌘R, con la biblioteca cambiada: cada uno, lo suyo.
+        model.reload()
+        #expect(model.resultsPage === page && model.songRows == songs)
+        model.setText("")
+        #expect(model.mode == .landing && model.resultsPage == nil)
+    }
+
+    /// Los del otro sitio no se quedan debajo.
+    @Test func changingTheScopeWhileTypingLeavesTheResults() {
         let model = results().model
         model.setText("las")
-        #expect(model.mode == .typing && model.resultsPage == nil)
+        model.setScope(.library)
+        #expect(model.mode == .typing && model.resultsPage == nil && model.isPanelShown)
+    }
+
+    @Test func openingOrSearchingClosesThePanelAndPlayingDoesNot() {
+        let fixture = Fixture(.library), model = fixture.model
+        model.setText("la")
+        model.move(1)
+        model.submit()
+        #expect(model.isPanelShown && fixture.pages.played.count == 1)
+        model.activate(.libraryCard(MediaCard(id: "a", title: "A", route: .album(id: "a", library: true))))
+        #expect(!model.isPanelShown && model.text == "la")
+        model.openPanel()
+        #expect(model.isPanelShown)
+        model.submit()
+        #expect(!model.isPanelShown && model.resultsPage != nil)
+        model.openPanel()
+        #expect(!model.isPanelShown, "con lo escrito ya buscado no ofrece nada")
+    }
+
+    /// «No hay resultados» no se quita y se pone con cada letra.
+    @Test func theNoticeStaysUntilTheNextAnswer() async {
+        let fixture = Fixture(), model = fixture.model
+        model.setText("zz")
+        #expect(!model.isPanelShown, "sin saber nada no sale vacío")
+        await fixture.search.answer("zz", [])
+        #expect(model.panel == .init(notice: .nothing("zz")) && model.isPanelShown)
+        model.setText("zzz")
+        #expect(model.panel.notice == .nothing("zz"))
+        await fixture.search.answer("zzz", with: .failure(FakeSearch.Failed()))
+        #expect(model.panel.notice == .failed)
+        model.setText("z")
+        await fixture.search.answer("z", ["zeta"])
+        #expect(model.panel.notice == nil && model.panel.terms.count == 1)
     }
 
     @Test func anEmptyCatalogIsNoResults() {

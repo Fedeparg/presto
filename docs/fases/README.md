@@ -70,6 +70,7 @@ Un documento por fase. Cada uno cuenta qué se quería conseguir, qué se decidi
 | 10. El hilo principal al cambiar de canción | `trabajo/fase-10-hilo-principal` | [fase-10-hilo-principal.md](fase-10-hilo-principal.md) |
 | 10. La reproducción automática, con canciones y sin emisoras | `trabajo/fase-10-sin-emisoras` | [fase-10-sin-emisoras.md](fase-10-sin-emisoras.md) |
 | 10. Pasar de canción en las emisoras de canciones | `trabajo/fase-10-emisoras-de-canciones` | [fase-10-emisoras-de-canciones.md](fase-10-emisoras-de-canciones.md) |
+| 10. Búsquedas recientes y resultados mientras se escribe | `trabajo/fase-10-busqueda` | [fase-10-busqueda.md](fase-10-busqueda.md) |
 | 10. La memoria que se queda después de usar la app | `trabajo/fase-10-memoria` | [fase-10-memoria.md](fase-10-memoria.md) |
 | Experimento descartado: páginas vivas | `experimento/fase-6-paginas-vivas` | [experimento-paginas-vivas.md](experimento-paginas-vivas.md) |
 

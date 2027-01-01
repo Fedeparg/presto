@@ -100,6 +100,8 @@ public enum UIAutomation {
     public static var searchText: String { root?.search.text ?? "" }
     /// Las sugerencias que se ven.
     public static var searchSuggestionCount: Int { root?.search.shownSuggestions.count ?? 0 }
+    /// Si se ve el panel de debajo del campo.
+    public static var isSearchPanelShown: Bool { root?.search.isPanelShown == true }
     /// Canciones, álbumes, artistas y playlists de la biblioteca que se han encontrado.
     public static var searchLibraryCount: Int {
         guard let library = root?.search.library else { return 0 }

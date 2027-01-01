@@ -90,7 +90,9 @@ Pasar el ratón por una fila prepara la canción antes del clic (`PageSource.pre
 2. Después manda el ámbito, que se recuerda.
    - **Tu biblioteca:** se llama de forma síncrona a `SearchSource.searchLibrary`, que llega a `LibraryStore.search`: busca los títulos que empiezan por lo escrito y después usa los índices de texto completo (FTS5) de SQLite. Los resultados salen en el mismo fotograma que la letra.
    - **Apple Music** (el de partida): `LiveSearchSource.suggestions(for:)` espera 80 ms, pide sugerencias a la API y recuerda las respuestas recientes. `SearchModel` descarta las de una generación anterior.
-3. Intro llama a `SearchModel.submit()`. En Apple Music, `results(for:)` devuelve una `Route` que se carga como cualquier página.
+3. Lo que se ofrece sale en un panel que cuelga del campo (`PrestoUI/Search/SearchPanel.swift`). La página de debajo no cambia, ni se vuelve a evaluar, hasta que se busca.
+4. Intro llama a `SearchModel.submit()`. En Apple Music, `results(for:)` devuelve una `Route` que se carga como cualquier página.
+5. Lo que se abre o se pone desde el panel o los resultados se apunta en `RecentSearches`, que enseña Buscar encima de las categorías. Se guarda en la base de Presto, no sale del Mac y se borra con la cuenta.
 
 ## Reproducción
 
