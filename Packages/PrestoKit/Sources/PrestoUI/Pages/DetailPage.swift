@@ -20,7 +20,7 @@ struct DetailPage: View {
         let style = TrackRowStyle.detail(header, tracks: all, isWide: breakpoints.isWide, showsTime: breakpoints.showsTime, textScale: textScale)
         let items = uniqueItems(tracks), discs = DiscHeadings(tracks, of: all, in: page)
         // Con «Aumentar contraste», el fondo de siempre: el texto secundario se lee peor sobre un color.
-        let palette = contrast == .increased ? nil : page.coverPalette
+        let palette = contrast == .increased ? nil : page.coverPalette(in: colorScheme)
         ScrollViewReader { reader in
             PageScrollView(page: page) {
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -65,11 +65,9 @@ struct DetailPage: View {
         .environment(\.windowColorScheme, colorScheme)
         .background {
             if let palette {
-                // Como en Música, también por debajo de la barra lateral y del panel, que son de cristal; pero solo
-                // oscuro sobre oscuro. Los dos siguen en el modo de la ventana, y sobre un color claro o uno del
-                // modo contrario sus iconos, en el color de énfasis, no llegan al 3:1.
-                let reachesColumns = palette.scheme == .dark && colorScheme == .dark
-                palette.background.color.ignoresSafeArea(edges: reachesColumns ? .all : .vertical)
+                // Como en Música, también por debajo de la barra lateral y del panel, que son de cristal. En modo claro
+                // no: los dos llevan iconos en el color de énfasis, y sobre un color no llegan al 3:1.
+                palette.background.color.ignoresSafeArea(edges: colorScheme == .dark ? .all : .vertical)
             }
         }
     }

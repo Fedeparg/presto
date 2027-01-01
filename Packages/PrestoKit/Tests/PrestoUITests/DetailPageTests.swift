@@ -63,9 +63,9 @@ struct DetailPageMountedTests {
         #expect(window.elements.filter { $0.label == text || $0.value == text }.count == 1, "la copia con la que se mide no se lee")
     }
 
-    /// El texto va con el color de la carátula y no con el modo de la ventana: al revés no se leería. Y lo que lleva
+    /// El texto va con el color de la página, que en claro puede ser oscuro: al revés no se leería. Y lo que lleva
     /// color propio, la estrella y las barritas, también se tiene que ver.
-    @Test(arguments: [("f16e70", true, true), ("2f0d16", false, false)])
+    @Test(arguments: [("f16e70", true, false), ("f16e70", false, true), ("2f0d16", false, false)])
     func elTextoSeLeeSobreElColor(cover: String, isWindowDark: Bool, isTextBlack: Bool) async throws {
         let source = RecordingSource(), route = Route.album(id: "7", library: false), size = CGSize(width: 700, height: 600)
         source.page = .detail(DetailHeader(title: "Costa", subtitle: "Ana", artwork: ArtworkSpec(urlTemplate: "", backgroundHex: cover)), tracks: [track(1), track(2)], more: [])
@@ -85,7 +85,7 @@ struct DetailPageMountedTests {
         #expect(pixels.contains { $0.red > 0.85 && $0.green > 0.7 && $0.blue < 0.35 } == !isTextBlack)
         let bar = try #require(window.views(EqualizerView.self).first?.layer?.sublayers?.first?.backgroundColor.flatMap(NSColor.init(cgColor:))?.usingColorSpace(.sRGB))
         let shown = HexColor(red: bar.redComponent, green: bar.greenComponent, blue: bar.blueComponent)
-        #expect(shown.contrast(with: try #require(CoverPalette(HexColor(cover))).background) >= 3, "\(shown)")
+        #expect(shown.contrast(with: try #require(CoverPalette(HexColor(cover), in: isWindowDark ? .dark : .light)).background) >= 3, "\(shown)")
     }
 
     /// Las cabeceras ordenan, dicen cómo está y solo salen donde hay columnas.

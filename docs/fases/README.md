@@ -62,6 +62,7 @@ Un documento por fase. Cada uno cuenta qué se quería conseguir, qué se decidi
 | 10. Tarjetas como las de Música y la cápsula vacía | `trabajo/fase-10-tarjetas` | [fase-10-tarjetas.md](fase-10-tarjetas.md) |
 | 10. Los menús, como los de Música | `trabajo/fase-10-menus` | [fase-10-menus.md](fase-10-menus.md) |
 | 10. El minirreproductor, como el de Música | `trabajo/fase-10-mini` | [fase-10-mini.md](fase-10-mini.md) |
+| 10. El color de la página y el cristal sin foco | `trabajo/fase-10-tinte` | [fase-10-tinte.md](fase-10-tinte.md) |
 | 10. El parón al cambiar de canción | `trabajo/fase-10-paron` | [fase-10-paron.md](fase-10-paron.md) |
 | 10. Desplazarse y abrir álbumes al ritmo de la pantalla | `trabajo/fase-10-fluidez` | [fase-10-fluidez.md](fase-10-fluidez.md) |
 | 10. Todo lo que Presto pide por la red | `trabajo/fase-10-red` | [fase-10-red.md](fase-10-red.md) |
