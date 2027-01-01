@@ -81,7 +81,9 @@ public struct UpdateInstaller: Sendable {
         let waiter = Process()
         waiter.executableURL = URL(filePath: "/bin/sh")
         // The path goes as an argument, never inside the script.
-        waiter.arguments = ["-c", #"while /bin/kill -0 "$1" 2>/dev/null; do /bin/sleep 0.1; done; exec /usr/bin/open "$2""#, "presto-reopen", String(getpid()), app.bundle.path]
+        // With `-n`: Launch Services takes a moment to notice that an app has ended, and until then `open` would bring the dead one to the
+        // front, and nothing would open.
+        waiter.arguments = ["-c", #"while /bin/kill -0 "$1" 2>/dev/null; do /bin/sleep 0.1; done; exec /usr/bin/open -n "$2""#, "presto-reopen", String(getpid()), app.bundle.path]
         waiter.environment = [:]
         (waiter.standardInput, waiter.standardOutput, waiter.standardError) = (FileHandle.nullDevice, FileHandle.nullDevice, FileHandle.nullDevice)
         do { try waiter.run() } catch { throw UpdateError.toolFailed("sh") }

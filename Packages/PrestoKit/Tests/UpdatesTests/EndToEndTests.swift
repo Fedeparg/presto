@@ -38,7 +38,8 @@ struct EndToEndTests {
         #expect(log == ["open 0.1.0", "found 0.2.0", "downloaded", "staged", "installed"])
     }
 
-    @Test func itOpensAgainByItselfInTheNewVersion() async throws {
+    /// Several times, because it is a race with Launch Services: it used to fail once in a while, and the user would have been left without the app.
+    @Test(arguments: 0..<8) func itOpensAgainByItselfInTheNewVersion(attempt: Int) async throws {
         let workshop = try await Workshop()
         defer { workshop.close() }
         try await workshop.publish(workshop.release("0.2.0"))
