@@ -1,3 +1,4 @@
+import Observation
 import Testing
 @testable import PrestoUI
 
@@ -63,6 +64,24 @@ struct NavigationModelTests {
         #expect(navigation.select(section: .libraryAlbums))
         #expect(navigation.entries.map(\.route) == [.libraryAlbums])
         #expect(!navigation.canGoBack)
+    }
+
+    /// SwiftUI puede ponerse al día en mitad del cambio: entonces se pide la página actual con la pila a medias.
+    @Test(arguments: [false, true]) func theCurrentEntryExistsDuringTheWholeChange(restarts: Bool) {
+        let model = NavigationModel(section: .home)
+        model.open(.search)
+        model.open(.libraryAlbums)
+        var seen: [Int] = []
+        @MainActor func watch<Value>(_ path: KeyPath<NavigationModel, Value>) {
+            withObservationTracking { _ = model[keyPath: path] } onChange: {
+                MainActor.assumeIsolated { seen.append(model.entries.indices.contains(model.index) ? 1 : 0) }
+            }
+        }
+        watch(\.entries)
+        watch(\.index)
+        if restarts { model.restart(section: .librarySongs) } else { model.select(section: .librarySongs) }
+        #expect(seen == [1, 1])
+        #expect(model.current.route == .librarySongs)
     }
 
     @Test func selectingTheSameSectionReturnsToItsRoot() {
