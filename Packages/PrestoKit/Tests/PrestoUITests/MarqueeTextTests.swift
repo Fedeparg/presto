@@ -100,8 +100,9 @@ struct MarqueeTextTests {
 
     @Test("El título de la canción siguiente sale parado y desde el principio, aunque el de antes estuviera en marcha")
     func theNextTextStartsStill() async {
-        let gate = Gate(), player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", title: Self.long, artist: "A", isPlaying: true))
-        let mounted = Mounted(Title(player: player).environment(\.marqueePace, gate.pace), size: CGSize(width: 180, height: 48))
+        let gate = Gate(), player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", title: Self.long + " 1", artist: "A", isPlaying: true))
+        // Los dos miden lo mismo: la línea nueva es una sola, sin otra de paso hasta que se vuelve a medir.
+        let mounted = Mounted(Digits(player: player).environment(\.marqueePace, gate.pace), size: CGSize(width: 180, height: 48))
         defer {
             gate.open()
             mounted.close()
@@ -110,15 +111,19 @@ struct MarqueeTextTests {
         gate.open()
         #expect(await mounted.until { isMoving(mounted) })
         let before = mounted.views(MarqueeTrack.self)
-        player.nowPlaying?.title = "Otra, " + Self.long
-        // Nada más salir: al poco se pararía sola, pero la vuelta ya estaría pedida y se vería arrancar a medias y saltar.
-        var wasBornMoving = false
-        #expect(await mounted.until {
-            let new = mounted.views(MarqueeTrack.self).filter { !before.contains($0) }
-            wasBornMoving = wasBornMoving || new.contains(where: \.isMoving)
-            return !new.isEmpty && gate.asked.count > 2
-        })
-        #expect(!wasBornMoving)
+        player.nowPlaying?.title = Self.long + " 2"
+        func new() -> [MarqueeTrack] { mounted.views(MarqueeTrack.self).filter { !before.contains($0) } }
+        #expect(await mounted.until { !new().isEmpty && gate.asked.count == 3 })
+        await mounted.settle()
+        // Que ahora esté parada no basta: con la vuelta ya pedida, se vería arrancar a medias y saltar.
+        #expect(new().count == 1 && new().allSatisfy { !$0.isMoving && $0.travel == nil })
+        gate.open()
+        #expect(await mounted.until { new().contains { $0.isMoving && $0.travel != nil } })
+    }
+
+    private struct Digits: View {
+        let player: PlayerBarModel
+        var body: some View { MarqueeText(text: player.nowPlaying?.title ?? "").monospacedDigit() }
     }
 
     @Test("En árabe se ve el principio, que está a la derecha, y se mueve hacia allí; en español, al revés", arguments: [true, false])

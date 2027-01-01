@@ -140,9 +140,9 @@ final class MarqueeTrack: NSView {
     static let key = "marquee"
     let host: NSHostingView<AnyView>
     var startsAtRight = false { didSet { if startsAtRight != oldValue { needsLayout = true } } }
-    /// Lo que recorre la vuelta en marcha. Hacia la izquierda, negativo.
+    private(set) var isMoving = false
+    /// Lo que recorre la última vuelta que se le ha pedido. Hacia la izquierda, negativo.
     private(set) var travel: CGFloat?
-    var isMoving: Bool { travel != nil }
 
     init(_ host: NSHostingView<AnyView>) {
         self.host = host
@@ -170,8 +170,10 @@ final class MarqueeTrack: NSView {
     /// Al acabar una vuelta no se quita nada: la animación se va sola, y donde acaba se ve lo mismo que al empezar.
     func move(_ distance: CGFloat?, duration: Double) {
         guard isMoving != (distance != nil) else { return }
-        travel = distance.map { startsAtRight ? $0 : -$0 }
-        guard let travel else { return }
+        isMoving = distance != nil
+        guard let distance else { return }
+        let travel = startsAtRight ? distance : -distance
+        self.travel = travel
         let animation = CABasicAnimation(keyPath: "sublayerTransform.translation.x")
         (animation.fromValue, animation.toValue, animation.duration) = (0, travel, duration)
         animation.timingFunction = CAMediaTimingFunction(name: .linear)
