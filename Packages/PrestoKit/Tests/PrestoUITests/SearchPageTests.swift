@@ -112,7 +112,7 @@ extension MountedTests {
                 }
             }
             for isShown in [true, false] {
-                let seen = Seen(), mounted = Mounted(Probe(seen: seen).modifier(SearchLayer(isShown: isShown, isTyping: false)))
+                let seen = Seen(), mounted = Mounted(Probe(seen: seen).modifier(SearchLayer(isShown: isShown)))
                 #expect(await mounted.until { seen.isEnabled != nil })
                 #expect(seen.isEnabled == isShown)
                 mounted.close()

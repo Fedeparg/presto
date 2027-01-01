@@ -12,15 +12,16 @@ enum SearchScope: String, CaseIterable {
     var prompt: L10n { self == .appleMusic ? .searchPrompt : .searchLibraryPrompt }
 }
 
-/// El buscador de una ventana: lo escrito, lo que se ofrece mientras se escribe, los resultados y
-/// la selección con el teclado. Vive mientras la ventana, así que al volver atrás está todo igual.
+/// El buscador de una ventana: lo escrito, lo que se ofrece en el panel mientras se escribe, los resultados y
+/// la selección con el teclado. Escribir no toca la página: hasta que se busca, sigue debajo lo que hubiera.
+/// Vive mientras la ventana, así que al volver atrás está todo igual.
 @MainActor
 @Observable
 final class SearchModel {
     enum Mode: Equatable {
         /// Sin texto: las categorías.
         case landing
-        /// Escribiendo: lo encontrado en la biblioteca o las sugerencias del catálogo.
+        /// Escrito y sin buscar: el panel ofrece lo encontrado en la biblioteca o las sugerencias del catálogo.
         case typing
         /// Resultados de un texto; la ruta es la de su página.
         case results(Route)
@@ -51,17 +52,40 @@ final class SearchModel {
         case failed(String)
     }
 
+    enum Notice: Equatable {
+        case nothing(String)
+        case failed
+
+        var text: String {
+            switch self {
+            case .nothing(let text): L10n.searchNoResults.text(text)
+            case .failed: L10n.searchSuggestionsFailed.text
+            }
+        }
+    }
+
     /// Cuántos elementos de cada tipo se piden a la biblioteca.
     static let libraryLimit = 20
-    /// Cuántos se enseñan mientras se escribe.
-    static let typingSongs = 5, typingCards = 3, typingSuggestions = 8
+    /// Cuántos enseña el panel: de la biblioteca, canciones y de cada otro tipo; del catálogo, textos y resultados.
+    static let typingSongs = 4, typingCards = 2, typingTerms = 3, typingItems = 7
     /// Canciones de cada lista de los resultados antes de «Ver todo».
     static let resultSongs = 6
 
     private(set) var scope: SearchScope
     private(set) var text = ""
     private(set) var mode = Mode.landing
+    /// Lo encontrado en la biblioteca de lo que hay escrito.
     private(set) var library = LibrarySearchContent()
+    /// Y lo de los resultados, que siguen debajo mientras se escribe otra cosa.
+    private(set) var resultsLibrary = LibrarySearchContent()
+    /// De qué son los resultados.
+    private(set) var resultsText = ""
+    /// El panel de debajo del campo está abierto. Sin nada que enseñar todavía, no se ve (`panel`).
+    private(set) var isPanelOpen = false
+    /// Por qué no hay nada en el panel. Se queda hasta que contesten a lo siguiente: no parpadea con cada letra.
+    private(set) var notice: Notice?
+    /// Sube con cada respuesta a lo escrito, para decir cuánto hay cuando se deje de escribir.
+    private(set) var answers = 0
     private(set) var suggestions: [SearchSuggestion] = []
     /// Se están esperando las sugerencias de lo que hay escrito.
     private(set) var isSuggesting = false
@@ -77,7 +101,7 @@ final class SearchModel {
     /// El cursor está en el campo. Lo pone la vista.
     var isFieldFocused = false
     /// Hay algo que Escape puede quitar aquí: una selección o lo escrito.
-    var hasSomethingToEscape: Bool { selection != nil || resultsPage?.selection.isEmpty == false || !text.isEmpty }
+    var hasSomethingToEscape: Bool { isPanelShown || selection != nil || resultsPage?.selection.isEmpty == false || !text.isEmpty }
 
     /// La página de los resultados: la del catálogo o, en la biblioteca, la de las canciones
     /// encontradas. También guarda el scroll y la canción seleccionada.
@@ -148,7 +172,7 @@ final class SearchModel {
 
     /// Las páginas con todo lo encontrado de cada tipo.
     private var seeAll: [Route] {
-        if scope == .library { return [library.songsRoute, library.albumsRoute, library.artistsRoute, library.playlistsRoute].compactMap(\.self) }
+        if scope == .library { return [resultsLibrary.songsRoute, resultsLibrary.albumsRoute, resultsLibrary.artistsRoute, resultsLibrary.playlistsRoute].compactMap(\.self) }
         return if case .loaded(let shelves) = catalog { shelves.compactMap(\.seeAll) } else { [] }
     }
 
@@ -160,6 +184,9 @@ final class SearchModel {
         let showedResults = if case .results = mode { true } else { false }
         scope = new
         defaults.set(new.rawValue, forKey: SearchScope.key)
+        // Los que hubiera debajo eran del otro sitio.
+        closeResults()
+        notice = nil
         search()
         if showedResults { showResults() }
         isScopeUnannounced = true
@@ -197,11 +224,12 @@ final class SearchModel {
 
     /// Cuánto hay, o qué ha fallado, dicho para VoiceOver. `nil` si aún no se sabe.
     var resultSummary: String? {
-        if hasNoResults { return L10n.searchNoResults.text(text) }
+        if hasNoResults { return L10n.searchNoResults.text(mode == .typing ? text : resultsText) }
         let count: Int
         var hasMore = false
         switch (scope, mode) {
         case (.library, _):
+            let library = mode == .typing ? library : resultsLibrary
             let counts = [library.songs.count, library.albums.count, library.artists.count, library.playlists.count]
             count = counts.reduce(0, +)
             hasMore = counts.contains { $0 >= Self.libraryLimit }
@@ -239,25 +267,29 @@ final class SearchModel {
         generation += 1
         suggestionTask?.cancel()
         suggestionTask = nil
-        closeResults()
         selection = nil
         suggestionsFailed = false
         guard !term.isEmpty, let source else {
+            closeResults()
             mode = .landing
+            isPanelOpen = false
+            notice = nil
             library = LibrarySearchContent()
             suggestions = []
             isSuggesting = false
             return
         }
         let paint = Metrics.begin("search.paint")
-        mode = .typing
+        // Solo si cambian: de ellas cuelga más que el panel.
+        if mode != .typing { mode = .typing }
+        if !isPanelOpen { isPanelOpen = true }
         switch scope {
         case .library:
-            suggestions = []
+            if !suggestions.isEmpty { suggestions = [] }
             isSuggesting = false
             searchLibrary(in: source)
         case .appleMusic:
-            library = LibrarySearchContent()
+            if !library.isEmpty { library = LibrarySearchContent() }
             askForSuggestions(from: source)
         }
         AfterCommit.run { paint.end() }
@@ -268,6 +300,8 @@ final class SearchModel {
         let query = Metrics.begin("search.query")
         library = source.searchLibrary(term, limitPerKind: Self.libraryLimit)
         query.end()
+        notice = library.isEmpty ? .nothing(text) : nil
+        answers += 1
     }
 
     private func askForSuggestions(from source: any SearchSource, isRepeat: Bool = false) {
@@ -293,19 +327,49 @@ final class SearchModel {
         case .success(let found):
             suggestions = found
             suggestionsFailed = false
+            notice = found.isEmpty ? .nothing(text) : nil
         case .failure:
             suggestions = []
             suggestionsFailed = true
+            notice = .failed
         }
         isSuggesting = false
         isRepeating = false
+        answers += 1
         // La selección sigue a lo elegido, no a la posición.
         selection = selected.flatMap(position)
     }
 
     // MARK: Elegir
 
-    var shownSuggestions: [SearchSuggestion] { Array(suggestions.prefix(Self.typingSuggestions)) }
+    /// Lo que enseña el panel: los textos, lo encontrado o, si no hay, por qué.
+    struct Panel: Equatable {
+        var terms: [Item] = []
+        var found: [Item] = []
+        var notice: Notice?
+    }
+
+    /// Hay algo que enseñar: antes de la primera respuesta, el panel todavía no sale.
+    var isPanelShown: Bool { isPanelOpen && (notice != nil || !suggestions.isEmpty || !library.isEmpty) }
+
+    var panel: Panel {
+        if let notice { return Panel(notice: notice) }
+        let terms = scope == .appleMusic ? shownTerms.map(Item.suggestion) : []
+        return Panel(terms: terms, found: Array(items.dropFirst(terms.count)))
+    }
+
+    func openPanel() { if mode == .typing, !isPanelOpen { isPanelOpen = true } }
+
+    func closePanel() {
+        if isPanelOpen { isPanelOpen = false }
+        if selection != nil { selection = nil }
+    }
+
+    private var shownTerms: [SearchSuggestion] { Array(suggestions.lazy.filter { if case .term = $0 { true } else { false } }.prefix(Self.typingTerms)) }
+    /// Los textos primero, vengan como vengan.
+    var shownSuggestions: [SearchSuggestion] {
+        shownTerms + suggestions.lazy.filter { if case .item = $0 { true } else { false } }.prefix(Self.typingItems)
+    }
     var typingLibrarySongs: [TrackRow] { Array(library.songs.prefix(Self.typingSongs)) }
     /// Las tarjetas de un tipo encontradas en la biblioteca.
     struct CardGroup {
@@ -320,17 +384,17 @@ final class SearchModel {
 
     var libraryGroups: [CardGroup] {
         [
-            CardGroup(id: "library.albums", kind: .albums, cards: library.albums, route: library.albumsRoute),
-            CardGroup(id: "library.artists", kind: .artists, cards: library.artists, route: library.artistsRoute),
-            CardGroup(id: "library.playlists", kind: .playlists, cards: library.playlists, route: library.playlistsRoute),
+            CardGroup(id: "library.albums", kind: .albums, cards: resultsLibrary.albums, route: resultsLibrary.albumsRoute),
+            CardGroup(id: "library.artists", kind: .artists, cards: resultsLibrary.artists, route: resultsLibrary.artistsRoute),
+            CardGroup(id: "library.playlists", kind: .playlists, cards: resultsLibrary.playlists, route: resultsLibrary.playlistsRoute),
         ].filter { !$0.cards.isEmpty }
     }
 
-    /// Lo elegible mientras se escribe, en el orden en que lo recorren las flechas.
+    /// Lo elegible en el panel, en el orden en que lo recorren las flechas.
     var items: [Item] {
         switch scope {
         case .appleMusic: shownSuggestions.map(Item.suggestion)
-        case .library: typingLibrarySongs.map(Item.librarySong) + libraryGroups.flatMap { $0.cards.prefix(Self.typingCards) }.map(Item.libraryCard)
+        case .library: typingLibrarySongs.map(Item.librarySong) + [library.albums, library.artists, library.playlists].flatMap { $0.prefix(Self.typingCards) }.map(Item.libraryCard)
         }
     }
 
@@ -342,17 +406,19 @@ final class SearchModel {
     /// Dónde está ahora algo que ya estaba elegido, aunque hayan cambiado sus datos.
     private func position(of item: Item) -> Int? { items.firstIndex { $0.id == item.id } }
 
-    /// Flecha arriba o abajo. Devuelve `false` si no hay nada que recorrer.
-    ///
-    /// - Parameter extending: con ⇧, en la lista de canciones de los resultados: extiende lo elegido.
+    /// Con el ratón.
+    func select(_ item: Item) { selection = position(of: item) }
+
+    /// Flecha arriba o abajo desde el campo. Devuelve `false` si no hay nada que recorrer.
     @discardableResult
-    func move(_ step: Int, extending: Bool = false) -> Bool {
+    func move(_ step: Int) -> Bool {
         switch mode {
         case .landing:
             return false
         case .typing:
             let count = items.count
-            guard count > 0 else { return false }
+            guard count > 0, isPanelOpen || step > 0 else { return false }
+            openPanel()
             if let selection {
                 // Subir desde el primero devuelve al campo.
                 self.selection = selection + step < 0 ? nil : min(selection + step, count - 1)
@@ -361,11 +427,19 @@ final class SearchModel {
             }
             return true
         case .results:
-            let count = songRows.count
-            guard count > 0, let resultsPage else { return false }
-            resultsPage.moveSelection(to: resultsPage.selection.cursor.map { min(max($0 + step, 0), count - 1) } ?? 0, extending: extending, in: songRows)
-            return true
+            return moveInResults(step)
         }
+    }
+
+    /// Flecha arriba o abajo en la lista de canciones de los resultados, que puede tener el teclado con otra cosa ya escrita.
+    ///
+    /// - Parameter extending: con ⇧: extiende lo elegido.
+    @discardableResult
+    func moveInResults(_ step: Int, extending: Bool = false) -> Bool {
+        let count = songRows.count
+        guard count > 0, let resultsPage else { return false }
+        resultsPage.moveSelection(to: resultsPage.selection.cursor.map { min(max($0 + step, 0), count - 1) } ?? 0, extending: extending, in: songRows)
+        return true
     }
 
     /// Intro: lo elegido o, sin nada elegido, los resultados de lo escrito.
@@ -374,23 +448,26 @@ final class SearchModel {
         case .landing: break
         case .typing:
             if let selectedItem { activate(selectedItem) } else { showResults() }
-        case .results:
-            // Con varias elegidas, la primera que se pueda reproducir.
-            guard let resultsPage, let track = TrackKeys.played(resultsPage.selection, in: songRows), track.isPlayable else { return }
-            notePlayed(track, in: resultsPage.route)
-            pages.play(track, in: resultsPage.route)
+        case .results: playInResults()
         }
+    }
+
+    /// Con varias elegidas, la primera que se pueda reproducir.
+    func playInResults() {
+        guard let resultsPage, let track = TrackKeys.played(resultsPage.selection, in: songRows), track.isPlayable else { return }
+        notePlayed(track, in: resultsPage.route)
+        pages.play(track, in: resultsPage.route)
     }
 
     /// ⌘A en los resultados: todas las canciones de su lista. Devuelve `false` si no hay lista.
     @discardableResult
     func selectAllSongs() -> Bool {
-        guard case .results = mode, let resultsPage, case let count = songRows.count, count > 0 else { return false }
+        guard let resultsPage, case let count = songRows.count, count > 0 else { return false }
         resultsPage.selectAll(count: count)
         return true
     }
 
-    /// Clic o Intro sobre algo de la lista que se ve mientras se escribe.
+    /// Clic o Intro sobre algo del panel. Se cierra al ir a otro sitio; si suena, sigue ahí, como cualquier lista.
     func activate(_ item: Item) {
         switch item {
         case .suggestion(.term(let search, _)):
@@ -401,6 +478,7 @@ final class SearchModel {
             if card.playsOnClick {
                 pages.play(card)
             } else if let route = card.route {
+                closePanel()
                 open(route)
             }
         case .librarySong(let track):
@@ -410,11 +488,12 @@ final class SearchModel {
         }
     }
 
-    /// Esc: primero suelta la selección; después borra el texto. Devuelve `false` si no había nada.
+    /// Esc: primero cierra el panel; después suelta lo elegido en los resultados y borra el texto. Devuelve `false` si
+    /// no había nada.
     @discardableResult
     func escape() -> Bool {
-        if selection != nil {
-            selection = nil
+        if isPanelShown {
+            closePanel()
         } else if let resultsPage, !resultsPage.selection.isEmpty {
             resultsPage.clearSelection()
         } else if !text.isEmpty {
@@ -447,8 +526,9 @@ final class SearchModel {
         suggestionTask?.cancel()
         suggestionTask = nil
         isSuggesting = false
-        selection = nil
+        closePanel()
         closeResults()
+        (resultsLibrary, resultsText) = (library, text)
         let page = PageModel(route: route, source: pages)
         // Lo de la biblioteca ya está en `library`: la página solo guarda el scroll y la selección.
         if scope == .appleMusic { page.activate(paint: nil) }
@@ -456,7 +536,10 @@ final class SearchModel {
         mode = .results(route)
     }
 
-    /// Vuelve a buscar lo escrito. Lo que se ve se queda hasta que llegue lo nuevo.
+    /// ⌘R es para lo buscado, y no para las categorías de debajo.
+    var reloadsItself: Bool { isLibraryOnly || source != nil && (isPanelOpen || resultsPage != nil) }
+
+    /// Vuelve a buscar lo que se ve: lo del panel o, cerrado, los resultados. Se queda hasta que llegue lo nuevo.
     func reload() {
         guard mode != .landing, let source else { return }
         // Puede haber cambiado: lo elegido se busca por lo que es, no por su posición.
@@ -466,10 +549,17 @@ final class SearchModel {
             let rows = songRows, chosen = resultsPage?.selection
             searchLibrary(in: source)
             selection = selected.flatMap(position)
-            guard case .results(let route) = mode else { return }
-            if library.anyRoute != route { showResults() }
-            if let chosen { resultsPage?.adopt(chosen, from: rows, to: songRows) }
-        case .appleMusic where mode == .typing:
+            guard let resultsPage else { return }
+            guard case .results(let route) = mode else {
+                // Debajo del panel, los de antes.
+                resultsLibrary = source.searchLibrary(Self.normalized(resultsText), limitPerKind: Self.libraryLimit)
+                if let chosen { resultsPage.adopt(chosen, from: rows, to: songRows) }
+                return
+            }
+            // Si ya no hay nada, la página se queda y lo dice.
+            if let new = library.anyRoute, new != route { showResults() } else { resultsLibrary = library }
+            if let chosen { self.resultsPage?.adopt(chosen, from: rows, to: songRows) }
+        case .appleMusic where isPanelOpen:
             generation += 1
             suggestionTask?.cancel()
             askForSuggestions(from: source, isRepeat: true)
@@ -485,8 +575,11 @@ final class SearchModel {
     }
 
     private func closeResults() {
-        resultsPage?.deactivate()
-        resultsPage = nil
+        guard let resultsPage else { return }
+        resultsPage.deactivate()
+        self.resultsPage = nil
+        resultsLibrary = LibrarySearchContent()
+        resultsText = ""
     }
 
     var catalog: Catalog {
@@ -507,15 +600,18 @@ final class SearchModel {
     var hasNoResults: Bool {
         switch (mode, scope) {
         case (.landing, _): false
-        case (_, .library): library.isEmpty
+        case (.typing, .library): library.isEmpty
         case (.typing, .appleMusic): (!isSuggesting || isRepeating) && !suggestionsFailed && suggestions.isEmpty
-        case (.results, .appleMusic): catalog == .empty
+        case (.results, _): resultsAreEmpty
         }
     }
 
+    /// Lo que se buscó no dio nada, se esté escribiendo otra cosa o no.
+    var resultsAreEmpty: Bool { scope == .library ? resultsLibrary.isEmpty : catalog == .empty }
+
     /// Las canciones de los resultados, que se pintan como lista.
     var songRows: [TrackRow] {
-        if scope == .library { return Array(library.songs.prefix(Self.resultSongs)) }
+        if scope == .library { return Array(resultsLibrary.songs.prefix(Self.resultSongs)) }
         guard case .loaded(let shelves) = catalog, let songs = shelves.first(where: { $0.id == Self.songsShelfID }) else { return [] }
         return Array(Self.tracks(in: songs).prefix(Self.resultSongs))
     }

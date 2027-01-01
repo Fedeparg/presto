@@ -113,7 +113,7 @@ struct SelectionMenuTests {
         let page = try #require(root.search.resultsPage)
         page.say = { _ in }
         root.search.move(1)
-        root.search.move(1, extending: true)
+        root.search.moveInResults(1, extending: true)
         #expect(root.selectedTracks?.tracks.map(\.id) == ["7", "8"] && root.selectedTracks?.route == page.route)
         #expect(root.selectedTracks(around: 0, in: page)?.map(\.id) == ["7", "8"])
         #expect(root.search.selectAllSongs() && root.selectedTracks?.tracks.count == 3)

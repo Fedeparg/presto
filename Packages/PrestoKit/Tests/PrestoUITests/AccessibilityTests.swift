@@ -77,70 +77,72 @@ struct MenuCommandTests {
     }
 }
 
-/// Lo que oiría alguien con VoiceOver, con la vista de verdad montada fuera de la pantalla. De una en
-/// una: todas escuchan en el mismo sitio.
-@MainActor
-@Suite(.serialized) struct AnnouncementTests {
-    private final class Source: PageSource, SearchSource {
-        func cachedState(for route: Route) -> PageState? { PageState(content: .shelves(title: "Buscar", [])) }
-        func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
-        func prefetch(_ route: Route) {}
-        func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { AsyncStream { $0.finish() } }
-        func play(_ track: TrackRow, in route: Route) {}
-        func searchLibrary(_ text: String, limitPerKind: Int) -> LibrarySearchContent {
-            guard text == "la" else { return LibrarySearchContent() }
-            return LibrarySearchContent(songs: [TrackRow(id: "1", title: "Lagartija", artist: "Nadie")])
+extension MountedTests {
+    /// Lo que oiría alguien con VoiceOver, con la vista de verdad montada fuera de la pantalla. De una en una con las
+    /// demás que montan vistas: lo que se anuncia en cualquiera se oye en todas.
+    @MainActor struct AnnouncementTests {
+        private final class Source: PageSource, SearchSource {
+            func cachedState(for route: Route) -> PageState? { PageState(content: .shelves(title: "Buscar", [])) }
+            func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
+            func prefetch(_ route: Route) {}
+            func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { AsyncStream { $0.finish() } }
+            func play(_ track: TrackRow, in route: Route) {}
+            func searchLibrary(_ text: String, limitPerKind: Int) -> LibrarySearchContent {
+                guard text == "la" else { return LibrarySearchContent() }
+                return LibrarySearchContent(songs: [TrackRow(id: "1", title: "Lagartija", artist: "Nadie")])
+            }
+            func suggestions(for text: String) async throws -> [SearchSuggestion] { [] }
+            func results(for text: String) -> Route? { nil }
         }
-        func suggestions(for text: String) async throws -> [SearchSuggestion] { [] }
-        func results(for text: String) -> Route? { nil }
-    }
 
-    @Test func searchSaysWhatIsSelectedAndWhenThereIsNothing() async {
-        let source = Source()
-        let root = RootModel(source: source, initialRoute: .search, search: source, isDebugPanelVisible: false, defaults: .temporary())
-        root.search.setScope(.library)
-        root.search.scopeAnnounced()
-        let page = SearchPage(landing: root.page(for: root.navigation.current), search: root.search).environment(root)
-        let texts = await listen(to: page, [
-            { root.search.setText("la") },
-            { root.search.move(1) },
-            { root.search.setText("zzz") },
-            { root.search.setText("la") },
-            { root.search.setScope(.appleMusic) },
-            { root.search.setScope(.library) },
-        ])
-        let library = SearchScope.library.title.text, catalog = SearchScope.appleMusic.title.text
-        #expect(texts == [
-            "Lagartija, Nadie", L10n.searchNoResults.text("zzz"),
-            "\(catalog). \(L10n.searchNoResults.text("la"))", "\(library). \(L10n.searchCount.text("1"))",
-        ])
-    }
-
-    @Test func changingItIsAnnounced() async throws {
-        let name = ScratchPreferences.name()
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
-        let texts = await listen(to: Text(verbatim: "a").modifier(TextSizing(store: defaults)), [{ defaults.set(150, forKey: TextSize.key) }])
-        #expect(texts == [TextSizing.announcement(150)])
-        #expect(texts.first?.contains("150") == true)
-    }
-
-    /// La principal, el minirreproductor y el vídeo aplican el tamaño cada una por su lado.
-    @Test func changingItIsAnnouncedOnceWithSeveralWindows() async throws {
-        let name = ScratchPreferences.name()
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
-        let news = TextSizeNews()
-        func window() -> some View { Text(verbatim: "a").modifier(TextSizing(store: defaults, news: news)) }
-        let others = [NSHostingView(rootView: window()), NSHostingView(rootView: window())]
-        func set(_ percent: Int) -> () -> Void {
-            { defaults.set(percent, forKey: TextSize.key) }
+        @Test func searchSaysWhatIsSelectedAndWhenThereIsNothing() async {
+            let source = Source()
+            let root = RootModel(source: source, initialRoute: .search, search: source, isDebugPanelVisible: false, defaults: .temporary())
+            root.search.setScope(.library)
+            root.search.scopeAnnounced()
+            let page = SearchPage(landing: root.page(for: root.navigation.current), search: root.search).environment(root)
+            let texts = await listen(to: page, [
+                { root.search.setText("la") },
+                { root.search.move(1) },
+                { root.search.setText("zzz") },
+                { root.search.setText("la") },
+                { root.search.setScope(.appleMusic) },
+                { root.search.setScope(.library) },
+            ])
+            let library = SearchScope.library.title.text, catalog = SearchScope.appleMusic.title.text
+            // Cuántas hay se dice al dejar de escribir, y aquí depende de lo que tarde cada paso: eso lo mira `SearchPanelTests`.
+            #expect(texts.filter { $0 != L10n.searchCount.text("1") } == [
+                "Lagartija, \(L10n.infoSong.text) · Nadie", L10n.searchNoResults.text("zzz"),
+                "\(catalog). \(L10n.searchNoResults.text("la"))", "\(library). \(L10n.searchCount.text("1"))",
+            ])
         }
-        let texts = await listen(to: window(), alongside: others, [set(150), set(200), set(150)])
-        #expect(texts == [150, 200, 150].map(TextSizing.announcement))
-        // Se cambia sin ninguna ventana abierta y se vuelve a abrir una: eso no se dice, y lo siguiente sí.
-        set(100)()
-        #expect(await listen(to: window(), [set(150)]) == [TextSizing.announcement(150)])
+
+        @Test func changingItIsAnnounced() async throws {
+            let name = ScratchPreferences.name()
+            let defaults = try #require(UserDefaults(suiteName: name))
+            defer { defaults.removePersistentDomain(forName: name) }
+            let texts = await listen(to: Text(verbatim: "a").modifier(TextSizing(store: defaults)), [{ defaults.set(150, forKey: TextSize.key) }])
+            #expect(texts == [TextSizing.announcement(150)])
+            #expect(texts.first?.contains("150") == true)
+        }
+
+        /// La principal, el minirreproductor y el vídeo aplican el tamaño cada una por su lado.
+        @Test func changingItIsAnnouncedOnceWithSeveralWindows() async throws {
+            let name = ScratchPreferences.name()
+            let defaults = try #require(UserDefaults(suiteName: name))
+            defer { defaults.removePersistentDomain(forName: name) }
+            let news = TextSizeNews()
+            func window() -> some View { Text(verbatim: "a").modifier(TextSizing(store: defaults, news: news)) }
+            let others = [NSHostingView(rootView: window()), NSHostingView(rootView: window())]
+            func set(_ percent: Int) -> () -> Void {
+                { defaults.set(percent, forKey: TextSize.key) }
+            }
+            let texts = await listen(to: window(), alongside: others, [set(150), set(200), set(150)])
+            #expect(texts == [150, 200, 150].map(TextSizing.announcement))
+            // Se cambia sin ninguna ventana abierta y se vuelve a abrir una: eso no se dice, y lo siguiente sí.
+            set(100)()
+            #expect(await listen(to: window(), [set(150)]) == [TextSizing.announcement(150)])
+        }
     }
 }
 

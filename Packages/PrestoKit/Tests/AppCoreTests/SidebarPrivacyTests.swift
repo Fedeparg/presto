@@ -157,7 +157,7 @@ private final class Rig {
     var searchTexts: [String] {
         let search = root.search
         let suggested = search.suggestions.map { if case .item(let card) = $0 { card.title } else { "sugerencia" } }
-        return [search.text].filter { !$0.isEmpty } + search.library.songs.map(\.title) + search.libraryGroups.flatMap(\.cards).map(\.title) + suggested
+        return [search.text].filter { !$0.isEmpty } + [search.library, search.resultsLibrary].flatMap { found in found.songs.map(\.title) + (found.albums + found.artists + found.playlists).map(\.title) } + suggested
     }
     func shows(_ text: String) -> Bool { texts.contains { $0.contains(text) } }
     func saved(_ key: String) -> String { (try? store.responses.response(forKey: key)).flatMap { String(data: $0.body, encoding: .utf8) } ?? "nada" }

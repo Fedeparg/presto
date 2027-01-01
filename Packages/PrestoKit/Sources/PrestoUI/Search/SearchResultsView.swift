@@ -12,8 +12,8 @@ struct SearchResultsView: View {
     var body: some View {
         let _ = BodyCount.add("SearchResultsView")
         ZStack {
-            if search.hasNoResults {
-                NoResultsView(text: search.text)
+            if search.resultsAreEmpty {
+                NoResultsView(text: search.resultsText)
             } else if search.scope == .appleMusic, case .failed(let message) = search.catalog {
                 PageErrorView(message: message, fix: page.state.errorFix) { page.reload() }
             } else {
@@ -45,7 +45,7 @@ struct SearchResultsView: View {
             }
             .onSelectAll { search.selectAllSongs() }
             .onKeyPress(.return) {
-                search.submit()
+                search.playInResults()
                 return .handled
             }
             .onKeyPress(.escape) { search.escape() ? .handled : .ignored }
@@ -57,7 +57,7 @@ struct SearchResultsView: View {
     }
 
     private func move(_ step: Int, extending: Bool, _ reader: ScrollViewProxy) -> KeyPress.Result {
-        guard search.move(step, extending: extending), let index = page.selection.cursor else { return .ignored }
+        guard search.moveInResults(step, extending: extending), let index = page.selection.cursor else { return .ignored }
         reader.scrollTo(SongID(index: index))
         return .handled
     }
@@ -65,10 +65,10 @@ struct SearchResultsView: View {
     // MARK: Secciones
 
     @ViewBuilder private var librarySection: some View {
-        if !search.library.songs.isEmpty {
+        if !search.resultsLibrary.songs.isEmpty {
             SongList(
                 title: L10n.songs.text, tracks: search.songRows, page: page,
-                seeAll: search.library.songs.count > SearchModel.resultSongs ? search.library.songsRoute : nil
+                seeAll: search.resultsLibrary.songs.count > SearchModel.resultSongs ? search.resultsLibrary.songsRoute : nil
             )
         }
         ForEach(search.libraryGroups, id: \.id) { group in
