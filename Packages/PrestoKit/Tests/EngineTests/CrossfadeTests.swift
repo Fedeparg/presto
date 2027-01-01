@@ -15,6 +15,8 @@ struct CrossfadeEngineTests {
     init() {
         backend = FakeBackend(clock: clock)
         engine = PlayerEngine(backend: backend, clock: clock.engineClock)
+        // Aquí se mira la ventana recién acabada cada orden. Lo que esperan esos cambios, en `AudioServiceTests`.
+        (engine.quietTime, engine.refill) = (.zero, QueueWindow.lookahead)
     }
 
     private func until(_ condition: () -> Bool) async -> Bool {

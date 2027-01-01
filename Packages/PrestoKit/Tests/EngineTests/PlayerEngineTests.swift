@@ -14,6 +14,8 @@ struct PlayerEngineTests {
     init() {
         backend = FakeBackend(clock: clock)
         engine = PlayerEngine(backend: backend, clock: clock.engineClock)
+        // Aquí se mira la ventana recién acabada cada orden. Lo que esperan esos cambios, en `AudioServiceTests`.
+        (engine.quietTime, engine.refill) = (.zero, QueueWindow.lookahead)
     }
 
     /// Deja pasar la orden en curso, los avisos agrupados y la espera entre ediciones de la cola.
@@ -229,6 +231,7 @@ struct PlayerEngineTests {
         await settle()
         engine.prepare(track("X"))
         await clock.advance(milliseconds: 200)
+        backend.hasConfirmedQueue = false
         backend.clearLog()
         engine.play([track("X")])
         await clock.advance(milliseconds: 50)
@@ -708,9 +711,12 @@ struct PlayerEngineTests {
         engine.pause()
         await settle(1500)
         backend.clearLog()
+        // Aún cargando: la siguiente va también con cola nueva.
+        backend.loadDelay = .milliseconds(400)
         engine.skip(to: engine.queue.upcoming[5].id)
         engine.pause()
         await clock.advance(milliseconds: 100)
+        backend.loadDelay = .milliseconds(20)
         backend.clearLog()
         backend.mismatches = 1
         engine.skipToNext()
@@ -1232,6 +1238,7 @@ struct PlayerEngineTests {
         engine.prepare(track("X"))
         await clock.advance(milliseconds: 200)
         #expect(backend.text == "[A]XBC")
+        backend.hasConfirmedQueue = false
         backend.clearLog()
         engine.play(tracks("WXYZ"), startingAt: 1)
         await clock.advance(milliseconds: 50)
