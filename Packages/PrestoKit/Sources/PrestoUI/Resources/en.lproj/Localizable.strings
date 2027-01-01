@@ -404,7 +404,7 @@
 "settings.concerts.city.many" = "%@ suggestions";
 "settings.concerts.city.notFound" = "No cities found with that name.";
 "settings.concerts.city.failed" = "Couldn’t look up the city. Check your connection and try again.";
-"settings.concerts.footer" = "Home shows concerts near your location or the city you choose. Apple Music only receives an approximate area of about 40 km. Apple Maps receives the city names you type and, to name the place you’re in, your approximate location. Presto doesn’t save that location.";
+"settings.concerts.footer" = "Home shows concerts near your location or the city you choose. Apple Music only receives an approximate area of about 40 km. Apple Maps receives the city names you type and, to name the place you’re in, your approximate location. Only that area and the name of the place are saved on your Mac, and turning location off deletes them.";
 "settings.concerts.inUse" = "Your location is being used.";
 "settings.concerts.inUse.place" = "Your location is being used: %@";
 "settings.concerts.overCity" = "Your location is being used instead of the city. The city is kept in case you turn location off.";

@@ -200,9 +200,10 @@ biblioteca, según [su propia política de privacidad](https://www.apple.com/es/
 **Los conciertos cercanos** están apagados hasta que eliges dónde buscarlos, en Ajustes. Puedes escribir una ciudad o encender la
 ubicación del Mac: macOS te pregunta entonces, nunca al abrir Presto. Con la ubicación encendida, Presto lee una posición
 aproximada cada varias horas y la convierte en una zona de unos 39 × 20 km. A Apple Music solo se le envía esa zona, para pedir la
-fila de conciertos. La posición aproximada se le da a Mapas de Apple para saber cómo se llama el sitio y enseñártelo en Ajustes, y
-Presto no la guarda. Mientras escribes una ciudad, el texto también va a Mapas de Apple, para que proponga. Los enlaces para comprar entradas se abren en el navegador y son de otras empresas: Presto no les añade nada
-sobre ti.
+fila de conciertos. La posición aproximada se le da a Mapas de Apple para saber cómo se llama el sitio y enseñártelo en Ajustes.
+Presto no guarda esa posición, solo la zona y el nombre del sitio, y los borra al apagar la ubicación. Mientras escribes una
+ciudad, el texto también va a Mapas de Apple, para que proponga. Los enlaces para comprar entradas se abren en el navegador y son
+de otras empresas: Presto no les añade nada sobre ti.
 
 Lo que queda en tu Mac, sin cifrar:
 

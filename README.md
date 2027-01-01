@@ -200,9 +200,9 @@ what any use of Apple Music sends it, such as what you play and the changes you 
 **Concerts near you** are off until you choose where to look, in Settings. You can type a city or turn on your Mac's location:
 macOS asks you then, never when Presto opens. With location on, Presto reads an approximate position every few hours and turns it
 into an area of about 39 × 20 km. Apple Music is only sent that area, to get the row of concerts. The approximate position goes to
-Apple Maps to find out what the place is called and show it in Settings, and Presto does not save it. While you type a city, the
-text goes to Apple Maps too, for suggestions. Links to buy tickets open in your browser and
-belong to other companies: Presto adds nothing about you to them.
+Apple Maps to find out what the place is called and show it in Settings. Presto does not save that position, only the area and the
+name of the place, and deletes both when you turn location off. While you type a city, the text goes to Apple Maps too, for
+suggestions. Links to buy tickets open in your browser and belong to other companies: Presto adds nothing about you to them.
 
 What stays on your Mac, unencrypted:
 
