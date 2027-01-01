@@ -105,6 +105,25 @@ import Testing
         #expect(await values.next()?.name == "Laura Ejemplo")
     }
 
+    /// La red vuelve con una petición de antes aún sin acabar: la nueva no se puede perder, porque la siguiente vuelta
+    /// de la sincronización tarda cinco minutos.
+    @Test func askingAgainWhileAnOfflineRequestFailsIsNotLost() async throws {
+        let (server, store, old) = (SidebarServer(), LocalStore.inMemory(), Gate())
+        try store.state.set(testContext, for: .apiContext)
+        let path = "/v1/me/social/profile"
+        server.isOffline.withLock { $0 = true }
+        server.gates.withLock { $0 = [path: old] }
+        let detail = SidebarDetail(name: "account", recipe: Recipes.account, empty: .unnamed, access: makeAccess(server.stub, store: store), cache: store.responses)
+        detail.refresh()
+        #expect(await eventually { server.stub.count(path: path) == 1 })
+        server.isOffline.withLock { $0 = false }
+        server.gates.withLock { $0 = [:] }
+        detail.refresh()
+        old.open()
+        #expect(await eventually { @MainActor in detail.current()?.name == "Laura Ejemplo" })
+        #expect(server.stub.count(path: path) == 2)
+    }
+
     /// La respuesta se guarda en disco antes de entregarse. Si en ese momento alguien pregunta qué se sabe,
     /// quien escucha también se tiene que enterar: después ya no llega como nueva.
     @Test func whatIsReadFromDiskReachesTheListeners() async throws {
