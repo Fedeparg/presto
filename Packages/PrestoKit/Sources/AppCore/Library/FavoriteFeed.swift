@@ -46,6 +46,10 @@ final class FavoriteFeed {
     private var expected: [Item: (isFavorite: Bool, press: Int)] = [:]
     private var presses = 0
 
+    typealias Saved = (favorites: [LibraryFavoriteKind: Set<String>], less: [LibraryFavoriteKind: Set<String>])
+    /// Lee lo guardado. Se cambia en las pruebas.
+    var read: @Sendable (LibraryStore) async -> Saved = { await FavoriteFeed.saved(in: $0) }
+
     private var pending: Set<Row> = []
     private var worker: Task<Void, Never>?
     /// Cambia al cambiar de cuenta o de tienda: lo que estuviera en marcha se descarta.
@@ -117,9 +121,15 @@ final class FavoriteFeed {
         edited[item] = .now
         paint(item, isFavorite, isLess: false, keepsLess: !isFavorite)
         return { [weak self] in
-            guard let self, expected[item]?.press == press else { return }
-            let saved = await Self.saved(in: store)
-            // Si entretanto se ha vuelto a pulsar, manda lo último.
+            guard let self else { return }
+            var saved: Saved, start: ContinuousClock.Instant
+            repeat {
+                // Si se ha vuelto a pulsar, manda lo último.
+                guard expected[item]?.press == press else { return }
+                start = .now
+                saved = await read(store)
+                // Apple puede haber contestado mientras se leía: lo leído ya no vale, y dejaría la estrella mal puesta.
+            } while hasChanged(item, since: start)
             guard expected[item]?.press == press else { return }
             expected[item] = nil
             paint(item, saved.favorites[item.kind]?.contains(item.id) == true, isLess: saved.less[item.kind]?.contains(item.id) == true)
@@ -162,6 +172,8 @@ final class FavoriteFeed {
 
     // MARK: Trabajo
 
+    /// Si ha cambiado desde Presto a partir de entonces.
+    private func hasChanged(_ item: Item, since start: ContinuousClock.Instant) -> Bool { edited[item].map { $0 >= start } ?? false }
     private func isStale(_ row: Row) -> Bool { items[row].map(isStale) ?? true }
     private func isStale(_ item: Item) -> Bool { fresh[item].map { $0 < .now } ?? true }
 
@@ -183,10 +195,11 @@ final class FavoriteFeed {
         guard generation == current else { return }
         for (row, item) in resolved { register(row, item) }
         // Lo guardado se enseña ya; lo que diga Apple viene después.
-        let saved = await Self.saved(in: store)
+        let start = ContinuousClock.now, saved = await read(store)
         guard generation == current else { return }
         let all = Set(resolved.values)
-        for item in all { paint(item, saved.favorites[item.kind]?.contains(item.id) == true, isLess: saved.less[item.kind]?.contains(item.id) == true) }
+        // Lo que ha cambiado mientras se leía ya está pintado como ha quedado.
+        for item in all where !hasChanged(item, since: start) { paint(item, saved.favorites[item.kind]?.contains(item.id) == true, isLess: saved.less[item.kind]?.contains(item.id) == true) }
 
         let stale = all.filter(isStale)
         // El orden no importa a Apple; ordenado, la petición es siempre la misma.
@@ -226,7 +239,7 @@ final class FavoriteFeed {
                 return
             }
             // Lo que se ha cambiado desde Presto mientras tanto manda sobre esta respuesta.
-            let answered = batch.filter { edited[$0].map { $0 < start } ?? true }
+            let answered = batch.filter { !hasChanged($0, since: start) }
             let favorites = Set(ratings.filter(\.isFavorite).map(\.id)), less = Set(ratings.filter(\.isSuggestedLess).map(\.id))
             let ids = answered.map(\.id)
             let result = try await store.write(ifEpoch: epoch) { try $0.saveFavorites(kind, checked: ids, favorites: favorites, suggestedLess: less) }
@@ -306,7 +319,7 @@ final class FavoriteFeed {
         }
     }
 
-    @concurrent private nonisolated static func saved(in store: LibraryStore) async -> (favorites: [LibraryFavoriteKind: Set<String>], less: [LibraryFavoriteKind: Set<String>]) {
+    @concurrent nonisolated static func saved(in store: LibraryStore) async -> Saved {
         let kinds: [LibraryFavoriteKind] = [.song, .album, .playlist, .artist]
         return (kinds.reduce(into: [:]) { $0[$1] = (try? store.favorites($1)) ?? [] }, kinds.reduce(into: [:]) { $0[$1] = (try? store.suggestedLess($1)) ?? [] })
     }
