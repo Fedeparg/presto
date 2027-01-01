@@ -4,8 +4,13 @@ import Testing
 @testable import PrestoUI
 
 private extension CALayer {
-    /// Si aún no ha acabado: la app no quita las acabadas hasta que tiene algo más que entregar.
-    func running(_ key: String) -> CAAnimation? { animation(forKey: key).flatMap { $0.beginTime == 0 || CACurrentMediaTime() < $0.beginTime + $0.duration ? $0 : nil } }
+    /// Si a esa hora aún no ha acabado: la app no quita las acabadas hasta que tiene algo más que entregar.
+    func running(_ key: String, at time: TimeInterval = CACurrentMediaTime()) -> CAAnimation? { animation(forKey: key).flatMap { time < $0.end(from: time) ? $0 : nil } }
+}
+
+private extension CAAnimation {
+    /// Cuándo acaba. Sin entregar, aún no ha empezado.
+    func end(from time: TimeInterval) -> TimeInterval { (beginTime == 0 ? time : beginTime) + duration }
 }
 
 /// Lo que se le entrega al servidor de ventanas: dónde se ve cada capa nada más recogerlo.
@@ -18,6 +23,8 @@ final class DeliveryLog {
         /// Donde se ve al empezar y donde acaba, en la ventana.
         var shown: CGPoint, final: CGPoint
         var isMoving: Bool
+        /// Cuándo acaba lo que la mueve, a ella o a las que la contienen. Sin nada que la mueva, nunca ha empezado.
+        var end: TimeInterval?
     }
 
     struct Delivery {
@@ -32,6 +39,8 @@ final class DeliveryLog {
     private(set) var deliveries: [Delivery] = []
     /// Las de antes de cambiar nada, retenidas para que otra no acabe en la misma dirección.
     private(set) var layers: [CALayer] = []
+    /// Cuándo acaba de llegar cada una, la primera vez que se mueve.
+    private(set) var ends: [ObjectIdentifier: TimeInterval] = [:]
     private(set) var before: [ObjectIdentifier: Sight] = [:]
     private var seen: Set<ObjectIdentifier> = []
 
@@ -39,7 +48,7 @@ final class DeliveryLog {
         self.window = window
         guard Self.hook() else { return nil }
         layers = all
-        before = sights
+        before = sights()
         Self.active = self
     }
 
@@ -58,7 +67,7 @@ final class DeliveryLog {
         method_setImplementation(method, imp_implementationWithBlock(noting))
         let turns = CFRunLoopActivity.beforeTimers.rawValue | CFRunLoopActivity.beforeWaiting.rawValue
         CFRunLoopAddObserver(CFRunLoopGetMain(), CFRunLoopObserverCreateWithHandler(nil, turns, true, CFIndex.max) { _, _ in
-            MainActor.assumeIsolated { active?.seen = [] }
+            MainActor.assumeIsolated { active?.finished() }
         }, .commonModes)
         isHooked = true
         return true
@@ -68,8 +77,19 @@ final class DeliveryLog {
     private func delivered(_ layer: CALayer) {
         guard let root, sequence(first: layer, next: \.superlayer).contains(where: { $0 === root }) else { return }
         if seen.contains(ObjectIdentifier(layer)) { seen = [] }
-        if seen.isEmpty { deliveries.append(Delivery(time: CACurrentMediaTime(), sights: sights)) }
+        if seen.isEmpty {
+            // La misma hora para todas: recorrerlas tarda, y con el Mac cargado unas se miraban antes de acabar y otras después.
+            let time = CACurrentMediaTime()
+            deliveries.append(Delivery(time: time, sights: sights(at: time)))
+        }
         seen.insert(ObjectIdentifier(layer))
+    }
+
+    /// Ya entregado: hasta ahora, lo nuevo no tenía hora de empezar.
+    private func finished() {
+        guard !seen.isEmpty else { return }
+        seen = []
+        for (id, sight) in sights() where ends[id] == nil { ends[id] = sight.end }
     }
 
     private var root: CALayer? { window.contentView?.superview?.layer }
@@ -80,22 +100,23 @@ final class DeliveryLog {
     }
 
     /// De cada capa, el punto que la coloca, sumando lo que se mueven las que la contienen.
-    var sights: [ObjectIdentifier: Sight] {
+    func sights(at time: TimeInterval = CACurrentMediaTime()) -> [ObjectIdentifier: Sight] {
         var sights: [ObjectIdentifier: Sight] = [:]
-        func visit(_ layer: CALayer, _ shown: CGPoint, _ final: CGPoint, _ isMoving: Bool) {
-            func from<Value>(_ path: String) -> Value? { (layer.running(path) as? CABasicAnimation)?.fromValue as? Value }
+        func visit(_ layer: CALayer, _ shown: CGPoint, _ final: CGPoint, _ isMoving: Bool, _ end: TimeInterval?) {
+            func from<Value>(_ path: String) -> Value? { (layer.running(path, at: time) as? CABasicAnimation)?.fromValue as? Value }
+            let ends = (["position", "transform.translation.x", "bounds.size", "bounds.origin"].compactMap { layer.animation(forKey: $0)?.end(from: time) } + [end].compactMap(\.self)).max()
             let position: CGPoint? = from("position"), slide: CGFloat? = from("transform.translation.x")
             let isMoving = isMoving || position != nil || slide != nil
             func place(_ origin: CGPoint, _ position: CGPoint, _ x: CGFloat) -> CGPoint { CGPoint(x: origin.x + position.x + x, y: origin.y + position.y) }
-            let now = place(shown, position ?? layer.position, slide ?? 0), end = place(final, layer.position, 0)
-            sights[ObjectIdentifier(layer)] = Sight(shown: now, final: end, isMoving: isMoving)
+            let now = place(shown, position ?? layer.position, slide ?? 0), last = place(final, layer.position, 0)
+            sights[ObjectIdentifier(layer)] = Sight(shown: now, final: last, isMoving: isMoving, end: ends)
             func inside(_ point: CGPoint, _ size: CGSize, _ scroll: CGPoint) -> CGPoint {
                 CGPoint(x: point.x - layer.anchorPoint.x * size.width - scroll.x, y: point.y - layer.anchorPoint.y * size.height - scroll.y)
             }
-            let old = inside(now, from("bounds.size") ?? layer.bounds.size, from("bounds.origin") ?? layer.bounds.origin), new = inside(end, layer.bounds.size, layer.bounds.origin)
-            for sublayer in layer.sublayers ?? [] where !sublayer.isHidden { visit(sublayer, old, new, isMoving) }
+            let old = inside(now, from("bounds.size") ?? layer.bounds.size, from("bounds.origin") ?? layer.bounds.origin), new = inside(last, layer.bounds.size, layer.bounds.origin)
+            for sublayer in layer.sublayers ?? [] where !sublayer.isHidden { visit(sublayer, old, new, isMoving, ends) }
         }
-        if let root { visit(root, .zero, .zero, false) }
+        if let root { visit(root, .zero, .zero, false, nil) }
         return sights
     }
 }
@@ -136,7 +157,10 @@ extension MountedTests {
 
         /// Sin colocar nada desde aquí, que es lo que se está mirando.
         private func wait(for condition: () -> Bool) async -> Bool {
-            for _ in 0..<1000 where !condition() { try? await Task.sleep(for: .milliseconds(5)) }
+            for _ in 0..<1000 {
+                if condition() { return true }
+                try? await Task.sleep(for: .milliseconds(5))
+            }
             return condition()
         }
 
@@ -162,34 +186,11 @@ extension MountedTests {
             return mounted.window.contentView?.superview?.layer.map(moves) ?? false
         }
 
-        /// En la estrecha no caben las dos columnas: la barra lateral se aparta a la vez.
-        @Test(arguments: Move.allCases, [1326, 800] as [CGFloat]) func everythingLeavesAtOnceFromWhereItWas(_ move: Move, width: CGFloat) async throws {
+        /// Una detrás de otra en la misma ventana, empezando por cada panel, que la primera vez es la más cara. En la estrecha no
+        /// caben las dos columnas: la barra lateral se aparta a la vez.
+        @Test(arguments: [[Move.lyricsOpen, .lyricsToQueue, .queueClose], [.queueOpen, .queueToLyrics, .lyricsClose]], [1326, 800] as [CGFloat])
+        func everythingLeavesAtOnceFromWhereItWas(_ moves: [Move], width: CGFloat) async throws {
             let (mounted, root) = try await mount(width: width)
-            defer { close(mounted) }
-            await prepare(move, root, mounted)
-            let log = try #require(DeliveryLog(mounted.window))
-            defer { log.stop() }
-            press(move, root)
-            #expect(await arrives(mounted, root, log))
-            log.stop()
-            let end = log.sights
-            var faults: [String] = []
-            for layer in log.layers {
-                let id = ObjectIdentifier(layer)
-                guard let old = log.before[id], let last = end[id] else { continue }
-                for (n, delivery) in log.deliveries.enumerated() {
-                    guard let sight = delivery.sights[id] else { continue }
-                    if layer.bounds.width >= 1 && abs(sight.shown.x - old.shown.x) > 1 && delivery.time < log.deliveries[0].time + PanelMotion.duration {
-                        faults.append("\(n): \(type(of: layer)) \(layer.delegate.map { "\(type(of: $0))".prefix(50) } ?? "") \(layer.bounds.size) de \(old.shown) a \(last.final), se ve en \(sight.shown)")
-                    }
-                }
-            }
-            #expect(faults.isEmpty, "\(faults.prefix(12).joined(separator: "\n"))")
-        }
-
-        /// Ni la primera vez, cuando el sistema coloca antes la página en una medida que no es.
-        @Test(arguments: [[Move.lyricsOpen, .lyricsClose], [.queueOpen, .queueClose]]) func thePageIsNotEvaluated(_ moves: [Move]) async throws {
-            let (mounted, root) = try await mount()
             defer { close(mounted) }
             for move in moves {
                 let log = try #require(DeliveryLog(mounted.window))
@@ -197,8 +198,31 @@ extension MountedTests {
                 BodyCount.reset()
                 press(move, root)
                 #expect(await arrives(mounted, root, log))
-                #expect(BodyCount.counts["DetailPage"] == nil, "\(move): \(BodyCount.counts)")
+                log.stop()
+                // Con música sonando, el servidor de ventanas no da abasto con uno por fotograma.
+                #expect(log.deliveries.count < 12, "\(move): \(log.deliveries.count) envíos")
+                let faults = faults(in: log)
+                #expect(faults.isEmpty, "\(move): \(faults.count)\n\(faults.prefix(12).joined(separator: "\n"))")
+                // La ancha no pasa por ningún corte. Ni la primera vez, que el sistema la coloca antes en una medida que no es.
+                if width > 1000 { #expect(BodyCount.counts["DetailPage"] == nil, "\(move): \(BodyCount.counts)") }
+                await still(mounted)
             }
+        }
+
+        /// Las capas que se han visto en otro sitio sin que hubiera acabado de llevarlas nada.
+        private func faults(in log: DeliveryLog) -> [String] {
+            var faults: [String] = []
+            for layer in log.layers where layer.bounds.width >= 1 {
+                let id = ObjectIdentifier(layer)
+                guard let old = log.before[id] else { continue }
+                for (n, delivery) in log.deliveries.enumerated() {
+                    guard let sight = delivery.sights[id] else { continue }
+                    if abs(sight.shown.x - old.shown.x) > 1, log.ends[id].map({ delivery.time < $0 }) ?? true {
+                        faults.append("\(n): \(type(of: layer)) \(layer.delegate.map { "\(type(of: $0))".prefix(50) } ?? "") \(layer.bounds.size) de \(old.shown) a \(sight.final), se ve en \(sight.shown)")
+                    }
+                }
+            }
+            return faults
         }
 
         private func arrives(_ mounted: Mounted, _ root: RootModel, _ log: DeliveryLog) async -> Bool {

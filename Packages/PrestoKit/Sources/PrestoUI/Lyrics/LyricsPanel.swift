@@ -10,6 +10,8 @@ struct LyricsPanelOverlay: View {
         // A pantalla completa la letra ya se ve: dos a la vez trabajarían el doble.
         if root.isLyricsVisible || root.leavingPanel == .lyrics, !root.nowPlaying.covers {
             LyricsPanel(player: player, root: root)
+                // Si se abre debajo del ratón, aclarar su botón era un envío por fotograma mientras se movía todo.
+                .transaction { [motion = root.panelMotion] in if motion.isMoving { $0.disablesAnimations = true } }
         }
     }
 }

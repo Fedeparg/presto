@@ -344,6 +344,8 @@ private struct FadesIn: NSViewRepresentable {
             fade.toValue = 1
             fade.duration = 0.25
             fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            // El servidor puede pintar un fotograma antes de que empiece: sin esto, la letra se veía entera y luego desde cero.
+            fade.fillMode = .backwards
             layer.add(fade, forKey: "presto.letra")
         }
 
