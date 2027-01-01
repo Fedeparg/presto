@@ -35,13 +35,15 @@ private struct LongWaitNotice: ViewModifier {
     let isLoading: Bool
     @Binding var isLong: Bool
     @Environment(\.loadingPatience) private var patience
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content.task(id: isLoading) {
             isLong = false
             guard isLoading else { return }
             try? await Task.sleep(for: patience)
-            if !Task.isCancelled { withAnimation(PlayerMotion.control) { isLong = true } }
+            // Al salir le quita algo de sitio al título.
+            if !Task.isCancelled { withAnimation(PlayerMotion.moving(PlayerMotion.control, reduceMotion: reduceMotion)) { isLong = true } }
         }
     }
 }
