@@ -161,7 +161,7 @@ struct PageToolbarTests {
         let player = PlayerBarModel(actions: PlayerBarActions(playLibraryMix: { mixes += 1 }))
         let menu = NSHostingMenu(rootView: PlayerMenu(player: player, root: nil)), all = items(menu)
         let index = try #require(all.firstIndex { $0.title == L10n.libraryMix.text }), mix = all[index]
-        #expect(all[index - 1].title == L10n.previous.text)
+        #expect(all[index - 1].title == L10n.previousTrack.text)
         #expect(mix.keyEquivalent == " " && mix.keyEquivalentModifierMask.intersection([.command, .option, .shift, .control]) == .option)
         #expect(mix.isEnabled && !all[index - 1].isEnabled, "no hace falta que suene nada")
         menu.performActionForItem(at: menu.index(of: mix))

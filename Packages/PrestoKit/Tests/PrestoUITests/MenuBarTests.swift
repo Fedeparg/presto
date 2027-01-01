@@ -20,7 +20,7 @@ struct MenuBarTests {
         source.menu = nil
         player.volume = 0.5
         player.nowPlaying = NowPlaying(id: "entry", trackIDs: ["500"], title: "Faro", artist: "Ana", isPlaying: true, duration: 200)
-        player.actions = PlayerBarActions(togglePlayPause: {}, next: {}, previous: {}, toggleShuffle: { [unowned player] in player.nowPlaying?.isShuffled.toggle() }, cycleRepeat: {}, seek: { _ in }, setVolume: { _ in }, stop: {})
+        player.actions = PlayerBarActions(togglePlayPause: {}, next: {}, previous: {}, toggleShuffle: { [unowned player] in player.nowPlaying?.isShuffled.toggle() }, cycleRepeat: {}, seek: { _ in }, setVolume: { _ in }, playLibraryMix: {}, stop: {})
     }
 
     private func root(_ route: Route = .librarySongs) -> RootModel {

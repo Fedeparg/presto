@@ -114,7 +114,7 @@ extension LibraryStore {
                     EXISTS (SELECT 1 FROM libraryFavorite WHERE kind = '\(LibraryFavoriteKind.song.rawValue)' AND id IN (librarySong.id, catalogID))
                 FROM librarySong
                 WHERE isInLibrary = 1 AND playKind IS NOT NULL AND playKind <> 'musicVideo' AND id NOT LIKE 'local.%'
-                    AND NOT EXISTS (SELECT 1 FROM libraryFavorite WHERE kind = '\(LibraryFavoriteKind.suggestedLess)' AND id IN (librarySong.id, catalogID))
+                    AND NOT EXISTS (SELECT 1 FROM libraryFavorite WHERE kind = '\(LibraryFavoriteKind.song.suggestedLess)' AND id IN (librarySong.id, catalogID))
                 ORDER BY key
                 """))
             while let row = try rows.next() {
