@@ -17,10 +17,16 @@ struct LoadingSign: View {
     }
 }
 
+/// Lo que se espera antes de decir que tarda. Es una espera y no una duración para que las pruebas decidan cuándo acaba.
+struct LoadingPatience: Sendable {
+    let wait: @MainActor @Sendable () async -> Void
+
+    /// La primera canción tras abrir la app llega a tardar 1,5 s (medido): con ese plazo, la señal saldría justo para irse.
+    static let standard = LoadingPatience { try? await Task.sleep(for: .seconds(2)) }
+}
+
 extension EnvironmentValues {
-    /// Lo que se espera antes de decir que tarda. La primera canción tras abrir la app llega a tardar 1,5 s (medido): con
-    /// ese plazo, la señal saldría justo para irse.
-    @Entry var loadingPatience = Duration.seconds(2)
+    @Entry var loadingPatience = LoadingPatience.standard
 }
 
 extension View {
@@ -41,7 +47,7 @@ private struct LongWaitNotice: ViewModifier {
         content.task(id: isLoading) {
             isLong = false
             guard isLoading else { return }
-            try? await Task.sleep(for: patience)
+            await patience.wait()
             // Al salir le quita algo de sitio al título.
             if !Task.isCancelled { withAnimation(PlayerMotion.moving(PlayerMotion.control, reduceMotion: reduceMotion)) { isLong = true } }
         }

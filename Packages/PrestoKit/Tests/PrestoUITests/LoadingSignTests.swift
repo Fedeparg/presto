@@ -14,8 +14,29 @@ struct LoadingSignTests {
         NowPlaying(id: id, trackIDs: [id], title: "Canción \(id)", artist: "Alguien", isPlaying: true, isLoading: isLoading, duration: 1_000_000)
     }
 
-    /// - Parameter patience: `nil`, la de la app.
-    private func mount(_ place: Place, _ player: PlayerBarModel, patience: Duration?, isAccessible: Bool = false) -> Mounted {
+    /// Una espera que acaba cuando se le dice, y no antes, aunque ya no interese a nadie.
+    @MainActor private final class Gate {
+        private(set) var waiting: [CheckedContinuation<Void, Never>] = []
+        private(set) var finished = 0
+        var patience: LoadingPatience {
+            LoadingPatience {
+                await withCheckedContinuation { self.waiting.append($0) }
+                self.finished += 1
+            }
+        }
+
+        func openFirst() { waiting.removeFirst().resume() }
+
+        func open() {
+            for one in waiting { one.resume() }
+            waiting = []
+        }
+    }
+
+    /// Se dice en el acto.
+    private static let none = LoadingPatience {}
+
+    private func mount(_ place: Place, _ player: PlayerBarModel, patience: LoadingPatience, isAccessible: Bool = false) -> Mounted {
         let view: AnyView
         switch place {
         case .bar:
@@ -24,8 +45,7 @@ struct LoadingSignTests {
         case .mini:
             view = AnyView(MiniPlayerSong(player: player))
         }
-        let size = CGSize(width: 700, height: 60)
-        return Mounted(patience.map { AnyView(view.environment(\.loadingPatience, $0)) } ?? view, size: size, isAccessible: isAccessible)
+        return Mounted(view.environment(\.loadingPatience, patience), size: CGSize(width: 700, height: 60), isAccessible: isAccessible)
     }
 
     private struct MiniPlayerSong: View {
@@ -41,39 +61,56 @@ struct LoadingSignTests {
     @Test("Si suena enseguida, no gira nada: ni antes ni con la canción ya sonando", arguments: Place.allCases)
     func aShortWaitShowsNothing(place: Place) async {
         let player = PlayerBarModel(nowPlaying: Self.song("1", isLoading: false))
-        let mounted = mount(place, player, patience: nil)
+        let gate = Gate()
+        let mounted = mount(place, player, patience: gate.patience)
         defer { mounted.close() }
-        await mounted.settle()
         player.nowPlaying = Self.song("2", isLoading: true)
-        await mounted.settle(3)
+        #expect(await mounted.until { !gate.waiting.isEmpty })
         #expect(!spins(mounted))
         player.nowPlaying = Self.song("2", isLoading: false)
-        // El indicador de antes salía a los 250 ms de pulsar, aunque la canción sonara desde los 100.
-        var hasSpun = false
-        for _ in 0..<60 {
-            hasSpun = hasSpun || spins(mounted)
-            try? await Task.sleep(for: .milliseconds(10))
+        // La espera acaba con la canción ya sonando: antes, la rueda salía entonces.
+        gate.open()
+        #expect(await mounted.until { gate.finished == 1 })
+        for _ in 0..<5 {
+            await mounted.settle(1)
+            #expect(!spins(mounted))
         }
-        #expect(!hasSpun)
+        // Una espera que ya no vale acaba mientras carga la siguiente canción: esa cuenta la suya.
+        player.nowPlaying = Self.song("3", isLoading: true)
+        #expect(await mounted.until { gate.waiting.count == 1 })
+        player.nowPlaying = Self.song("3", isLoading: false)
+        await mounted.settle()
+        player.nowPlaying = Self.song("4", isLoading: true)
+        #expect(await mounted.until { gate.waiting.count == 2 })
+        gate.openFirst()
+        #expect(await mounted.until { gate.finished == 2 })
+        for _ in 0..<5 {
+            await mounted.settle(1)
+            #expect(!spins(mounted))
+        }
+        gate.open()
+        #expect(await mounted.until { spins(mounted) })
     }
 
     @Test("La carátula se ve igual cargando que sonando")
     func theArtworkIsNotCovered() async throws {
         let player = PlayerBarModel(nowPlaying: Self.song("1", isLoading: true))
-        let mounted = mount(.bar, player, patience: .seconds(3600))
-        defer { mounted.close() }
+        let gate = Gate()
+        let mounted = mount(.bar, player, patience: gate.patience)
+        defer {
+            gate.open()
+            mounted.close()
+        }
         await mounted.settle(20)
         let loading = try mounted.pixels()
         player.nowPlaying = Self.song("1", isLoading: false)
-        // Más de lo que dura cualquier fundido.
-        await mounted.settle(120)
-        #expect(try mounted.pixels() == loading)
+        #expect(await mounted.until { (try? mounted.pixels()) == loading })
     }
 
     @Test("Si se alarga sale la señal, y se va en cuanto suena, sin fundirse", arguments: Place.allCases)
     func aLongWaitIsSaidUntilItSounds(place: Place) async {
         let player = PlayerBarModel(nowPlaying: Self.song("1", isLoading: false))
-        let mounted = mount(place, player, patience: .zero)
+        let mounted = mount(place, player, patience: Self.none)
         defer { mounted.close() }
         for id in ["2", "3"] {
             await mounted.settle()
@@ -90,7 +127,7 @@ struct LoadingSignTests {
     @Test("De la tarjeta pulsada a su primera canción, la espera es la misma")
     func theWaitGoesOnFromTheCardToItsSong() async {
         let player = PlayerBarModel(nowPlaying: Self.song("card:1", isLoading: true))
-        let mounted = mount(.bar, player, patience: .zero)
+        let mounted = mount(.bar, player, patience: Self.none)
         defer { mounted.close() }
         #expect(await mounted.until { spins(mounted) })
         player.nowPlaying = Self.song("2", isLoading: true)
@@ -104,7 +141,7 @@ struct LoadingSignTests {
     func pausedIsNotWaiting(place: Place) async {
         var now = Self.song("1", isLoading: true)
         now.isPlaying = false
-        let mounted = mount(place, PlayerBarModel(nowPlaying: now), patience: .zero)
+        let mounted = mount(place, PlayerBarModel(nowPlaying: now), patience: Self.none)
         defer { mounted.close() }
         await mounted.settle(10)
         #expect(!spins(mounted))
@@ -113,7 +150,7 @@ struct LoadingSignTests {
     @Test("VoiceOver dice que carga hasta que suena, y no se para en el indicador", arguments: Place.allCases)
     func isSpoken(place: Place) async throws {
         let player = PlayerBarModel(nowPlaying: Self.song("1", isLoading: true))
-        let mounted = mount(place, player, patience: .zero, isAccessible: true)
+        let mounted = mount(place, player, patience: Self.none, isAccessible: true)
         defer { mounted.close() }
         func value() -> String? { mounted.element("Canción 1, Alguien")?.value }
         #expect(await mounted.until { spins(mounted) && value() == L10n.loading.text }, "\(value() ?? "-")")
