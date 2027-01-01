@@ -37,7 +37,7 @@ En uso normal no hay ningún 3062, ni siquiera con Música abierta a la vez: la 
 | Suena la de al lado porque Apple ha quitado la pedida | No | Igual que antes |
 | Una página, tarjeta o lista sin nada reproducible (`LivePageSource`) | No es del motor | Sin cambios: enseña el fallo de la página, y si no lo hay, el mensaje general |
 
-Cada motivo, el servicio cerrado y la canción sin reconocer, tiene un solo intento por orden: como mucho son tres colas, y nunca un bucle. Pulsar otra cosa o pausar anula el que esté esperando.
+Cada motivo, el servicio cerrado y la canción sin reconocer, tiene un solo intento por orden: como mucho son tres colas, y nunca un bucle. Pulsar otra cosa o pausar anula el que esté esperando; al reanudar sigue desde el mismo sitio.
 
 Que el sistema diga «suena» no basta para dejarla: al cambiar de canción lo sigue diciendo unos milisegundos por la de antes. `StartDoubt` mira el reloj, que en la nueva no puede llevar más tiempo del que hace que se pidió. En una emisora no hay reloj fiable, y cuenta que siga sonando cuando lo de antes ya se ha callado.
 

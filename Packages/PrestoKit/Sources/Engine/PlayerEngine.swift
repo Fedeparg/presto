@@ -306,8 +306,9 @@ public final class PlayerEngine {
             // El sistema sigue en la canción de antes: ni la ventana ni su posición son las de esta.
             isWindowSent = false
             heldPosition = order.base
-        } else if let order, order.isFresh, order.base > 0, status == .loading {
-            // La cola nueva está cargando y puede que aún no se haya movido hasta ahí.
+        } else if let order, !isWindowSent || order.isFresh && order.base > 0 && status == .loading {
+            // La cola nueva está cargando y puede que aún no se haya movido hasta ahí. O el sistema se ha quejado de la
+            // canción y aún no se sabe si suena: al reanudar irá con otra cola, y ha de ser desde el mismo sitio.
             heldPosition = order.base
         }
         cancelOrder()

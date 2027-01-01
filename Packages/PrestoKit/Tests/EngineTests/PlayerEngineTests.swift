@@ -614,6 +614,27 @@ struct PlayerEngineTests {
         #expect(engine.status == .playing && backend.isPlaying)
     }
 
+    /// Pausar aquí mientras se espera no pierde el sitio, ni al seguir por la mitad ni al mover la barra sonando.
+    @Test(arguments: [true, false]) func pausarEnLaEsperaNoPierdeElSitio(isSeek: Bool) async {
+        engine.play(tracks("AB"))
+        await settle(60_000)
+        if !isSeek {
+            engine.pause()
+            await settle(2000)
+        }
+        let place = isSeek ? 100 : engine.position
+        backend.mismatches = 1
+        if isSeek { engine.seek(to: place) } else { engine.resume() }
+        await clock.advance(milliseconds: 100)
+        engine.pause()
+        await clock.advance(milliseconds: 2000)
+        #expect(engine.status == .paused && abs(engine.position - place) < 0.5)
+        engine.resume()
+        await settle(1000)
+        #expect(engine.status == .playing && engine.failureCount == 0 && backend.isPlaying)
+        #expect(engine.position >= place && engine.position < place + 4)
+    }
+
     /// Lo mismo con una que se carga en pausa.
     @Test(arguments: [true, false]) func enPausaTambienSePideOtraVez(isStarted: Bool) async {
         engine.play(tracks("ABCDEFGH"))
