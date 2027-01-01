@@ -91,6 +91,29 @@ struct MarqueeTextTests {
         gate.open()
     }
 
+    @Test("El título de la canción siguiente sale parado y desde el principio, aunque el de antes estuviera en marcha")
+    func theNextTextStartsStill() async {
+        let gate = Gate(), player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", title: Self.long, artist: "A", isPlaying: true))
+        let mounted = Mounted(Title(player: player).environment(\.marqueePace, gate.pace), size: CGSize(width: 180, height: 48))
+        defer {
+            gate.open()
+            mounted.close()
+        }
+        #expect(await mounted.until { gate.asked.count == 1 })
+        gate.open()
+        #expect(await mounted.until { isMoving(mounted) })
+        let before = mounted.views(MarqueeTrack.self)
+        player.nowPlaying?.title = "Otra, " + Self.long
+        // Nada más salir: al poco se pararía sola, pero la vuelta ya estaría pedida y se vería arrancar a medias y saltar.
+        var wasBornMoving = false
+        #expect(await mounted.until {
+            let new = mounted.views(MarqueeTrack.self).filter { !before.contains($0) }
+            wasBornMoving = wasBornMoving || new.contains(where: \.isMoving)
+            return !new.isEmpty && gate.asked.count > 2
+        })
+        #expect(!wasBornMoving)
+    }
+
     private struct Line: View {
         let window: RootModel
         var body: some View { MarqueeText(text: MarqueeTextTests.long).environment(\.isWindowShown, window.isWindowVisible) }

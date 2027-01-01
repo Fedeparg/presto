@@ -11,13 +11,15 @@ struct MarqueeText: View {
 
     @State private var room: CGFloat = 0
     @State private var length: CGFloat = 0
-    @State private var isMoving = false
+    /// La que está en marcha. Cuál, y no solo si hay una: la línea nueva de otro texto nacería moviéndose.
+    @State private var moving: MarqueeRun?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isWindowShown) private var isWindowShown
     @Environment(\.marqueePace) private var pace
 
     var body: some View {
         let run = MarqueeRun(text: text, length: length, room: room, isAllowed: isWindowShown && !reduceMotion && !UIAutomation.disablesAnimations)
+        let isMoving = moving == run
         // La línea quieta es la que ocupa sitio, y la que se ve si cabe o si no puede moverse.
         Text(verbatim: text)
             .lineLimit(1)
@@ -41,20 +43,20 @@ struct MarqueeText: View {
                     .mask { edges(isMoving: isMoving) }
                 }
             }
-            .task(id: run) { [$isMoving] in await Self.move(run, $isMoving, pace) }
+            .task(id: run) { [$moving] in await Self.move(run, $moving, pace) }
     }
 
-    private static func move(_ run: MarqueeRun, _ isMoving: Binding<Bool>, _ pace: MarqueePace) async {
-        isMoving.wrappedValue = false
+    private static func move(_ run: MarqueeRun, _ moving: Binding<MarqueeRun?>, _ pace: MarqueePace) async {
+        moving.wrappedValue = nil
         guard run.distance != nil else { return }
         for _ in 0..<MarqueeRun.laps {
             await pace.wait(MarqueeRun.rest)
             guard !Task.isCancelled else { return }
-            isMoving.wrappedValue = true
+            moving.wrappedValue = run
             await pace.wait(.seconds(run.duration))
             guard !Task.isCancelled else { return }
             // Donde ha acabado se ve lo mismo que al empezar.
-            isMoving.wrappedValue = false
+            moving.wrappedValue = nil
         }
     }
 

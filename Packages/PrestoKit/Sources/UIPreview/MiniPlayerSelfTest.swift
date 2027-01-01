@@ -413,6 +413,17 @@ enum MiniPlayerSelfTest {
             SelfTest.shot("mini-titulo-largo-\(isVisible ? "visto" : "tapado")", of: mini)
         }
         UIAutomation.isMiniPlayerVisible = true
+        model.nowPlaying?.artist = "Alguien"
+        for (name, title) in [("siguiente", "Otra canción con un título que tampoco cabe de ninguna manera")] {
+            await SelfTest.pause(3000)
+            let wasMoving = isMarqueeMoving
+            model.nowPlaying?.title = title
+            await SelfTest.pause(300)
+            check("el título siguiente sale parado, aunque el de antes estuviera en marcha", wasMoving && !isMarqueeMoving)
+            SelfTest.shot("mini-titulo-\(name)-parado", of: mini)
+            await SelfTest.pause(3500)
+            SelfTest.shot("mini-titulo-\(name)-en-marcha", of: mini)
+        }
         model.nowPlaying = song
     }
 
