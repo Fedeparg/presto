@@ -64,6 +64,7 @@ final class FakeService: PositionedPlayer {
     var mismatches = 0
     /// Lo que pasa después diciendo que no tiene ninguna cola (visto: 1 ms).
     var blankTime = Duration.zero
+    private var complainedQueue = -1
     /// Lo que tarda «suena» en cambiar después de llegar la posición (visto al pausar justo después de un salto: 200 ms).
     var playingLag = Duration.zero
     private var playingChange = 0
@@ -75,6 +76,7 @@ final class FakeService: PositionedPlayer {
     private var playsOnLoad: [Int: String] = [:]
     private var loadingUntil: ContinuousClock.Instant?
     private var isLoadingSlow = false
+    private var busyUntil: ContinuousClock.Instant?, loadedQueue = -1
     /// Las veces que le han pedido sonar o callar: lo que esté arrancando solo cuenta si sigue siendo lo último.
     private var startCount = 0
     private(set) var soundedAt: [(title: String, at: TimeInterval)] = []
@@ -145,6 +147,7 @@ final class FakeService: PositionedPlayer {
         let queue = queueCount
         if mismatches > 0 {
             mismatches -= 1
+            complainedQueue = queue
             Task { try? await self.load() }
             await Task { try? await clock.sleep(for: .milliseconds(37)) }.value
             if blankTime > .zero, queue == queueCount {
@@ -154,8 +157,11 @@ final class FakeService: PositionedPlayer {
             throw FakeBackend.mismatch
         }
         let time = isSilent ? .seconds(9) : isLoadingSlow ? slowLoad ?? loadTime : loadTime
-        let end = sharesLoad ? loadingUntil ?? clock.now + time : clock.now + time
+        // Atiende las colas de una en una: la nueva no empieza a cargar hasta que acaba la que estuviera cargando.
+        let begins = loadedQueue == queue || isSilent || interrupts ? clock.now : max(clock.now, busyUntil ?? clock.now)
+        let end = sharesLoad ? loadingUntil ?? begins + time : begins + time
         loadingUntil = end
+        (loadedQueue, busyUntil) = (queue, isSilent ? busyUntil : end)
         if interrupts {
             while clock.now < end, queue == queueCount { await Task { try? await clock.sleep(for: min(.milliseconds(5), end - clock.now)) }.value }
             if queue != queueCount { throw NSError(domain: PlayerError.playerDomain, code: 2) }
@@ -272,6 +278,8 @@ final class FakeService: PositionedPlayer {
     }
     func sendPlay() async throws {
         log.append("sonar")
+        // Una cola de la que se ha quejado la manda entera otra vez, y se corta lo que suene.
+        if complainedQueue == queueCount { log.append("cola otra vez"); set(0, playing: false) }
         snapshot = nil
         if !isLoaded { try await load() }
         if playTime > .zero { await Task { try? await clock.sleep(for: playTime) }.value }

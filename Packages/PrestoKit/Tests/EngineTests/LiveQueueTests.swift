@@ -357,6 +357,74 @@ struct LiveQueueTests {
         #expect(line != nil && line?.contains("Secreto") == false && engine.lastError == nil, "\(line ?? "nada")")
     }
 
+    /// El segundo clic de la sesión: el salto salía bien, y el «sonar» de detrás volvía a mandar la cola.
+    @Test("Tras una queja, pulsar otra, pausar y reanudar no vuelven a mandar la cola", arguments: [0, 5])
+    func ordersAfterComplaint(blank: Int) async {
+        (service.mismatches, service.loadTime, service.blankTime) = (1, .milliseconds(600), .milliseconds(blank))
+        engine.play(tracks("ABC"))
+        await clock.advance(milliseconds: 1700)
+        #expect(service.isSounding)
+        service.clearLog()
+        engine.play(tracks("XYZ"))
+        await clock.advance(by: .seconds(4))
+        expect("X", 3...4, playing: true)
+        engine.pause()
+        await clock.advance(by: .seconds(1))
+        engine.resume()
+        await clock.advance(by: .seconds(1))
+        expect("X", 4...5.1, playing: true)
+        #expect(!service.log.contains { $0.hasPrefix("cola") }, "\(service.log)")
+        #expect(service.aborts.isEmpty && service.earlyJumps.isEmpty)
+    }
+
+    @Test("Varios clics mientras carga la primera cola: después solo sale la del último", arguments: [0, 1], [30, 120])
+    func clicksWhileFirstLoads(mismatches: Int, gap: Int) async {
+        (service.mismatches, service.loadTime) = (mismatches, .milliseconds(700))
+        engine.play(tracks("ABC"))
+        await clock.advance(milliseconds: 60)
+        for song in "PQRS" {
+            engine.play(tracks(String(song) + "YZ"))
+            #expect(engine.currentTrack?.id == String(song))
+            await clock.advance(milliseconds: gap)
+        }
+        await clock.advance(by: .seconds(4))
+        #expect(service.log.filter { $0.hasPrefix("cola") } == ["cola ABC", "cola SYZ"], "\(service.log)")
+        #expect(service.heard == ["S"] && service.hangs.isEmpty && service.aborts.isEmpty)
+        #expect(engine.status == .playing && engine.currentTrack?.id == "S" && service.currentTitle?.title == "S")
+    }
+
+    @Test("Pulsar otra, pausar y reanudar con la primera cargando: suena la pulsada, y en pausa nada", arguments: [false, true])
+    func clickAndPauseWhileFirstLoads(resumes: Bool) async {
+        service.loadTime = .milliseconds(700)
+        engine.play(tracks("ABC"))
+        await clock.advance(milliseconds: 100)
+        engine.play(tracks("XYZ"))
+        await clock.advance(milliseconds: 100)
+        engine.pause()
+        await clock.advance(milliseconds: 1500)
+        #expect(service.heard.isEmpty && engine.status == .paused && engine.currentTrack?.id == "X")
+        guard resumes else { return }
+        engine.resume()
+        await clock.advance(by: .seconds(4))
+        #expect(service.heard == ["X"] && engine.status == .playing && engine.currentTrack?.id == "X")
+    }
+
+    /// Al abrir la app, pasar por encima de varias filas ponía una cola por cada una, todas seguidas.
+    @Test("El ratón pasa por varias filas sin nada sonando: con una cargando, solo sale después la última", arguments: [0, 1], [("ABCDE", 160), ("ABC", 360)])
+    func hoveringWhileLoading(mismatches: Int, rows: (list: String, gap: Int)) async {
+        (service.mismatches, service.loadTime) = (mismatches, .milliseconds(700))
+        for song in rows.list {
+            engine.prepare(track(String(song)))
+            await clock.advance(milliseconds: rows.gap)
+        }
+        await clock.advance(by: .seconds(3))
+        let last = String(rows.list.last!)
+        #expect(service.log.filter { $0.hasPrefix("cola") } == ["cola A", "cola " + last], "\(service.log)")
+        engine.play(tracks(last + "YZ"))
+        await clock.advance(by: .seconds(2))
+        #expect(service.log.filter { $0.hasPrefix("cola") }.count == 2 && service.heard == [last], "\(service.log)")
+    }
+
     // MARK: Apretar el botón del ratón
 
     @Test("Al apretar el botón se prepara ya lo que tiene debajo, y el clic solo espera lo que le falte")

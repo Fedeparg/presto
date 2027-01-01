@@ -720,8 +720,10 @@ struct PlayerEngineTests {
         await clock.advance(milliseconds: 100)
         backend.loadDelay = .milliseconds(20)
         backend.clearLog()
-        backend.mismatches = 1
         engine.skipToNext()
+        // Sale cuando acaba de cargar la otra.
+        for _ in 0..<100 where queuesSent == 0 { await clock.advance(milliseconds: 5) }
+        backend.mismatches = 1
         await clock.advance(milliseconds: 300)
         if isStarted { backend.externalPlay() }
         await clock.advance(milliseconds: 3000)
