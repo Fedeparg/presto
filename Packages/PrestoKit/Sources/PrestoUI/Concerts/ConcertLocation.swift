@@ -9,10 +9,13 @@ public enum LocationPermission: Hashable, Sendable {
 }
 
 /// Quien sabe dónde está el Mac. Una lectura cuando se le pide, sin seguir a nadie.
+///
+/// El permiso solo se sabe por el aviso. No hay a quién preguntárselo en el acto, y es a propósito: esa pregunta espera a
+/// otro proceso, y quien la haría es el hilo principal.
 @MainActor
 public protocol LocationReading: AnyObject {
-    var permission: LocationPermission { get }
-    /// El usuario ha contestado, o lo ha cambiado en Ajustes del Sistema con la app abierta.
+    /// Lo que deja macOS, en cuanto lo dice, y cada vez que cambia: el usuario ha contestado, o lo ha tocado en Ajustes del
+    /// Sistema con la app abierta. Puede tardar, y puede no llegar nunca.
     var onPermissionChange: ((LocationPermission) -> Void)? { get set }
     /// Hace que macOS pregunte. Si ya se contestó, no hace nada.
     func ask()
@@ -26,6 +29,8 @@ public protocol LocationReading: AnyObject {
 /// borra nunca sola.
 ///
 /// Hasta que se enciende no se crea nada del sistema, y el permiso solo se pide al encenderla: nunca al abrir la app.
+///
+/// Nada de aquí espera a macOS. Al abrir vale lo guardado hasta que dice si hay permiso, y si no lo dice nunca, también.
 @MainActor
 @Observable
 public final class ConcertLocation {
@@ -77,7 +82,8 @@ public final class ConcertLocation {
 
     private var isEnabled: Bool
     public private(set) var city: ConcertCity?
-    private(set) var permission = LocationPermission.undecided
+    /// `nil`: macOS aún no lo ha dicho.
+    private(set) var permission: LocationPermission?
     private var reading: Reading?
     private var isReading = false
     private var hasFailed = false
@@ -91,6 +97,10 @@ public final class ConcertLocation {
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private var reader: (any LocationReading)?
     @ObservationIgnored private var lastAttempt: Date?
+    /// Se acaba de encender: si macOS dice que no se ha decidido, se le pide que pregunte.
+    @ObservationIgnored private var asksIfUndecided = false
+    /// Al abrir la app no se mira dónde está hasta que la primera página está pintada.
+    @ObservationIgnored private var canRead = false
     /// La lectura en marcha. Al apagar la ubicación o perder el permiso, lo que traiga ya no vale.
     @ObservationIgnored private var task: Task<Void, Never>?
     let finder: CityFinder
@@ -106,16 +116,17 @@ public final class ConcertLocation {
         // Como ciudad elegida y no como algo que se está escribiendo: si no, abrir Ajustes se la mandaría a Mapas.
         finder.finish(showing: city?.name ?? "")
         if isEnabled {
+            // Lo guardado vale tal cual hasta que macOS diga algo, que puede tardar: ni se escribe ni se avisa a nadie.
             reading = Self.load(Key.reading, from: defaults)
             connect()
-            // Retirado con Presto cerrado. Si aún no está decidido se espera al aviso de macOS: puede tardar un momento en
-            // decir que ya lo tenía, y se perdería la última en cada arranque.
-            if permission == .denied { forgetReading() }
+        } else {
+            update()
         }
-        update()
     }
 
-    public var choice: Choice { Self.choose(usesLocation: isEnabled, permission: permission, lastKnown: reading?.zone, city: city) }
+    /// Mientras macOS no dice nada se cuenta con el permiso: si hay una lectura guardada es que lo había, porque al perderlo
+    /// se borra; y si no la hay, da igual.
+    public var choice: Choice { Self.choose(usesLocation: isEnabled, permission: permission ?? .granted, lastKnown: reading?.zone, city: city) }
 
     /// Encenderla es lo que pide el permiso.
     public var usesLocation: Bool {
@@ -125,14 +136,13 @@ public final class ConcertLocation {
             isEnabled = newValue
             defaults.set(newValue, forKey: Key.usesLocation)
             if newValue {
+                (asksIfUndecided, canRead) = (true, true)
                 connect()
-                if permission == .undecided { ask() }
-                read()
             } else {
                 forgetReading()
                 reader?.onPermissionChange = nil
                 reader = nil
-                permission = .undecided
+                permission = nil
             }
             update()
         }
@@ -152,6 +162,7 @@ public final class ConcertLocation {
     /// Al abrir la app, con la primera página ya pintada, y al volver a ella. Mira dónde está solo si hace rato de la
     /// última vez.
     public func refresh() {
+        canRead = true
         guard isEnabled, permission == .granted else { return }
         let elapsed = { (date: Date?) in date.map { self.now().timeIntervalSince($0) } ?? .infinity }
         if elapsed(reading?.date) >= Self.readingInterval, elapsed(lastAttempt) >= Self.retryInterval { read() }
@@ -160,6 +171,8 @@ public final class ConcertLocation {
     var status: Status {
         guard isEnabled else { return .off }
         switch permission {
+        // No se dice que falta el permiso sin saberlo.
+        case nil: return reading != nil ? .inUse : .looking
         case .undecided: return .undecided
         case .denied: return .denied
         case .granted: return reading != nil ? .inUse : hasFailed && !isReading ? .failed : .looking
@@ -172,14 +185,16 @@ public final class ConcertLocation {
         let reader = makeReader()
         reader.onPermissionChange = { [weak self] in self?.permissionChanged($0) }
         self.reader = reader
-        permission = reader.permission
     }
 
     private func permissionChanged(_ new: LocationPermission) {
         guard isEnabled else { return }
         let isNew = new != permission
         permission = new
-        if new != .granted { forgetReading() } else if isNew { refresh() }
+        // Retirado, quizá con Presto cerrado.
+        if new != .granted { forgetReading() } else if isNew, canRead { refresh() }
+        if new == .undecided, asksIfUndecided { ask() }
+        asksIfUndecided = false
         update()
     }
 

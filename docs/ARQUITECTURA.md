@@ -161,6 +161,7 @@ El paquete usa el modo de lenguaje Swift 6.
 - **Hilo principal (`@MainActor`):** las vistas y sus modelos, `AppEnvironment`, los cargadores de página, `LivePageSource`, `LibraryService`, `LibraryEditor`, `PlayerCoordinator`, `PlayerEngine`, `VideoCoordinator`, `VideoEngine`, `APIAccess`.
 - **Actores:** `WebDeveloperTokenProvider`, `LibrarySynchronizer` y una caché privada de la tienda en `MusicAPIClient`.
 - **Fuera del hilo principal (`@concurrent`):** la red y la decodificación de `MusicAPIClient`, `RecipeRunner.load`, cada sincronización, las lecturas asíncronas de la caché.
+- **En un hilo propio con su bucle de eventos:** Core Location (`LocationReader`). Sus llamadas esperan a `locationd`, que puede tardar lo que sea ([detalle](fases/fase-10-conciertos.md#10-abrir-presto-no-espera-a-locationd)).
 - **Clases seguras entre hilos, con cerrojos:** `ResponseCache`, `StateStore`, el diario de cambios de la biblioteca, el búfer de `Metrics`.
 
 Las lecturas de caché y biblioteca del primer fotograma, y la búsqueda en la biblioteca, son síncronas en el hilo principal **a propósito**. Que sigan siendo pequeñas.
