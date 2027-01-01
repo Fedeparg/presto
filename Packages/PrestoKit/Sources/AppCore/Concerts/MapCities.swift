@@ -5,18 +5,28 @@ import PrestoUI
 /// del Mac, no.
 @MainActor
 final class MapCities: NSObject, CitySearching {
-    /// Hasta que alguien escribe no se crea.
-    private lazy var completer: MKLocalSearchCompleter = {
-        let completer = MKLocalSearchCompleter()
-        completer.delegate = self
-        completer.resultTypes = .address
-        completer.addressFilter = MKAddressFilter(including: .locality)
-        return completer
-    }()
+    private let makeCompleter: @MainActor () -> MKLocalSearchCompleter
+    /// Hasta que alguien escribe no se crea. Tras un fallo se hace otro: con el mismo texto, el que falló no vuelve a
+    /// preguntar.
+    private var completer: MKLocalSearchCompleter?
     private var found: [MKLocalSearchCompletion] = []
     private var waiting: CheckedContinuation<Void, any Error>?
 
+    /// - Parameter makeCompleter: las pruebas dan uno que no pregunta a nadie.
+    init(makeCompleter: @escaping @MainActor () -> MKLocalSearchCompleter = { MKLocalSearchCompleter() }) { self.makeCompleter = makeCompleter }
+
+    private func connected() -> MKLocalSearchCompleter {
+        if let completer { return completer }
+        let completer = makeCompleter()
+        completer.delegate = self
+        completer.resultTypes = .address
+        completer.addressFilter = MKAddressFilter(including: .locality)
+        self.completer = completer
+        return completer
+    }
+
     func suggestions(for text: String) async throws -> [CitySuggestion] {
+        let completer = connected()
         // Lo mismo otra vez: el sistema no volvería a contestar.
         if completer.queryFragment != text || completer.isSearching {
             answer(.failure(CancellationError()))
@@ -44,12 +54,17 @@ final class MapCities: NSObject, CitySearching {
 // Avisa en el hilo principal, que es donde se creó.
 extension MapCities: @preconcurrency MKLocalSearchCompleterDelegate {
     func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
-        guard !completer.isSearching else { return }
+        guard completer === self.completer, !completer.isSearching else { return }
         found = completer.results
         answer(.success(()))
     }
 
-    func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: any Error) { answer(.failure(error)) }
+    func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: any Error) {
+        guard completer === self.completer else { return }
+        self.completer = nil
+        found = []
+        answer(.failure(error))
+    }
 }
 
 extension ConcertLocation {

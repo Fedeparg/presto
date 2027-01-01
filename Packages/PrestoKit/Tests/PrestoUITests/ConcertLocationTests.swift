@@ -96,6 +96,8 @@ private final class Rig {
             return system
         }
         location.onChange = { [unowned self] in changes.append($0) }
+        // El anunciador es de todo el proceso: lo que dijera aquí lo oirían otras pruebas.
+        location.finder.say = { _ in }
     }
 
     func settle() async { for _ in 0..<20 { await Task.yield() } }
@@ -350,6 +352,57 @@ struct ConcertLocationTests {
         #expect(rig.cities.asked.isEmpty && rig.location.finder.suggestions.isEmpty)
     }
 
+    @Test func introEligeLoQueHayEscritoYNoLoDeAntes() async {
+        let rig = Rig()
+        defer { rig.close() }
+        let finder = rig.location.finder
+        finder.text = "puerto"
+        await finder.textChanged {}
+        #expect(finder.suggestions.first?.title == "Puerto Claro")
+        // Se sigue escribiendo y se pulsa Intro antes de que lleguen las nuevas.
+        finder.text = "puerto v"
+        #expect(await finder.submit()?.zone == .other)
+        // Con las propuestas ya al día no se vuelve a preguntar.
+        finder.text = "puerto"
+        await finder.textChanged {}
+        #expect(await finder.submit()?.zone == .city)
+        #expect(rig.cities.asked == ["puerto", "puerto v", "puerto"])
+        finder.text = "xqz"
+        #expect(await finder.submit() == nil && finder.problem == .nothingFound)
+    }
+
+    @Test func siSeSigueEscribiendoTrasIntroNoSeEligeNada() async {
+        let rig = Rig()
+        defer { rig.close() }
+        let finder = rig.location.finder
+        finder.text = "puerto"
+        rig.cities.waits = true
+        let task = Task { await finder.submit() }
+        await rig.settle()
+        #expect(rig.cities.asked == ["puerto"])
+        finder.text = "villa"
+        rig.cities.release()
+        #expect(await task.value == nil && finder.suggestions.isEmpty, "lo de «puerto» ya no vale")
+    }
+
+    @Test func vozOverOyeLoQueApareceDebajoDelCampo() async {
+        let rig = Rig()
+        defer { rig.close() }
+        let finder = rig.location.finder
+        var heard: [String] = []
+        finder.say = { heard.append($0) }
+        for text in ["puerto", "puerto v", "xqz"] {
+            finder.text = text
+            await finder.textChanged {}
+        }
+        rig.cities.fails = true
+        finder.text = "villa"
+        await finder.textChanged {}
+        finder.text = ""
+        await finder.textChanged {}
+        #expect(heard == [L10n.concertsCityMany.text("2"), L10n.concertsCityOne.text, L10n.concertsCityNotFound.text, L10n.concertsCityFailed.text])
+    }
+
     @Test func conLaLetraSiguienteNoSePreguntaPorLaAnterior() async {
         let rig = Rig()
         defer { rig.close() }
@@ -368,8 +421,14 @@ struct ConcertLocationTests {
         await finder.textChanged {}
         #expect(finder.problem == .nothingFound)
         rig.cities.fails = true
+        finder.text = "xqzw"
         await finder.textChanged {}
         #expect(finder.problem == .failed && finder.suggestions.isEmpty)
+        // Un fallo sí se vuelve a intentar con lo mismo.
+        rig.cities.fails = false
+        await finder.textChanged {}
+        #expect(finder.problem == .nothingFound && rig.cities.asked == ["xqz", "xqzw", "xqzw"])
+        rig.cities.fails = true
         #expect(await finder.place(CitySuggestion(id: 0, title: "Puerto Claro", detail: "")) == nil)
         #expect(!finder.isPlacing && rig.location.city == nil)
     }
@@ -417,6 +476,22 @@ extension MountedTests {
                 mounted.close()
             }
             #expect(heights.count == 2 && heights.first == heights.last && heights[0] > 200, "\(heights)")
+        }
+
+        /// El aviso de Ajustes cambia sin que nadie lo toque: VoiceOver lo dice.
+        @Test func ajustesDiceEnVozAltaQueHaCambiadoElPermiso() async {
+            let rig = Rig(.granted)
+            var heard: [String] = []
+            defer { rig.close() }
+            rig.location.setCity(puertoClaro)
+            rig.location.usesLocation = true
+            let mounted = Mounted(Form { ConcertsSection(location: rig.location, say: { heard.append($0) }) }.formStyle(.grouped), size: CGSize(width: 500, height: 500))
+            defer { mounted.close() }
+            await mounted.settle()
+            await rig.answer(.here)
+            #expect(await mounted.until { heard.contains(L10n.locationOverCity.text) })
+            rig.system.set(.denied)
+            #expect(await mounted.until { heard.contains(L10n.locationDeniedCity.text("Puerto Claro")) })
         }
     }
 }

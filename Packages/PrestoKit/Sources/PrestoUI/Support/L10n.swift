@@ -403,6 +403,8 @@ enum L10n: String, CaseIterable {
     case concertsCityHint = "settings.concerts.city.hint"
     case concertsChooseCity = "settings.concerts.city.choose"
     case concertsForgetCity = "settings.concerts.city.forget"
+    case concertsCityOne = "settings.concerts.city.one"
+    case concertsCityMany = "settings.concerts.city.many"
     case concertsCityNotFound = "settings.concerts.city.notFound"
     case concertsCityFailed = "settings.concerts.city.failed"
     case concertsFooter = "settings.concerts.footer"
@@ -423,9 +425,9 @@ enum L10n: String, CaseIterable {
     case opensInBrowser = "concert.browser"
     case concertWebPage = "concert.webPage"
     case concertSource = "concert.source"
+    case concertIsPast = "concert.past"
 
     /// Paquete con las traducciones de todos los idiomas.
-    case concertIsPast = "concert.past"
     static var bundle: Bundle { .module }
 
     /// Traducción del idioma preferido del usuario. Se elige aquí y no se deja al sistema

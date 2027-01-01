@@ -3,6 +3,7 @@ import SwiftUI
 /// Dónde buscar conciertos: la ubicación del Mac o una ciudad.
 struct ConcertsSection: View {
     @Bindable var location: ConcertLocation
+    var say: (String) -> Void = { Announcer.post($0) }
 
     @Environment(\.openURL) private var openURL
     @Environment(\.textScale) private var textScale
@@ -13,6 +14,8 @@ struct ConcertsSection: View {
     var body: some View {
         Section {
             SettingsToggle(title: .concertsUseLocation, isOn: $location.usesLocation)
+                // El aviso cambia solo: al contestar a macOS, al llegar la posición o al retirar el permiso.
+                .onChange(of: Self.notice(location)) { _, notice in if let notice { say(notice.text) } }
             if let notice = Self.notice(location) { notice.row(fix: fix) }
             CityField(location: location)
         } header: {
@@ -69,7 +72,7 @@ private struct CityField: View {
                     .textFieldStyle(.roundedBorder)
                     .prestoFont(.body)
                     .focused($isFocused)
-                    .onSubmit { if let first = finder.suggestions.first { choose(first) } else { leave() } }
+                    .onSubmit { submit() }
                     .onExitCommand { leave() }
                     .accessibilityHint(L10n.concertsCityHint.text)
                 if finder.isPlacing {
@@ -101,13 +104,18 @@ private struct CityField: View {
             .accessibilityLabel(L10n.concertsChooseCity.text(suggestion.name))
         }
         if let problem = finder.problem {
-            Text(verbatim: (problem == .failed ? L10n.concertsCityFailed : .concertsCityNotFound).text)
+            Text(verbatim: problem.text)
                 .prestoFont(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private func choose(_ suggestion: CitySuggestion) {
         Task { if let city = await location.finder.place(suggestion) { location.setCity(city) } }
+    }
+
+    private func submit() {
+        guard location.finder.hasQuestion else { return leave() }
+        Task { if let city = await location.finder.submit() { location.setCity(city) } }
     }
 
     /// Sin elegir ninguna, se queda la que había.

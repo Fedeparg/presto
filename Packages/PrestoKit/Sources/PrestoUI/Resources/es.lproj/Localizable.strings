@@ -378,6 +378,8 @@
 "settings.concerts.city.hint" = "Las propuestas aparecen debajo";
 "settings.concerts.city.choose" = "Elegir %@";
 "settings.concerts.city.forget" = "Borrar la ciudad";
+"settings.concerts.city.one" = "1 propuesta";
+"settings.concerts.city.many" = "%@ propuestas";
 "settings.concerts.city.notFound" = "No hay ninguna ciudad con ese nombre.";
 "settings.concerts.city.failed" = "No se ha podido buscar la ciudad. Comprueba la conexión e inténtalo de nuevo.";
 "settings.concerts.footer" = "Inicio enseña los conciertos que hay cerca de tu ubicación o de la ciudad que elijas. Apple Music solo recibe una zona aproximada, de unos 40 km. Lo que escribas para buscar la ciudad se envía a Mapas de Apple.";
