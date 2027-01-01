@@ -37,7 +37,7 @@ Antes, de vuelta en Inicio tras una sola vuelta (otra pasada que la de la tabla)
 | Montones de objetos (`Malloc Small`) | 14 MB | SwiftUI, AppKit y huecos entre objetos. No crece en las vueltas siguientes |
 | Páginas ya dejadas | 0 | Se sueltan: al salir de Canciones se devuelven más de 100 MB |
 | Minirreproductor cerrado | 0 | Su modelo desaparece al cerrar la ventana |
-| Modelos de las páginas de la biblioteca | 2,6 MB | 900 álbumes, 3.000 canciones, 300 artistas y lo reciente, leídos todos a la vez. Medido aparte, con la base de datos de verdad y datos inventados |
+| Modelos de las páginas de la biblioteca | 2,6 MB | 900 álbumes, 3.000 canciones, 300 artistas y lo reciente, leídos todos a la vez. Medido aparte, leyéndolos como la app de una biblioteca inventada |
 
 La copia doble es de cualquier imagen corriente: 60 imágenes que suman 34 MB ocupaban 77 al ponerlas en pantalla. El comentario de `ArtworkPipeline` decía lo contrario (1,5 bytes por píxel); eran 8.
 
