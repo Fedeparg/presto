@@ -45,8 +45,8 @@ public final class PlayerCoordinator {
     private var lastQueue: PlaybackQueue?
     /// Hay una tarjeta cargándose: la barra enseña su nombre hasta que llegan sus canciones.
     private var isShowingCard = false
-    /// La canción de la barra, si al reanudarla hay que cargarla: no ha llegado a sonar o se ha acabado la
-    /// lista. Sin esto la posición avanzaba en silencio y volvía atrás al sonar.
+    /// La canción de la barra, si al reanudarla hay que cargarla: no ha llegado a sonar, se ha acabado la lista o ha
+    /// fallado. Sin esto la posición avanzaba en silencio y volvía atrás al sonar.
     private var unheard: String?
     /// Las canciones de esa tarjeta, que se están pidiendo: al llegar, suenan. La cancela cualquier orden que
     /// cambie lo que suena, venga de una página, de la barra, de la cola o de un vídeo.
@@ -717,9 +717,9 @@ public final class PlayerCoordinator {
             }
         case .paused, .stopped:
             now.isPlaying = false
-            // Con la lista acabada, el motor pone una cola nueva al reanudar: hay que cargarla otra vez,
+            // Con la lista acabada o tras un fallo, el motor pone una cola nueva al reanudar: hay que cargarla otra vez,
             // aunque sea la misma canción.
-            if shown == nil || engine.status == .stopped { unheard = now.id }
+            if shown == nil || engine.status == .stopped || engine.lastError != nil { unheard = now.id }
             // Recién acabada la lista se enseña la primera, desde el principio. Si solo hay una, es la que ya estaba.
             if let shown, engine.status != .stopped || lastStatus == .stopped {
                 let wasRunning = shown.isPlaying && !shown.isLoading

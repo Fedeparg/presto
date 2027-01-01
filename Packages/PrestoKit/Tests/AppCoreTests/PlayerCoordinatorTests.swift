@@ -524,6 +524,17 @@ struct PlayerCoordinatorTests {
         try await expectSilentUntilItSounds(at: 0)
     }
 
+    @Test("Si se cae el servicio de audio a media canción, al reanudar no avanza hasta que suena")
+    func serviceCrash() async throws {
+        play("A", in: "AB")
+        await settle(5000)
+        backend.crash()
+        await settle()
+        let shown = try #require(bar.nowPlaying)
+        #expect(!shown.isPlaying && shown.position > 4)
+        try await expectSilentUntilItSounds(at: shown.position)
+    }
+
     @Test("Una pausa desde fuera de la app (teclas multimedia) se refleja en la barra")
     func externalPause() async throws {
         play("A", in: "AB")
