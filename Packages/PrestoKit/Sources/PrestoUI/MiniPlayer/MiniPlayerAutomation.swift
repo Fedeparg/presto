@@ -33,8 +33,8 @@ extension UIAutomation {
         set { UserDefaults.standard.set(newValue, forKey: MiniPlayerSettings.staysOnTopKey) }
     }
 
-    /// Como si no se hubiera abierto nunca: dónde se dejó la ventana se guarda de una vez para otra.
-    public static func forgetMiniPlayerPlace() { UserDefaults.standard.removeObject(forKey: MiniPlayerPlace.key) }
+    /// Como si no se hubieran abierto nunca: dónde se dejaron las ventanas se guarda de una vez para otra.
+    public static func forgetWindowPlaces() { UserDefaults.standard.removeObject(forKey: MiniPlayerScene.placeKey) }
 
 #if !PRESTO_PUBLICA
     /// En las capturas la ventana principal no llega a abrirse, y de ella salen la estrella y las órdenes de la canción.

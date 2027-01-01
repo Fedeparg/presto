@@ -18,7 +18,7 @@ public enum UIAutomation {
     static var openSettings: (() -> Void)? { nil }
     static var settingsDisplayHeight: CGFloat? { nil }
     static var keyWindow: NSWindow? { nil }
-    static var miniPlayerScreens: [CGRect]? { nil }
+    static var windowScreens: [CGRect]? { nil }
 #else
     /// En una ventana inactiva el primer clic solo la activa y los gestos no lo reciben. Con la
     /// pantalla bloqueada no se puede activar: sin esto, una prueba no podría usarlos. Hay que
@@ -44,7 +44,7 @@ public enum UIAutomation {
     /// La que haría de ventana activa: con la app detrás no hay ninguna.
     public static weak var keyWindow: NSWindow?
     /// Como si las pantallas fueran esas al colocar el minirreproductor: aparcado fuera, no hay que meterlo en ninguna.
-    public static var miniPlayerScreens: [CGRect]?
+    public static var windowScreens: [CGRect]?
 #endif
 
     /// Como pulsar «Cerrar sesión…» en Ajustes, para capturar la pregunta. No la contesta.
