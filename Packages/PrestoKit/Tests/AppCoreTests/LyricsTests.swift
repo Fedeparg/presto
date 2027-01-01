@@ -272,14 +272,15 @@ struct LyricsServiceTests {
         #expect(server.received.count == 1)
 
         bar.nowPlaying = song("2", ["12"])
-        #expect(shown == "cargando" && bar.lyrics.entryID == "2")
+        #expect(shown == "once", "mientras se mira si está guardada se queda la de antes")
         await settle { shown == "doce" }
         #expect(shown == "doce")
-        // Con la caché, en la misma llamada.
+        // Guardada, sin pasar por «cargando».
         bar.nowPlaying = song("3", ["11"])
-        #expect(shown == "once" && bar.lyrics.entryID == "3")
+        #expect(shown == "doce")
         // La misma canción en otra entrada de la cola no la vuelve a pedir.
         bar.nowPlaying = song("4", ["11"])
+        await settle { shown != "doce" }
         #expect(shown == "once" && bar.lyrics.entryID == "4")
         #expect(server.received.count == 2)
     }

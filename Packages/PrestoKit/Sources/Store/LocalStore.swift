@@ -85,6 +85,10 @@ public final class LocalStore: Sendable {
         defer { interval.end() }
 
         func attempt(_ opening: Opening) throws -> LocalStore {
+            try MainThreadWait.allow("al abrir la app: sin base no hay primer fotograma") { try opened(opening) }
+        }
+
+        func opened(_ opening: Opening) throws -> LocalStore {
             let pool = try openPool(at: fileURL, configuration: configuration, migrator: migrator)
             let connection = StoreConnection(writer: pool, mainReader: openMainReader(at: fileURL), fileURL: fileURL)
             return try LocalStore(connection: connection, configuration: configuration, opening: opening)
@@ -204,8 +208,10 @@ public final class LocalStore: Sendable {
 
     /// Igual que `flush()`, pero bloquea el hilo hasta terminar. Para `applicationWillTerminate`.
     public func flushBlocking() throws {
-        try state.flushBlocking()
-        try responses.flushAccessesBlocking()
+        try MainThreadWait.allow("al cerrar la app, para no perder nada") {
+            try state.flushBlocking()
+            try responses.flushAccessesBlocking()
+        }
     }
 
     /// Suelta las cachés de páginas de SQLite sin esperar. Para avisos de presión de memoria.

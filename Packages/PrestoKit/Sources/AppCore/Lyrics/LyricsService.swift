@@ -12,6 +12,10 @@ final class LyricsService {
     private let repository: LyricsRepository
     /// Canción cuya letra está puesta o pidiéndose.
     private var song: LyricsSongID?
+    /// En qué entrada de la cola va.
+    private var entryID: String?
+    /// Se está leyendo la guardada, y se sigue viendo la de la canción de antes.
+    private var isReading = false
     private var task: Task<Void, Never>?
 
     init(bar: PlayerBarModel, repository: LyricsRepository) {
@@ -27,15 +31,33 @@ final class LyricsService {
             // Una tarjeta cuyas canciones aún se están pidiendo: ya llegará la canción.
             return settle(now.isLoading && now.trackIDs.isEmpty ? .loading : .unavailable, for: now.id)
         }
+        entryID = now.id
         if next == song {
+            // La misma en otra entrada de la cola: en cuanto se lea se pone en esta.
+            if isReading { return }
             if case .failed = bar.lyrics.state {} else { return show(bar.lyrics.state, for: now.id) }
         }
         task?.cancel()
         task = nil
+        // Al cambiar de canción, no al abrir el panel ni al reintentar.
+        isReading = song != nil && song != next
         song = next
-        if let result = repository.cached(next) { return show(Self.state(result), for: now.id) }
-        bar.lyrics.show(.loading, for: now.id)
-        task = Task { [weak self, repository] in
+        if !isReading {
+            if let result = repository.cached(next) { return show(Self.state(result), for: now.id) }
+            bar.lyrics.show(.loading, for: now.id)
+        }
+        task = Task { [weak self, repository, isReading] in
+            if isReading {
+                // La de antes se queda puesta lo que tarda en leerse esta: enseñar «cargando» sería un parpadeo.
+                let result = await repository.loadCached(next)
+                guard let self, !Task.isCancelled, self.song == next else { return }
+                self.isReading = false
+                if let result {
+                    self.task = nil
+                    return self.show(Self.state(result), for: self.entryID)
+                }
+                self.bar.lyrics.show(.loading, for: self.entryID)
+            }
             let state: LyricsState
             do {
                 state = Self.state(try await repository.load(next))
@@ -63,6 +85,8 @@ final class LyricsService {
         task?.cancel()
         task = nil
         song = nil
+        entryID = nil
+        isReading = false
     }
 
     private func settle(_ state: LyricsState, for entryID: String?) {

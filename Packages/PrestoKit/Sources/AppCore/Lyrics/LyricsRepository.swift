@@ -17,27 +17,43 @@ final class LyricsRepository {
     }
 
     /// La letra de una canción no cambia, pero Apple a veces la corrige.
-    static let lifetime: TimeInterval = 90 * 24 * 3600
+    nonisolated static let lifetime: TimeInterval = 90 * 24 * 3600
     /// Una canción sin letra puede recibirla más tarde.
-    static let absentLifetime: TimeInterval = 7 * 24 * 3600
+    nonisolated static let absentLifetime: TimeInterval = 7 * 24 * 3600
 
     private static let empty = Data(#"{"data":[]}"#.utf8)
 
     private let access: APIAccess
     private let cache: ResponseCache
     /// Número de catálogo de una canción según la biblioteca local, si lo sabe.
-    private let localCatalogID: (String) -> String?
+    private let localCatalogID: @Sendable (String) -> String?
 
-    init(access: APIAccess, cache: ResponseCache, localCatalogID: @escaping (String) -> String? = { _ in nil }) {
+    init(access: APIAccess, cache: ResponseCache, localCatalogID: @escaping @Sendable (String) -> String? = { _ in nil }) {
         self.access = access
         self.cache = cache
         self.localCatalogID = localCatalogID
     }
 
-    /// Lo que se puede saber sin esperar: se llama en el fotograma del clic. `nil` si hay que
+    /// Lo que se puede saber sin esperar: se llama en el fotograma del clic que abre el panel. `nil` si hay que
     /// pedir algo a la red.
     func cached(_ song: LyricsSongID) -> Result? {
         guard let context = access.context else { return nil }
+        return MainThreadWait.allow("abrir el panel de la letra con ella puesta") { Self.cached(song, context: context, cache: cache, localCatalogID: localCatalogID) }
+    }
+
+    /// Lo mismo al cambiar de canción con el panel abierto: leer y descifrar una letra son milisegundos, y justo entonces
+    /// el hilo principal tiene que pintar la canción nueva.
+    func loadCached(_ song: LyricsSongID) async -> Result? {
+        guard let context = access.context else { return nil }
+        return await Self.readCached(song, context: context, cache: cache, localCatalogID: localCatalogID)
+    }
+
+    @concurrent
+    private static func readCached(_ song: LyricsSongID, context: APIContext, cache: ResponseCache, localCatalogID: @Sendable (String) -> String?) async -> Result? {
+        cached(song, context: context, cache: cache, localCatalogID: localCatalogID)
+    }
+
+    private nonisolated static func cached(_ song: LyricsSongID, context: APIContext, cache: ResponseCache, localCatalogID: (String) -> String?) -> Result? {
         let catalogID: String
         switch song {
         case .catalog(let id):
@@ -80,7 +96,7 @@ final class LyricsRepository {
                 body = try await Self.body(RawRequest(.lyrics(songID: catalogID), context: ready.context), client: ready.client) ?? Self.empty
             }
         } catch where !(error is CancellationError) {
-            if let stale = try? cache.response(forKey: request.cacheKey), let result = Self.decode(stale.body) { return result }
+            if let stale = try? await cache.loadResponse(forKey: request.cacheKey), let result = await Self.parse(stale.body) { return result }
             throw error
         }
         let result = await Self.parse(body)
@@ -101,9 +117,9 @@ final class LyricsRepository {
     }
 
     private func lookUp(librarySong id: String, _ ready: APIAccess.Ready) async throws -> String? {
-        if let local = localCatalogID(id) { return local }
+        if let local = await Self.read(id, localCatalogID) { return local }
         let request = RawRequest(.librarySongCatalog(id: id), context: ready.context)
-        if let hit = try? cache.response(forKey: request.cacheKey), let found = Self.catalogID(in: hit.body) {
+        if let hit = try? await cache.loadResponse(forKey: request.cacheKey), let found = Self.catalogID(in: hit.body) {
             if found != nil || hit.age < Self.absentLifetime { return found }
         }
         let ticket = cache.ticket()
@@ -129,10 +145,13 @@ final class LyricsRepository {
     }
 
     /// `.some(nil)`: la respuesta está bien y no trae ninguna canción. `nil`: no se entiende.
-    private static func catalogID(in body: Data) -> String?? {
+    private nonisolated static func catalogID(in body: Data) -> String?? {
         guard let page = try? MusicAPIDecoder.decode(Page<Song>.self, from: body) else { return nil }
         return .some(page.data.first?.id)
     }
+
+    @concurrent
+    private static func read(_ id: String, _ localCatalogID: @Sendable (String) -> String?) async -> String? { localCatalogID(id) }
 
     /// Analizar una letra cuesta unos milisegundos: fuera del hilo principal.
     @concurrent
