@@ -34,7 +34,19 @@ extension UIAutomation {
     }
 
     /// Como si no se hubieran abierto nunca: dónde se dejaron las ventanas se guarda de una vez para otra.
-    public static func forgetWindowPlaces() { UserDefaults.standard.removeObject(forKey: MiniPlayerScene.placeKey) }
+    public static func forgetWindowPlaces() {
+        for key in [MiniPlayerScene.placeKey, NowPlayingScene.placeKey] { UserDefaults.standard.removeObject(forKey: key) }
+    }
+
+    public static var isNowPlayingWindowAlive: Bool { lastNowPlayingModel != nil || lastNowPlayingHost != nil }
+    private static weak var lastNowPlayingHost: RootModel?
+    private static weak var lastNowPlayingModel: NowPlayingWindowModel?
+    /// Elige la cola o la letra en la ventana de «Ahora suena», y apunta su estado para saber después si se ha soltado.
+    public static func showInNowPlayingWindow(queue: Bool) {
+        let host = NowPlayingPresence.shared.model?.host
+        host?.fullScreenPanel = queue ? .queue : .lyrics
+        (lastNowPlayingHost, lastNowPlayingModel) = (host, NowPlayingPresence.shared.model)
+    }
 
 #if !PRESTO_PUBLICA
     /// En las capturas la ventana principal no llega a abrirse, y de ella salen la estrella y las órdenes de la canción.

@@ -238,6 +238,7 @@
 "menu.new" = "Nueva";
 "menu.playlistFromSelection" = "Playlist a partir de la selección…";
 "dock.nowPlaying" = "Ahora suena";
+"nowPlaying.newWindow" = "Abrir en una ventana nueva";
 
 /* Ajustes: fundido entre canciones */
 "settings.playback" = "Reproducción";

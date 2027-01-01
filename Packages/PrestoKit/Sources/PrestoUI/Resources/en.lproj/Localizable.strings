@@ -238,6 +238,7 @@
 "menu.new" = "New";
 "menu.playlistFromSelection" = "Playlist from Selection…";
 "dock.nowPlaying" = "Now Playing";
+"nowPlaying.newWindow" = "Open in New Window";
 
 /* Settings: crossfade */
 "settings.playback" = "Playback";

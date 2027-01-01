@@ -88,9 +88,9 @@ final class MiniPlayerModel {
     }
 }
 
-/// Una fuente sin páginas: en el minirreproductor no hay ninguna que abrir, ni canciones que no sean las de la
-/// cola, que son cosa del reproductor.
-private final class NoPages: PageSource {
+/// Una fuente sin páginas: en el minirreproductor y en la ventana de «Ahora suena» no hay ninguna que abrir, ni canciones que
+/// no sean las de la cola, que son cosa del reproductor.
+final class NoPages: PageSource {
     func cachedState(for route: Route) -> PageState? { nil }
     func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
     func reload(_ route: Route) {}
@@ -211,7 +211,7 @@ final class MiniPlayerPresence {
 
     /// Devuelve si se ha encargado de ello.
     func showMainWindow() -> Bool {
-        guard let openMainWindow else { return false }
+        guard let openMainWindow = openMainWindow ?? NowPlayingPresence.shared.openMainWindow else { return false }
         openMainWindow()
         return true
     }

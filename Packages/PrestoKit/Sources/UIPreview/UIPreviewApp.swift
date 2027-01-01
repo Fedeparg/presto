@@ -49,6 +49,7 @@ struct UIPreviewApp: App {
         .keyboardShortcut("0", modifiers: .command)
         .commands { PrestoCommands(settings: PreviewSettings.shared.model) }
         MiniPlayerScene(player: player, opensAtLaunch: AppDelegate.showsOnlyMiniPlayer)
+        NowPlayingScene(player: player)
         DebugPanelScene()
         VideoScene(video: PreviewVideo.shared.model)
         PrestoSettingsScene(model: PreviewSettings.shared.model)
