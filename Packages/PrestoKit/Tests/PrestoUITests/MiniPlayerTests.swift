@@ -348,18 +348,63 @@ extension MountedTests {
         /// El control que tiene el foco del teclado, por su nombre.
         private func focused(in mounted: Mounted) -> String? { mounted.elements.first { $0.isFocused && !$0.label.isEmpty }?.label }
 
-        @Test("Con la ilustración grande la ventana es oscura con cualquier apariencia, y pequeña sigue la del sistema")
-        func theLargeWindowIsDark() async throws {
-            for hidesArtwork in [false, true] {
-                let defaults = UserDefaults.temporary(), model = MiniPlayerModel(player: player, isLyricsShownElsewhere: { false })
-                defaults.set(hidesArtwork, forKey: MiniPlayerSettings.hidesArtworkKey)
-                let mounted = Mounted(MiniPlayerView(model: model).defaultAppStorage(defaults), size: CGSize(width: 320, height: 320))
-                defer { mounted.close() }
-                mounted.window.appearance = NSAppearance(named: .aqua)
-                await mounted.settle(10)
-                let content = try #require(mounted.window.contentView)
-                #expect(content.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == (hidesArtwork ? .aqua : .darkAqua))
+        /// Cambia el tamaño con la ventana puesta. Los ajustes de las pruebas no avisan de sus cambios; los del sistema, sí.
+        private func resize(_ mounted: Mounted, hidesArtwork: Bool, in defaults: UserDefaults) async {
+            set(hidesArtwork, in: defaults)
+            await mounted.settle(20)
+        }
+
+        private func set(_ hidesArtwork: Bool, in defaults: UserDefaults) {
+            let key = MiniPlayerSettings.hidesArtworkKey
+            defaults.willChangeValue(forKey: key)
+            defaults.set(hidesArtwork, forKey: key)
+            defaults.didChangeValue(forKey: key)
+            NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: defaults)
+        }
+
+        /// Los colores ya resueltos, y pasando de un tamaño a otro: la apariencia de la ventana puede estar bien y lo de
+        /// dentro haberse quedado con los de antes.
+        @Test("Con la ilustración grande es oscura con cualquier apariencia, y pequeña tiene los colores del sistema", arguments: [ColorScheme.light, .dark])
+        func theLargeWindowIsDark(scheme: ColorScheme) async throws {
+            let defaults = UserDefaults.temporary(), model = MiniPlayerModel(player: player, isLyricsShownElsewhere: { false })
+            let mounted = Mounted(MiniPlayerView(model: model, system: SystemAppearance(scheme)).background(.background).defaultAppStorage(defaults), size: CGSize(width: 320, height: 320))
+            defer { mounted.close() }
+            for hidesArtwork in [true, false, true, false, true] {
+                await resize(mounted, hidesArtwork: hidesArtwork, in: defaults)
+                let isDark = mounted.window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+                #expect(isDark == (scheme == .dark || !hidesArtwork))
+                guard hidesArtwork else { continue }
+                // El título y los botones, y el fondo que tienen detrás.
+                let height = try #require(mounted.window.contentView).bounds.height
+                let lights = try mounted.lights(in: CGRect(x: 84, y: 0, width: 200, height: height)).sorted()
+                let background = lights[lights.count / 2], ink = isDark ? try #require(lights.last) : try #require(lights.first)
+                #expect(isDark ? background < 0.3 && ink > 0.7 : background > 0.9 && ink < 0.3, "fondo \(background), tinta \(ink)")
             }
+        }
+
+        @Test("Si la canción cambia con la fila pequeña, al volver a la ilustración no se ve la de antes")
+        func theOldCoverIsGoneWhenTheArtworkComesBack() async throws {
+            let defaults = UserDefaults.temporary(), images = MiniPlayerCoverTests.Images(), cover = MiniPlayerCover(load: images.load)
+            player.nowPlaying?.artwork = MiniPlayerCoverTests.spec("a", "ff0000")
+            let model = MiniPlayerModel(player: player, isLyricsShownElsewhere: { false }, cover: cover)
+            let mounted = Mounted(MiniPlayerView(model: model).defaultAppStorage(defaults), size: CGSize(width: 320, height: 320))
+            defer { mounted.close() }
+            #expect(await mounted.until { images.count == 1 })
+            images.answer(.red)
+            #expect(await mounted.until { cover.shown != nil })
+
+            await resize(mounted, hidesArtwork: true, in: defaults)
+            await resize(mounted, hidesArtwork: false, in: defaults)
+            #expect(cover.shown != nil, "la misma canción: no se pierde lo que ya había")
+
+            await resize(mounted, hidesArtwork: true, in: defaults)
+            player.nowPlaying?.artwork = MiniPlayerCoverTests.spec("b", "0000ff")
+            await mounted.settle()
+            await resize(mounted, hidesArtwork: false, in: defaults)
+            // La nueva aún no ha llegado: se ve el color que manda Apple para ella, que es lo que pinta mientras.
+            let color = try mounted.color(x: 20, y: 90)
+            #expect(color.blue > 0.8 && color.red < 0.2, "\(color)")
+            while images.count > 0 { images.answer(.blue) }
         }
 
         private func large(_ cover: MiniPlayerCover, _ look: @MainActor (Mounted) async throws -> Void) async throws {

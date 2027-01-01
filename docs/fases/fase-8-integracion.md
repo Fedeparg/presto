@@ -110,6 +110,7 @@ Comprobaciones que ya no están, y por qué: las de arrastrar y quitar en la col
 | `MiniPlayer/WindowLevelSetter.swift` | Mantener el minirreproductor delante |
 | `MiniPlayer/FullScreenButton.swift` | Que el botón verde del minirreproductor abra el reproductor a pantalla completa. Desde la [fase 10](fase-10-mini.md) |
 | `Components/MarqueeText.swift` (`MarqueeGlide`) | Mover un título que no cabe en Core Animation, sin que la app calcule cada fotograma. Desde la fase 10 |
+| `Support/SystemAppearance.swift` | Si el sistema está en claro o en oscuro, aunque la ventana del minirreproductor diga otra cosa. Desde la fase 10 |
 | `MiniPlayer/TitleBarReader.swift` | Lo que mide la barra de título, para que el contenido llegue hasta arriba. Desde la fase 10 |
 | `MiniPlayer/MiniPlayerView.swift` (`TabReader`) | Saber si el foco ha llegado con el tabulador. Desde la [fase 9](fase-9-reproductor.md) |
 | `Navigation/SidebarFoldsInPlace.swift` | Que la ventana no crezca al volver la barra lateral. Desde la fase 9 |

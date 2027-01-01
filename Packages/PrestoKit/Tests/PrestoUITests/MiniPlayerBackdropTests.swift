@@ -187,6 +187,12 @@ struct MiniPlayerCoverTests {
         images.answer(.red)
         await skipped.value
         #expect(cover.shown?.artwork?.backgroundHex == "00ff00")
+
+        // La que no ha llegado también es la de su canción.
+        cover.forget(unless: lost)
+        #expect(cover.shown != nil)
+        cover.forget(unless: red)
+        #expect(cover.shown == nil)
     }
 }
 
@@ -207,6 +213,30 @@ extension Mounted {
         return try Set((Int(region.minY)..<Int(region.maxY)).filter { y in
             try (Int(region.minX)..<Int(region.maxX)).contains { x in try abs(Self.color(of: bitmap, x: CGFloat(x), y: CGFloat(y), scale: scale).red - plain) > 0.3 }
         })
+    }
+
+    /// Lo claro que es cada punto de ahí, de 0 a 1.
+    func lights(in region: CGRect) throws -> [Double] {
+        guard let view = window.contentView, let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { throw CocoaError(.featureUnsupported) }
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        let scale = CGFloat(bitmap.pixelsWide) / view.bounds.width
+        var found: [Double] = []
+        for y in stride(from: region.minY, to: region.maxY, by: 0.5) {
+            for x in stride(from: region.minX, to: region.maxX, by: 0.5) { try found.append(Self.color(of: bitmap, x: x, y: y, scale: scale).green) }
+        }
+        return found
+    }
+
+    /// Lo más opaco que se pinta ahí, de 0 a 1.
+    func ink(in region: CGRect) throws -> Double {
+        guard let view = window.contentView, let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { throw CocoaError(.featureUnsupported) }
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        let scale = CGFloat(bitmap.pixelsWide) / view.bounds.width
+        var most = 0.0
+        for y in stride(from: region.minY, to: region.maxY, by: 0.5) {
+            for x in stride(from: region.minX, to: region.maxX, by: 0.5) { most = max(most, bitmap.colorAt(x: Int(x * scale), y: Int(y * scale))?.alphaComponent ?? 0) }
+        }
+        return most
     }
 
     private static func color(of bitmap: NSBitmapImageRep, x: CGFloat, y: CGFloat, scale: CGFloat) throws -> HexColor {

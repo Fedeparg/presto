@@ -11,13 +11,15 @@ struct MarqueeText: View {
 
     @State private var room: CGFloat = 0
     @State private var length: CGFloat = 0
-    @State private var isMoving = false
+    /// La que está en marcha. Cuál, y no solo si hay una: la línea nueva de otro texto nacería moviéndose.
+    @State private var moving: MarqueeRun?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isWindowShown) private var isWindowShown
     @Environment(\.marqueePace) private var pace
 
     var body: some View {
         let run = MarqueeRun(text: text, length: length, room: room, isAllowed: isWindowShown && !reduceMotion && !UIAutomation.disablesAnimations)
+        let isMoving = moving == run
         // La línea quieta es la que ocupa sitio, y la que se ve si cabe o si no puede moverse.
         Text(verbatim: text)
             .lineLimit(1)
@@ -30,7 +32,7 @@ struct MarqueeText: View {
             }
             .overlay(alignment: .leading) {
                 if let distance = run.distance {
-                    MarqueeGlide(distance: distance, duration: run.duration, isMoving: isMoving) {
+                    MarqueeGlide(distance: distance, duration: run.duration, isMoving: isMoving, startsAtRight: run.startsAtRight) {
                         HStack(spacing: MarqueeRun.gap) {
                             ForEach(0..<2, id: \.self) { _ in Text(verbatim: text).lineLimit(1).fixedSize() }
                         }
@@ -38,27 +40,27 @@ struct MarqueeText: View {
                     // Otro texto u otro hueco es otro movimiento: el que hubiera se va con su vista.
                     .id(run)
                     .frame(width: room)
-                    .mask { edges(isMoving: isMoving) }
+                    .mask { edges(isMoving: isMoving).scaleEffect(x: run.startsAtRight ? -1 : 1) }
                 }
             }
-            .task(id: run) { [$isMoving] in await Self.move(run, $isMoving, pace) }
+            .task(id: run) { [$moving] in await Self.move(run, $moving, pace) }
     }
 
-    private static func move(_ run: MarqueeRun, _ isMoving: Binding<Bool>, _ pace: MarqueePace) async {
-        isMoving.wrappedValue = false
+    private static func move(_ run: MarqueeRun, _ moving: Binding<MarqueeRun?>, _ pace: MarqueePace) async {
+        moving.wrappedValue = nil
         guard run.distance != nil else { return }
         for _ in 0..<MarqueeRun.laps {
             await pace.wait(MarqueeRun.rest)
             guard !Task.isCancelled else { return }
-            isMoving.wrappedValue = true
+            moving.wrappedValue = run
             await pace.wait(.seconds(run.duration))
             guard !Task.isCancelled else { return }
             // Donde ha acabado se ve lo mismo que al empezar.
-            isMoving.wrappedValue = false
+            moving.wrappedValue = nil
         }
     }
 
-    /// El borde de la izquierda solo se funde en marcha: quieta, la primera letra se ve entera.
+    /// El borde por el que empieza solo se funde en marcha: quieta, la primera letra se ve entera.
     private func edges(isMoving: Bool) -> some View {
         HStack(spacing: 0) {
             LinearGradient(colors: [.black.opacity(isMoving ? 0 : 1), .black], startPoint: .leading, endPoint: .trailing).frame(width: MarqueeRun.edge)
@@ -86,6 +88,13 @@ struct MarqueeRun: Hashable {
     /// `nil` si cabe, si aún no se ha medido o si no puede moverse.
     var distance: CGFloat? { isAllowed && room > 0 && length > room + 0.5 ? length + Self.gap : nil }
     var duration: Double { Double((distance ?? 0) / Self.speed) }
+
+    /// En árabe o en hebreo el principio está a la derecha, y se mueve hacia allí. Manda la primera letra, como para el
+    /// sistema al ordenar la línea.
+    var startsAtRight: Bool {
+        guard let first = text.unicodeScalars.first(where: \.properties.isAlphabetic)?.value else { return false }
+        return [0x0590...0x08FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFF, 0x10800...0x10FFF, 0x1E800...0x1EFFF].contains { $0.contains(first) }
+    }
 }
 
 /// Las esperas de una línea que se desplaza. Aparte para que las pruebas decidan cuándo acaban.
@@ -101,7 +110,7 @@ extension EnvironmentValues {
     @Entry var isWindowShown = true
 }
 
-/// Mueve su contenido hacia la izquierda sin volver a pintarlo.
+/// Mueve su contenido hacia la izquierda, o hacia la derecha si empieza por ahí, sin volver a pintarlo.
 ///
 /// Excepción de AppKit: una animación de SwiftUI la calcula la app en cada fotograma, y esta dura medio minuto por
 /// canción. Con Core Animation la lleva el sistema, y la app no hace nada mientras tanto.
@@ -109,12 +118,14 @@ struct MarqueeGlide<Content: View>: NSViewRepresentable {
     let distance: CGFloat
     let duration: Double
     let isMoving: Bool
+    let startsAtRight: Bool
     @ViewBuilder let content: Content
 
     func makeNSView(context: Context) -> MarqueeTrack { MarqueeTrack(NSHostingView(rootView: AnyView(content.environment(\.self, context.environment)))) }
 
     func updateNSView(_ view: MarqueeTrack, context: Context) {
         view.host.rootView = AnyView(content.environment(\.self, context.environment))
+        view.startsAtRight = startsAtRight
         view.move(isMoving ? distance : nil, duration: duration)
     }
 
@@ -128,7 +139,10 @@ struct MarqueeGlide<Content: View>: NSViewRepresentable {
 final class MarqueeTrack: NSView {
     static let key = "marquee"
     let host: NSHostingView<AnyView>
+    var startsAtRight = false { didSet { if startsAtRight != oldValue { needsLayout = true } } }
     private(set) var isMoving = false
+    /// Lo que recorre la última vuelta que se le ha pedido. Hacia la izquierda, negativo.
+    private(set) var travel: CGFloat?
 
     init(_ host: NSHostingView<AnyView>) {
         self.host = host
@@ -143,7 +157,8 @@ final class MarqueeTrack: NSView {
 
     override func layout() {
         super.layout()
-        host.frame = CGRect(x: 0, y: 0, width: host.fittingSize.width, height: bounds.height)
+        let width = host.fittingSize.width
+        host.frame = CGRect(x: startsAtRight ? bounds.width - width : 0, y: 0, width: width, height: bounds.height)
     }
 
     /// Ni los clics ni la ayuda son suyos: la ventana se arrastra también desde el texto.
@@ -157,8 +172,10 @@ final class MarqueeTrack: NSView {
         guard isMoving != (distance != nil) else { return }
         isMoving = distance != nil
         guard let distance else { return }
+        let travel = startsAtRight ? distance : -distance
+        self.travel = travel
         let animation = CABasicAnimation(keyPath: "sublayerTransform.translation.x")
-        (animation.fromValue, animation.toValue, animation.duration) = (0, -distance, duration)
+        (animation.fromValue, animation.toValue, animation.duration) = (0, travel, duration)
         animation.timingFunction = CAMediaTimingFunction(name: .linear)
         // A 30 puntos por segundo, más fotogramas no se notan.
         animation.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)

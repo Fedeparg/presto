@@ -3,6 +3,7 @@ import SwiftUI
 /// El contenido de la ventana: arriba, la ilustración o la fila pequeña; debajo, la cola o la letra.
 struct MiniPlayerView: View {
     let model: MiniPlayerModel
+    var system = SystemAppearance.shared
 
     @AppStorage(MiniPlayerSettings.hidesArtworkKey) private var hidesArtwork = false
     @AppStorage(MiniPlayerSettings.staysOnTopKey) private var staysOnTop = false
@@ -27,8 +28,9 @@ struct MiniPlayerView: View {
         .frame(width: metrics.width)
         // Con la ilustración grande toda la ventana es oscura, sea cual sea la apariencia, como en Música: sobre la
         // carátula los controles son siempre claros. Es la ventana, y no solo lo de dentro, para que lo sean también el
-        // cristal de la barra de herramientas y los menús.
-        .preferredColorScheme(MiniPlayerLayout(hidesArtwork: hidesArtwork) == .artwork ? .dark : nil)
+        // cristal de la barra de herramientas y los menús. La pequeña dice la del sistema, y no `nil`: de `.dark` a `nil`, con
+        // el sistema en claro, el fondo se aclara y el texto se queda en blanco (comprobado en macOS 27.3).
+        .preferredColorScheme(MiniPlayerLayout(hidesArtwork: hidesArtwork) == .artwork ? .dark : system.scheme)
         .task { await model.followNotices() }
         .modifier(UnderTitleBar())
         // La ventana crece hacia abajo: la ilustración no se mueve de donde está.
@@ -125,8 +127,9 @@ private struct MiniPlayerArtwork: View {
     @FocusState private var focus: MiniPlayerControl?
     /// Los controles no existen hasta que se ven: el tabulador llega antes a la ilustración, y ella los saca.
     @FocusState private var isArtworkFocused: Bool
-    /// Se está usando el tabulador: los controles siguen a la vista hasta que el ratón pase por la ventana y se vaya.
-    /// No basta con mirar `focus`: entre la ilustración y la cápsula de arriba hay paradas que no son de ninguno.
+    /// Se está usando el tabulador. No basta con mirar `focus`: entre la ilustración y la cápsula de arriba hay paradas que
+    /// no son de ningún control, y ahí se esconderían. Se apaga cuando el ratón pasa por la ventana y se va; los controles,
+    /// entonces, solo se esconden si el foco no está en uno de ellos.
     @State private var isTabbing = false
     @Environment(\.accessibilityVoiceOverEnabled) private var usesVoiceOver
     @Environment(\.accessibilitySwitchControlEnabled) private var usesSwitchControl
@@ -140,7 +143,7 @@ private struct MiniPlayerArtwork: View {
             usesAssistiveControl: usesVoiceOver || usesSwitchControl, hasContent: now != nil
         ).showsControls
         // El fondo se prepara con la carátula y no al pasar el ratón: los controles salen con él puesto.
-        let cover = model.cover.shown ?? .init(artwork: now?.artwork)
+        let cover = model.cover.shown ?? .init(requested: now?.artwork, artwork: now?.artwork)
         ArtworkView(cover.artwork, side: metrics.width, cornerRadius: 0, hasBorder: false)
             .gesture(WindowDragGesture())
             .modifier(TabReader(isFocused: $isArtworkFocused, isRevealed: isRevealed, isTabbing: $isTabbing))
@@ -273,6 +276,7 @@ private struct MiniPlayerCompact: View {
         .padding(10)
         .background { Color.clear.contentShape(.rect).gesture(WindowDragGesture()) }
         .modifier(HoverReader(isHovering: $isHovering))
+        .onChange(of: now?.artwork, initial: true) { [cover = model.cover] _, artwork in cover.forget(unless: artwork) }
         .windowButtons(isVisible: MiniPlayerReveal(
             isHovering: isHovering || UIAutomation.simulatesHover, hasFocus: focus != nil,
             usesAssistiveControl: usesVoiceOver || usesSwitchControl, hasContent: now != nil

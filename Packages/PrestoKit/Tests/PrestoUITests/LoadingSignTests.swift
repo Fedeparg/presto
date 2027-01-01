@@ -115,10 +115,10 @@ struct LoadingSignTests {
         return pixels.enumerated().filter { $0.offset % perRow < perRow / 2 }.map(\.element)
     }
 
-    @Test("En el minirreproductor grande, el título no se mueve al salir la señal ni al irse")
-    func theLargeTitleStaysStill() async throws {
+    @Test("En el minirreproductor, la señal no mueve ni tapa un título corto, tampoco con la letra ampliada", arguments: [true, false], [1, 1.1, 1.5, 2])
+    func theTitleStaysStill(isLarge: Bool, textScale: CGFloat) async throws {
         let player = PlayerBarModel(nowPlaying: Self.song("1", isLoading: false))
-        let mounted = Mounted(LargeSong(player: player).environment(\.loadingPatience, Self.none), size: CGSize(width: 272, height: 48))
+        let mounted = Mounted(Song(player: player, isLarge: isLarge).environment(\.textScale, textScale).environment(\.loadingPatience, Self.none), size: CGSize(width: 272, height: 90))
         defer { mounted.close() }
         await mounted.settle(10)
         let before = try leftHalf(mounted)
@@ -135,9 +135,10 @@ struct LoadingSignTests {
         #expect(try !spins(mounted) && leftHalf(mounted) == before)
     }
 
-    private struct LargeSong: View {
+    private struct Song: View {
         let player: PlayerBarModel
-        var body: some View { MiniPlayerText(now: player.nowPlaying, isLarge: true) }
+        let isLarge: Bool
+        var body: some View { MiniPlayerText(now: player.nowPlaying, isLarge: isLarge) }
     }
 
     @Test("Si se alarga sale la señal, y se va en cuanto suena, sin fundirse", arguments: Place.allCases)

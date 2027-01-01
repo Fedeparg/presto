@@ -27,16 +27,19 @@ Los controles salen al pasar el ratón y se van al apartarlo, como dice la guía
 - **El texto se lee sobre cualquier carátula.** Cada píxel del fondo tiene un tope de luminancia, así que el blanco de encima tiene un contraste mínimo conocido. El título y el artista pasan de 4,5:1. Los tiempos, la línea, aleatorio y repetir son del gris de Música: 5:1 sobre negro y nunca menos de 3:1. Con «Aumentar contraste» el tope es mucho más bajo y todo el texto pasa de 4,5:1. Lo comprueba una prueba con carátulas blancas, negras, de colores puros y a rayas.
 - **La carátula y el fondo de los controles cambian a la vez.** `MiniPlayerCover` espera a tener las dos cosas. Si la imagen no llega, no se queda la de la canción anterior: se ve el color que manda Apple para la nueva.
 - **La cápsula va en la barra de herramientas del sistema.** Es lo que mete los botones de la ventana hacia dentro, y el cristal es el suyo. Ese cristal toma el color de lo que tiene debajo: sobre una carátula blanca, los símbolos se quedaban en 2:1. Por eso la carátula se oscurece detrás de la cápsula, y solo ahí, mientras se ven los controles; con «Aumentar contraste», por todo lo ancho. Es la única sombra propia que hay detrás de un cristal: la regla de `Glass.swift` es no poner ninguna, y aquí manda que se lea.
-- **Con la ilustración grande la ventana es siempre oscura**, también los menús. El tamaño pequeño sigue la apariencia del sistema.
+- **Con la ilustración grande la ventana es siempre oscura**, también los menús. El tamaño pequeño sigue la apariencia del sistema, y la dice con su nombre: con `preferredColorScheme(nil)`, al venir de la grande el fondo se aclaraba y el texto se quedaba en blanco. Poner la apariencia de la ventana a mano arreglaba la fila pequeña, pero el cristal de la cápsula de la grande se quedaba en claro.
 - **El botón verde** lleva a la ventana principal con la letra a pantalla completa (o la cola, si la canción no tiene letra) y cierra el minirreproductor. Si la principal estaba cerrada, la abre. Ocupa la ventana, no el monitor: la pantalla completa de Presto es así.
 - **AirPlay tiene su sitio entre la cola y el volumen**, pero no sale hasta que `PlayerBarActions.showOutput` haga algo. En el tamaño pequeño iría en el «…».
 - **El texto da dos vueltas y se para**, y vuelve a empezar al sacar los controles o cambiar de canción: así, en reposo, no gasta. Con la ventana tapada o minimizada no se mueve. La rueda de carga sale encima del final de la línea, sin quitarle ancho: si se lo quitara, el texto volvería a empezar al salir y al irse.
-- **El tabulador saca los controles y va al primero.** Siguen a la vista hasta que el ratón pase por la ventana y se vaya. Mirar solo si el foco está en un control no basta: entre la ilustración y la cápsula hay paradas que no son de ninguno, y ahí se escondían.
+- **El tabulador saca los controles y va al primero.** Mirar solo si el foco está en un control no basta: entre la ilustración y la cápsula hay paradas que no son de ninguno, y ahí se escondían. Por eso se recuerda que se está usando el tabulador, hasta que el ratón pasa por la ventana y se va. Entonces los controles se esconden, salvo que el foco siga en uno de ellos.
+- **Un título en árabe o en hebreo que no cabe** empieza por la derecha y se mueve hacia allí. Manda la primera letra del texto.
+- **Si la canción cambia con la fila pequeña**, la carátula preparada para la grande se olvida: al volver se ve el color de la nueva hasta que llega, y nunca la de antes.
 
 ## Excepciones de AppKit
 
 - **`MiniPlayer/FullScreenButton.swift`** cambia lo que hace el botón verde. SwiftUI no tiene con qué. En una ventana de tamaño fijo el sistema no deja encenderlo, así que le añade el estilo `resizable`; el tamaño sigue fijo porque el mínimo y el máximo son iguales.
 - **`MiniPlayer/TitleBarReader.swift`** lee de la ventana lo que mide la barra de título, que hay que descontar para que el contenido llegue arriba. Antes se leía de `safeAreaInsets`. Esa lectura depende de dónde esté la vista, y SwiftUI la centra mientras ajusta la ventana: cada medida daba otra. Con la barra de 52 puntos, al volver del 110 al 100 % de texto, la app se quedó colgada en la autoprueba.
+- **`Support/SystemAppearance.swift`** dice si el sistema está en claro o en oscuro. Dentro de una ventana, `colorScheme` es el de la ventana, y el minirreproductor necesita el otro.
 - **`Components/MarqueeText.swift`** (`MarqueeGlide`) mueve el texto con Core Animation. Con una animación de SwiftUI, la app calcula cada fotograma; así lo hace el sistema y la app no trabaja. Es lo mismo que ya hace `EqualizerIcon`. Las cifras están en «Medidas».
 
 ## Accesibilidad
@@ -91,6 +94,7 @@ Con la canción sonando y el texto parado se repinta solo el progreso, una vez p
 - Las manchas claras se ven algo más apagadas que en Música, donde detrás del título llegan a 2:1 con el blanco. Aquí no bajan de 4,5:1.
 - **Ventana › Zoom abre también la pantalla completa**, igual que el botón verde. El sistema ejecuta esa orden pulsando el botón, y a quien lo atiende le llega lo mismo en los dos casos. Distinguirlos pediría adivinar por el último evento de la app, y entonces dejaría de funcionar pulsarlo con VoiceOver.
 - El menú «…» es el que había; lo ordena otra rama.
+- Un título en árabe o en hebreo que sí cabe, o en dos líneas con la letra ampliada, se queda a la izquierda. Y la señal de carga, que sale a la derecha, tapa un momento el principio del que no cabe.
 - No se sabe cuántas vueltas da el texto en Música, ni a qué velocidad.
 
 ## Sin comprobar
@@ -104,8 +108,9 @@ Con la canción sonando y el texto parado se repinta solo el progreso, una vez p
 
 ## Pruebas
 
-- `swift test` entero: 2313 pruebas, todas pasan.
-- Autoprueba `mini`, con la app delante: sin fallos. Sigue el foco del tabulador control a control, por la API de accesibilidad: pasa por los once. También mira que el título lo mueva el sistema, que no se mueva tapado y que la ventana grande sea oscura con el sistema en claro.
+- `swift test` entero: 2317 pruebas, todas pasan.
+- Autoprueba `mini`, con la app delante: sin fallos. Sigue el foco del tabulador control a control, por la API de accesibilidad: pasa por los once. También mira que el título lo mueva el sistema, que no se mueva tapado y que el siguiente salga parado.
+- **Los colores se miran en la imagen de la ventana**, no en su apariencia, que era la buena con el texto en blanco sobre blanco. Pasa de un tamaño a otro en los dos sentidos, con el sistema en claro y en oscuro, y cambiándolo con cada tamaño puesto. La prueba de `swift test` también mira lo pintado, con una apariencia del sistema fingida; el fallo tal como se veía solo se ha reproducido en la autoprueba.
 - Autoprueba `player`, en segundo plano: sin fallos. Con las carátulas dibujadas (`PRESTO_PREVIEW_ARTWORK=generated`) fallan diez pasos; no se ha investigado, pero sin esa opción no falla ninguno.
-- Diez cambios de esta rama quitados a la vez: falla la prueba de cada uno.
+- Diez cambios de esta rama quitados a la vez: falla la prueba de cada uno. Lo mismo con los cinco arreglos de la segunda revisión.
 - **En la ventana de una prueba, que no se enseña,** el tabulador no pasa de un control a otro y Core Animation no guarda las animaciones. Por eso esas dos cosas solo las cubre la autoprueba, y la primera, solo con la app delante.
