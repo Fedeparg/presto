@@ -63,8 +63,8 @@ struct DetailPageMountedTests {
         #expect(window.elements.filter { $0.label == text || $0.value == text }.count == 1, "la copia con la que se mide no se lee")
     }
 
-    /// El texto va con el color de la página, que en claro puede ser oscuro: al revés no se leería. Y lo que lleva
-    /// color propio, la estrella y las barritas, también se tiene que ver.
+    /// El texto va con el color de la página, que en claro puede ser oscuro: al revés no se leería. Y las barritas,
+    /// que llevan color propio, también se tienen que ver.
     @Test(arguments: [("f16e70", true, false), ("f16e70", false, true), ("2f0d16", false, false)])
     func elTextoSeLeeSobreElColor(cover: String, isWindowDark: Bool, isTextBlack: Bool) async throws {
         let source = RecordingSource(), route = Route.album(id: "7", library: false), size = CGSize(width: 700, height: 600)
@@ -81,8 +81,8 @@ struct DetailPageMountedTests {
         let pixels = try window.pixels()
         let black = pixels.count { max($0.red, $0.green, $0.blue) < 0.2 }, white = pixels.count { min($0.red, $0.green, $0.blue) > 0.8 }
         #expect(isTextBlack ? black > 100 && black > 20 * white : white > 100, "\(black) puntos negros y \(white) blancos")
-        // El amarillo se ve en el oscuro, y sobre el coral no hay ninguno.
-        #expect(pixels.contains { $0.red > 0.85 && $0.green > 0.7 && $0.blue < 0.35 } == !isTextBlack)
+        // La estrella va gris, como en Música: amarillo no hay en ningún sitio.
+        #expect(!pixels.contains { $0.red > 0.85 && $0.green > 0.7 && $0.blue < 0.35 })
         let bar = try #require(window.views(EqualizerView.self).first?.layer?.sublayers?.first?.backgroundColor.flatMap(NSColor.init(cgColor:))?.usingColorSpace(.sRGB))
         let shown = HexColor(red: bar.redComponent, green: bar.greenComponent, blue: bar.blueComponent)
         #expect(shown.contrast(with: try #require(CoverPalette(HexColor(cover), in: isWindowDark ? .dark : .light)).background) >= 3, "\(shown)")
