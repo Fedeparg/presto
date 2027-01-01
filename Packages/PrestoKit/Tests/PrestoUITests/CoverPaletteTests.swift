@@ -1,13 +1,22 @@
+import AppKit
 import SwiftUI
 import Testing
 @testable import PrestoUI
 
 @Suite("El color de una página")
+@MainActor
 struct CoverPaletteTests {
     /// Colores que da Apple con carátulas de verdad: oscuros, medios, claros y casi grises.
     static let covers = ["673e0f", "2f0d16", "8e211d", "5e3530", "1a68c1", "2f2369", "c28145", "436989", "f16e70", "eda8b0", "5b3c75", "497894", "ffe14d", "00ff66", "e0f0ff"]
     /// Los que no llegan a parecer un color.
     static let grays = ["000000", "ffffff", "808080", "31332d", "484e4e", "242630", "928f84", "c8b3b1"]
+
+    /// Lo que se pinta en el primer píxel.
+    @MainActor private func shown(_ view: some View) throws -> HexColor {
+        let image = try #require(ImageRenderer(content: view).cgImage)
+        let color = try #require(NSBitmapImageRep(cgImage: image).colorAt(x: 1, y: 1)?.usingColorSpace(.sRGB))
+        return HexColor(red: color.redComponent, green: color.greenComponent, blue: color.blueComponent)
+    }
 
     private func vividness(_ color: HexColor) -> Double { hypot(color.oklab.a, color.oklab.b) }
 
@@ -77,15 +86,28 @@ struct CoverPaletteTests {
     /// Lo que mide la barra lateral en claro sobre una página oscura, con el cristal a la mitad.
     @Test func losColoresVivosSeLeenEnElCristalTeñido() throws {
         var environment = EnvironmentValues()
-        environment.isOnTintedGlass = true
+        (environment.isOnTintedGlass, environment.isOverDarkPage) = (true, true)
         for glass in ["8694c3", "b689a7", "88a2ab", "829db1", "919090"] {
             let behind = try #require(HexColor(glass))
-            for color in [Color.blue, .purple, .pink, .red, .orange, .yellow, .green, .gray] {
-                #expect(HexColor(GlassInk(color: color).resolve(in: environment), in: environment).contrast(with: behind) >= 3, "\(color) en \(glass)")
-            }
-            #expect(HexColor(GlassInk(color: .red, brightest: 0.018).resolve(in: environment), in: environment).contrast(with: behind) >= 4.5, "«Borrar» en \(glass)")
+            #expect(HexColor(GlassInk(color: .red, isText: true).resolve(in: environment), in: environment).contrast(with: behind) >= 4.5, "«Borrar» en \(glass)")
         }
+        // El azul de Música, medido en una captura: 0055d1 sobre un álbum oscuro y sin tocar sobre uno claro.
+        let blue = Color(red: 0, green: 0x7a / 255, blue: 1), icon = HexColor(GlassInk(color: blue).resolve(in: environment), in: environment)
+        for (one, other) in [(icon.red, 0), (icon.green, 0x55), (icon.blue, 0xd1)] { #expect(abs(one * 255 - Double(other)) <= 6, "\(icon)") }
+        environment.isOverDarkPage = false
+        #expect(GlassInk(color: blue).resolve(in: environment) == blue && GlassInk(color: .red, isText: true).resolve(in: environment) != .red)
         environment.isOnTintedGlass = false
-        #expect(GlassInk(color: .red).resolve(in: environment) == .red)
+        #expect(GlassInk(color: .red, isText: true).resolve(in: environment) == .red)
+    }
+
+    /// Música usa el de énfasis tal cual: 0070f4 en claro.
+    @Test func loElegidoSeLeeSobreUnaPáginaConColor() throws {
+        for scheme in [ColorScheme.light, .dark] {
+            var environment = EnvironmentValues()
+            environment.colorScheme = scheme
+            environment.coverPalette = CoverPalette(HexColor("ffffff"), in: scheme)
+            let view = Rectangle().fill(SelectionInk.fill).frame(width: 4, height: 4).environment(\.coverPalette, environment.coverPalette).environment(\.colorScheme, scheme)
+            #expect(HexColor.white.contrast(with: try shown(view)) >= 4.45)
+        }
     }
 }

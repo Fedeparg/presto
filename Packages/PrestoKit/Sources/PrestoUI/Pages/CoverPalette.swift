@@ -155,15 +155,19 @@ private struct MatchesCurrentPage: ViewModifier {
     }
 }
 
-/// Un color vivo, oscurecido si va en un cristal claro con un color debajo. El cristal se queda en un tono medio, y sobre
-/// él el azul del sistema no pasaba de 1,5:1.
+/// Un color vivo en un cristal claro con el de la página debajo. Sobre un álbum oscuro el cristal se queda en un tono
+/// medio, y ahí Música oscurece el azul hasta 0055d1; sobre uno claro lo deja como es.
 struct GlassInk: ShapeStyle {
     var color = Color.accentColor
-    /// La luminancia que no pasa: la de un icono a 3:1. Un texto necesita 0,018 para 4,5:1.
-    var brightest = 0.055
+    /// Un texto se oscurece siempre, hasta que se lee a 4,5:1. Los iconos llevan su nombre al lado o su sitio fijo.
+    var isText = false
+
+    /// Las luminancias que no pasan: la de 0055d1 y la que pide un texto.
+    private static let icon = 0.11, text = 0.018
 
     func resolve(in environment: EnvironmentValues) -> Color {
-        environment.isOnTintedGlass ? HexColor(color, in: environment).dimmed(to: brightest).color : color
+        guard environment.isOnTintedGlass, isText || environment.isOverDarkPage else { return color }
+        return HexColor(color, in: environment).dimmed(to: isText ? Self.text : Self.icon).color
     }
 }
 
@@ -174,7 +178,8 @@ private struct FloatsOverPage: ViewModifier {
     @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
-        content.environment(\.isOnTintedGlass, scheme == .light && page.isColored(in: scheme, contrast: contrast))
+        let palette = scheme == .light && contrast == .standard ? page.coverPalette(in: scheme) : nil
+        content.environment(\.isOnTintedGlass, palette != nil).environment(\.isOverDarkPage, palette?.scheme == .dark)
     }
 }
 
@@ -184,6 +189,8 @@ extension EnvironmentValues {
     /// Va en un cristal claro con el color de la página debajo, que queda en un tono medio: un texto en el
     /// color de énfasis no se lee.
     @Entry var isOnTintedGlass = false
+    /// Y ese color es oscuro.
+    @Entry var isOverDarkPage = false
     /// El modo de la ventana, para lo que se abre desde una página teñida y no va sobre su color.
     @Entry var windowColorScheme = ColorScheme.light
 }

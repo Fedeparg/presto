@@ -7,6 +7,9 @@ import SwiftUI
 /// cualquier lista del Mac dónde van a parar las teclas. SwiftUI solo los da dentro de `List`, y estas filas no
 /// lo son (ver `TrackRowView`): se piden por su nombre a AppKit, que los cambia con el color de énfasis, el modo
 /// oscuro y «Aumentar contraste». `Color.accentColor` con texto blanco no llegaba a 4,5:1 con casi ninguno.
+///
+/// Sobre el color de una carátula, el de énfasis, como en Música, que solo allí deja el del sistema; oscurecido lo justo
+/// para que el texto blanco llegue a 4,5:1.
 enum SelectionInk: ShapeStyle {
     /// El fondo.
     case fill
@@ -20,14 +23,17 @@ enum SelectionInk: ShapeStyle {
     func resolve(in environment: EnvironmentValues) -> AnyShapeStyle {
         let isEmphasized = environment.isSelectionEmphasized
         switch self {
+        case .fill where isEmphasized && environment.coverPalette != nil: return AnyShapeStyle(HexColor(.accentColor, in: environment).dimmed(to: Self.brightest).color)
         case .fill: return AnyShapeStyle(Color(nsColor: isEmphasized ? .selectedContentBackgroundColor : .unemphasizedSelectedContentBackgroundColor))
         case .stripe: return AnyShapeStyle(Color(nsColor: .alternatingContentBackgroundColors[1]))
         case .main: return isEmphasized ? AnyShapeStyle(Self.text) : AnyShapeStyle(.primary)
-        case .detail: return isEmphasized ? AnyShapeStyle(Self.text.opacity(environment.colorSchemeContrast == .increased ? 1 : 0.85)) : AnyShapeStyle(.secondary)
+        case .detail: return isEmphasized ? AnyShapeStyle(Self.text.opacity(environment.colorSchemeContrast == .increased || environment.coverPalette != nil ? 1 : 0.85)) : AnyShapeStyle(.secondary)
         }
     }
 
     private static let text = Color(nsColor: .alternateSelectedControlTextColor)
+    /// La luminancia con la que el blanco llega a 4,5:1.
+    private static let brightest = 1.05 / 4.5 - 0.05
 }
 
 /// El texto secundario de la página, que sobre el color de una carátula cubre más que el del sistema.
