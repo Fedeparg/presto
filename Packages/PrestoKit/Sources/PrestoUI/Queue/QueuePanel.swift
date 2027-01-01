@@ -237,6 +237,7 @@ private struct QueueList: View {
                 if player.queue.upcoming.isEmpty { updateHeader() }
             }
         }
+        .steadyDragRegion()
         .overlay {
             if queue.upcoming.isEmpty, queue.history.isEmpty {
                 Text(verbatim: L10n.queueEmpty.text).prestoFont(.body).foregroundStyle(.secondary)

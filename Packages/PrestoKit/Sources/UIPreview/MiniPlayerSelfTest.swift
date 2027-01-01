@@ -417,6 +417,9 @@ enum MiniPlayerSelfTest {
         mini?.orderBack(nil)
     }
 
+    /// Lo abre o lo cierra, para otras partes de la prueba.
+    static func toggle() async { await choose(item(.option)) }
+
     private static func menuItem(_ matches: (NSMenuItem) -> Bool) -> NSMenuItem? {
         for menu in NSApp.mainMenu?.items.compactMap(\.submenu) ?? [] {
             menu.delegate?.menuNeedsUpdate?(menu)

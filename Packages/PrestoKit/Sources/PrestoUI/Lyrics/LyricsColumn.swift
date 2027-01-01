@@ -62,6 +62,7 @@ struct LyricsContent: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .steadyDragRegion()
         .onChange(of: model.entryID, initial: true) { root.lyricsAppeared(state) }
         .onChange(of: state.isReady) { root.lyricsAppeared(state) }
     }
