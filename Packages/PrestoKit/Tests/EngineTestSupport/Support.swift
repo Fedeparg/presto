@@ -39,6 +39,10 @@ final class FakeBackend: PlayerBackend {
     var repeatsCurrent = false
     var loadDelay = Duration.milliseconds(20)
     var playError: (any Error)?
+    /// Cuántas colas más no reconocerá el sistema al prepararlas, como el de verdad: contesta con un error, pero se queda con la
+    /// canción cargada.
+    var mismatches = 0
+    static let mismatch = NSError(domain: "MPMusicPlayerControllerErrorDomain", code: 6, userInfo: [NSDebugDescriptionErrorKey: "Prepare queue failed with unexpected start item"])
     /// Pistas que fallan al ponerlas a sonar.
     var refused: Set<String> = []
     var problem: PlayerError?
@@ -65,9 +69,23 @@ final class FakeBackend: PlayerBackend {
     /// - Parameter clock: el mismo que use el motor. Sin él, tiempo real.
     init(clock: ManualClock? = nil) { self.clock = clock?.engineClock ?? EngineClock() }
 
-    var isPlaying: Bool { startedAt != nil }
-    var entryCount: Int { entries.count }
-    var entryNames: [(id: String?, title: String)] { entries.map { ($0.id, $0.title) } }
+    /// Lo que sigue diciendo que suena, por la canción de antes, después de ponerle una cola nueva.
+    var staleTime = Duration.zero
+    private var staleUntil: ContinuousClock.Instant?
+    /// Lo que tarda en contestar por la cuenta.
+    var problemDelay = Duration.zero
+    /// Lo que tarda en enseñar las de alrededor de una cola nueva. Solo vale empezando por la primera.
+    var neighborsDelay = Duration.zero
+    private var hidesNeighborsUntil: ContinuousClock.Instant?
+
+    var isPlaying: Bool { startedAt != nil || staleUntil.map { clock.now < $0 } ?? false }
+    var entryCount: Int { entryNames.count }
+    var entryNames: [(id: String?, title: String)] {
+        let shown = hidesNeighborsUntil.map { clock.now < $0 } ?? false ? entries.prefix(1) : entries[...]
+        return shown.map { replacements[$0.id] ?? ($0.id, $0.title) }
+    }
+    /// Pistas que el sistema enseña con otro número y otro título: Apple cambia unas versiones por otras.
+    var replacements: [String: (id: String?, title: String)] = [:]
     /// Pistas que el servicio no reconoce: las quita de su cola al poco de recibirlas.
     var unknown: Set<String> = []
     var time: TimeInterval {
@@ -114,6 +132,8 @@ final class FakeBackend: PlayerBackend {
         log.append("cola " + tracks.map(\.id).joined())
         entries = tracks
         hasLostQueue = false
+        staleUntil = startedAt != nil && staleTime > .zero ? clock.now + staleTime : nil
+        hidesNeighborsUntil = neighborsDelay > .zero ? clock.now + neighborsDelay : nil
         move(to: index, playing: false)
         rejectUnknown()
     }
@@ -144,12 +164,20 @@ final class FakeBackend: PlayerBackend {
     func prepare() async throws {
         log.append("preparar")
         try await clock.sleep(for: loadDelay)
+        try failIfMismatched()
         if let playError { throw playError }
         if let currentIndex, refused.contains(entries[currentIndex].id) { throw Refused() }
     }
 
+    private func failIfMismatched() throws {
+        guard mismatches > 0 else { return }
+        mismatches -= 1
+        throw Self.mismatch
+    }
+
     func play() async throws {
         log.append("play")
+        try failIfMismatched()
         if let playError { throw playError }
         if let currentIndex, refused.contains(entries[currentIndex].id) { throw Refused() }
         guard startedAt == nil, !neverSounds else { return }
@@ -163,6 +191,7 @@ final class FakeBackend: PlayerBackend {
         log.append("pausa")
         offset = elapsed
         startedAt = nil
+        staleUntil = nil
         onChange?()
     }
 
@@ -175,7 +204,10 @@ final class FakeBackend: PlayerBackend {
         log.append("fundido " + (seconds.map { $0 == $0.rounded() ? "\(Int($0))" : "\($0)" } ?? "no"))
         crossfades.append(seconds)
     }
-    func accountProblem() async -> PlayerError? { problem }
+    func accountProblem() async -> PlayerError? {
+        if problemDelay > .zero { try? await clock.sleep(for: problemDelay) }
+        return problem
+    }
 
     /// La pista llega sola a su final.
     func reachEnd() {

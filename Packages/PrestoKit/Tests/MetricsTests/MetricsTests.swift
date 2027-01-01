@@ -18,6 +18,15 @@ import Testing
         #expect(sample.detail == "detalle · extra")
     }
 
+    /// Los fallos no se pierden entre las medidas: el panel los enseña aunque se siga usando la app.
+    @Test func failuresOutliveTheMeasurements() {
+        Metrics.failure("prueba.fallo", "detalle")
+        #expect(Metrics.recent.contains { $0.name == "prueba.fallo" })
+        for _ in 0..<400 { Metrics.event("prueba.relleno") }
+        #expect(!Metrics.recent.contains { $0.name == "prueba.fallo" })
+        #expect(Metrics.failures.contains { $0.name == "prueba.fallo" && $0.detail == "detalle" })
+    }
+
     @Test func cpuTimeOfTheSameThread() throws {
         Metrics.begin("prueba.cpu").end()
         #expect(try #require(try last("prueba.cpu").cpuMilliseconds) >= 0)

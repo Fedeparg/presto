@@ -89,6 +89,7 @@
 "debug.audio" = "Audio process";
 "debug.total" = "Total";
 "debug.noSamples" = "No measurements yet";
+"debug.failures" = "Playback Failures";
 
 "notice.albumNotFound" = "This song’s album couldn’t be opened.";
 "notice.artistNotFound" = "This song’s artist couldn’t be opened.";

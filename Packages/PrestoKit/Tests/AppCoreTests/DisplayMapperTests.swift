@@ -262,6 +262,22 @@ import Testing
         #expect(!ErrorText.describe(RecipeError.notFound).isEmpty)
     }
 
+    /// Cada fallo del reproductor dice su causa cuando se sabe, y en los dos idiomas.
+    @Test func playbackFailuresSayWhy() throws {
+        let messages: [(PlayerError, String)] = [
+            (.offline, "error.offline"), (.deviceLimit, "error.deviceLimit"), (.notPlayable(title: ""), "error.unavailable"), (.notLoaded(title: ""), "error.notLoaded"),
+            (.timedOut(title: ""), "error.playbackTimeout"), (.serviceInterrupted, "error.audioService"), (.notPrepared(title: ""), "error.playback"),
+            (.framework(domain: "", code: 0, message: ""), "error.playback"), (.notAuthorized, "error.access"), (.noSubscription, "error.subscription")
+        ]
+        for (error, key) in messages {
+            #expect(ErrorText.key(for: error) == key)
+            for language in ["en", "es"] {
+                let bundle = try #require(Bundle.module.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:)))
+                #expect(bundle.localizedString(forKey: key, value: "¿?", table: nil) != "¿?", "Falta «\(key)» en \(language)")
+            }
+        }
+    }
+
     /// Reintentar no arregla una sesión cerrada ni un permiso que falta: se ofrece ir a donde se arregla.
     @Test func saysWhereToFixIt() {
         func fix(_ error: any Error) -> PageErrorFix? { PageState(content: nil, failure: error).errorFix }

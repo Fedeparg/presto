@@ -438,6 +438,21 @@ struct LivePagePlaybackTests {
         #expect(bar.nowPlaying?.isPlaying == false && bar.nowPlaying?.trackIDs.first == "11")
     }
 
+    @Test("Si puede ser la cuenta sonando en otro sitio, solo se prueba una más; si no, todas")
+    func fewTriesWhenTheAccountMayBeBusy() async {
+        for (error, tries) in [(PlayerError.notLoaded(title: ""), 2), (.timedOut(title: ""), 2), (.notPlayable(title: ""), 4)] {
+            let messages = messages()
+            backend.playError = error
+            backend.clearLog()
+            let others = (1...3).map { MediaCard(id: "top-songs:\($0)", title: "Ana", playable: .tracks([TrackRow(id: "\($0)1", title: "Una", artist: "Ana")])) }
+            source.play(Self.station, orElse: others)
+            await wait("avisa") { !messages.all.isEmpty }
+            await clock.advance(milliseconds: 3000)
+            #expect(backend.log.count { $0.hasPrefix("cola") } == tries)
+            #expect(messages.all == [ErrorText.describe(error)])
+        }
+    }
+
     @Test("Sin suscripción no se prueba lo demás: se dice por qué")
     func artistWithoutSubscription() async {
         let messages = messages()

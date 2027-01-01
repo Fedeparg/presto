@@ -57,6 +57,7 @@ Un documento por fase. Cada uno cuenta qué se quería conseguir, qué se decidi
 | 10. La carátula que seguía cargando con la canción sonando | `trabajo/fase-10-caratula` | [fase-10-caratula.md](fase-10-caratula.md) |
 | 10. Mezcla de tu biblioteca | `trabajo/fase-10-genius` | [fase-10-mezcla.md](fase-10-mezcla.md) |
 | Experimento descartado: páginas vivas | `experimento/fase-6-paginas-vivas` | [experimento-paginas-vivas.md](experimento-paginas-vivas.md) |
+| 10. «No se ha podido reproducir» | `trabajo/fase-10-errores` | [fase-10-errores.md](fase-10-errores.md) |
 
 Las cifras de velocidad y memoria tras cada cambio están en [../MEDICIONES.md](../MEDICIONES.md).
 

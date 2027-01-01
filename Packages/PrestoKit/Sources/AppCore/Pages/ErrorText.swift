@@ -43,7 +43,13 @@ enum ErrorText {
             switch error {
             case .notAuthorized: return "error.access"
             case .noSubscription: return "error.subscription"
-            case .notPlayable, .timedOut, .serviceInterrupted, .framework: return "error.playback"
+            case .offline: return "error.offline"
+            case .deviceLimit: return "error.deviceLimit"
+            case .notPlayable: return "error.unavailable"
+            case .notLoaded: return "error.notLoaded"
+            case .timedOut: return "error.playbackTimeout"
+            case .serviceInterrupted: return "error.audioService"
+            case .notPrepared, .framework: return "error.playback"
             }
         case is URLError:
             return "error.offline"

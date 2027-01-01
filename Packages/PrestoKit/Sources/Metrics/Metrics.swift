@@ -58,6 +58,8 @@ public enum Metrics {
 
     static let signposter = OSSignposter(subsystem: "app.presto.Presto", category: .pointsOfInterest)
     private static let buffer = OSAllocatedUnfairLock(initialState: Buffer(capacity: 300))
+    /// Los fallos, además, aparte: entre las medidas los empujaría fuera lo que se mide al seguir usando la app.
+    private static let failureBuffer = OSAllocatedUnfairLock(initialState: Buffer(capacity: 20))
 
     public static func begin(_ name: StaticString, _ detail: String = "") -> Interval {
         let state = signposter.beginInterval(name, id: signposter.makeSignpostID())
@@ -87,8 +89,20 @@ public enum Metrics {
         record(name: "\(name)", detail: detail, milliseconds: 0)
     }
 
+    /// Algo que ha salido mal. `detail` se enseña en el panel tal cual: sin títulos ni datos de la cuenta.
+    public static func failure(_ name: StaticString, _ detail: String) {
+        event(name, detail)
+        failureBuffer.withLock { $0.append(name: "\(name)", detail: detail, milliseconds: 0, cpuMilliseconds: nil) }
+    }
+
+    /// Los últimos fallos, del más antiguo al más reciente.
+    public static var failures: [Sample] { failureBuffer.withLock { $0.samples } }
+
     /// Últimas medidas, de la más antigua a la más reciente.
     public static var recent: [Sample] { buffer.withLock { $0.samples } }
 
-    public static func reset() { buffer.withLock { $0.removeAll() } }
+    public static func reset() {
+        buffer.withLock { $0.removeAll() }
+        failureBuffer.withLock { $0.removeAll() }
+    }
 }

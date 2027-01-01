@@ -68,8 +68,9 @@ public final class PlayerCoordinator {
     /// Se han puesto canciones en la cola sin que empiecen a sonar: cuántas, y si van a continuación. Lo que suena ya se oye.
     var onEnqueue: (@MainActor (Int, Bool) -> Void)?
     /// Qué probar si lo último que se ha puesto no llega a sonar. Devuelve `false` si no queda nada.
-    /// Deja de valer en cuanto suena o el usuario da otra orden.
-    var fallback: (@MainActor () -> Bool)?
+    /// Deja de valer en cuanto suena o el usuario da otra orden. Con `true`, lo que pruebe será lo último: si tampoco
+    /// suena, no queda nada.
+    var fallback: (@MainActor (_ isLast: Bool) -> Bool)?
     /// Los fallos del motor de los que ya se ha avisado.
     private var reportedFailures = 0
     /// La última lectura de la posición que se ha mirado (`PlayerEngine.readingCount`).
@@ -693,10 +694,13 @@ public final class PlayerCoordinator {
         guard engine.failureCount != reportedFailures else { return }
         reportedFailures = engine.failureCount
         guard let error = engine.lastError else { return }
-        // Sin permiso o sin suscripción tampoco sonaría lo demás.
-        if error != .notAuthorized, error != .noSubscription, let next = fallback {
+        // Con estos no sonaría nada, y con la cuenta sonando en otro sitio insistir lo empeora.
+        if ![.notAuthorized, .noSubscription, .offline, .deviceLimit].contains(error), let next = fallback {
             fallback = nil
-            if next() { return }
+            // Estos dos pueden ser también eso mismo, sin decirlo, o que Apple haya retirado la primera: se prueba una
+            // más y ya está.
+            let isDoubtful = switch error { case .notLoaded, .timedOut: true; default: false }
+            if next(isDoubtful) { return }
         }
         onError?(error)
     }
@@ -763,7 +767,7 @@ public final class PlayerCoordinator {
             now.isPlaying = false
             // Con la lista acabada o tras un fallo, el motor pone una cola nueva al reanudar: hay que cargarla otra vez,
             // aunque sea la misma canción.
-            if shown == nil || engine.status == .stopped || engine.lastError != nil { unheard = now.id }
+            if shown == nil || engine.status == .stopped || engine.needsNewQueue { unheard = now.id }
             // Recién acabada la lista se enseña la primera, desde el principio. Si solo hay una, es la que ya estaba.
             if let shown, engine.status != .stopped || lastStatus == .stopped {
                 let wasRunning = shown.isPlaying && !shown.isLoading

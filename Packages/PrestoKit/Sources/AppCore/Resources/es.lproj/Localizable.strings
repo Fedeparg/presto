@@ -45,6 +45,10 @@
 "error.notFound" = "Este contenido ya no está disponible.";
 "error.generic" = "Apple Music no ha respondido como se esperaba.";
 "error.playback" = "No se ha podido reproducir. Vuelve a intentarlo dentro de un momento.";
+"error.unavailable" = "Apple Music no ofrece esto para reproducir. Puede que lo hayan retirado o que no esté disponible en tu país.";
+"error.notLoaded" = "Apple Music no ha entregado el audio. Si ya suena con esta cuenta en otro dispositivo o en otra app, páralo allí. Si no, puede que ya no esté disponible.";
+"error.playbackTimeout" = "Ha tardado demasiado en empezar. Comprueba la conexión y que Apple Music no esté sonando en otro dispositivo, y vuelve a intentarlo.";
+"error.audioService" = "El servicio de audio de macOS se ha cerrado. Vuelve a reproducirlo para seguir.";
 "mix.title" = "Mezcla de tu biblioteca";
 "mix.empty" = "Aún no hay canciones en tu biblioteca con las que hacer una mezcla.";
 "error.incomplete" = "Faltan canciones: no se ha podido cargar la lista entera.";

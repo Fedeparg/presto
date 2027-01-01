@@ -55,9 +55,30 @@ struct PlayableTrackTests {
     @Test func erroresDelFramework() {
         let interrupted = NSError(domain: PlayerError.playerDomain, code: 2)
         #expect(PlayerError.isInterruption(interrupted))
-        #expect(PlayerError(NSError(domain: PlayerError.playerDomain, code: 6), title: "X") == .notPlayable(title: "X"))
+        #expect(PlayerError(NSError(domain: PlayerError.playerDomain, code: 1), title: "X") == .notPlayable(title: "X"))
         #expect(!PlayerError.isInterruption(NSError(domain: PlayerError.playerDomain, code: 6)))
         #expect(PlayerError(PlayerError.noSubscription, title: "X") == .noSubscription)
+    }
+
+    /// Los dos con el código 6. El segundo es el que da el sistema con la cuenta sonando en otro dispositivo: no se repite.
+    @Test func elCodigo6SonDosFallos() {
+        func error(_ text: String?) -> PlayerError {
+            PlayerError(NSError(domain: PlayerError.playerDomain, code: 6, userInfo: text.map { [NSDebugDescriptionErrorKey: $0] } ?? [:]), title: "X")
+        }
+        #expect(error("Prepare queue failed with unexpected start item") == .notPrepared(title: "X"))
+        #expect(error("Prepare queue failed with unexpected start item").isTransient)
+        for text in ["Failed to prepare to play", nil] { #expect(error(text) == .notLoaded(title: "X") && !error(text).isTransient) }
+    }
+
+    /// Si Apple lo cuenta, viene dentro de otros errores.
+    @Test func laCausaSeBuscaDentroDelError() {
+        func wrapped(_ domain: String, _ code: Int) -> PlayerError {
+            let inner = NSError(domain: "MPCError", code: 54, userInfo: [NSUnderlyingErrorKey: NSError(domain: domain, code: code)])
+            return PlayerError(NSError(domain: PlayerError.playerDomain, code: 6, userInfo: [NSUnderlyingErrorKey: inner]), title: "X")
+        }
+        #expect(wrapped("ICStoreServerError", 3062) == .deviceLimit && !wrapped("ICStoreServerError", 3062).isTransient)
+        #expect(wrapped(NSURLErrorDomain, NSURLErrorNotConnectedToInternet) == .offline)
+        #expect(wrapped(NSURLErrorDomain, NSURLErrorBadServerResponse) == .notLoaded(title: "X"))
     }
 
     @Test @MainActor func volumenSinObjetoInternoNoHaceNada() {

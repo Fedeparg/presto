@@ -524,6 +524,20 @@ struct PlayerCoordinatorTests {
         try await expectSilentUntilItSounds(at: 0)
     }
 
+    @Test("Si macOS cierra el servicio de audio en pausa, no avisa y al reanudar tampoco avanza hasta que suena")
+    func serviceClosedWhilePaused() async throws {
+        play("A", in: "AB")
+        await settle(5000)
+        bar.actions.togglePlayPause?()
+        await settle()
+        let shown = try #require(bar.nowPlaying)
+        #expect(!shown.isPlaying && shown.position > 4)
+        backend.crash()
+        await settle()
+        #expect(engine.lastError == nil)
+        try await expectSilentUntilItSounds(at: shown.position)
+    }
+
     @Test("Si se cae el servicio de audio a media canción, al reanudar no avanza hasta que suena")
     func serviceCrash() async throws {
         play("A", in: "AB")
@@ -767,7 +781,7 @@ extension PlayerCoordinatorTests {
         backend.playError = NSError(domain: PlayerError.playerDomain, code: 6)
         play("A", in: "ABC")
         await settle()
-        #expect(errors == [.notPlayable(title: "A")])
+        #expect(errors == [.notLoaded(title: "A")])
         bar.actions.toggleShuffle?()
         await settle()
         bar.actions.cycleRepeat?()
@@ -781,6 +795,20 @@ extension PlayerCoordinatorTests {
         await settle()
         #expect(errors.count == 2)
         #expect(engine.lastError == nil)
+    }
+
+    @Test("Si lo primero no suena se prueba con lo demás. Si puede ser la cuenta sonando en otro sitio, con una más; si lo es, con nada", arguments: [
+        (PlayerError.notPlayable(title: ""), [false]), (.notPrepared(title: ""), [false]), (.notLoaded(title: ""), [true]), (.timedOut(title: ""), [true]),
+        (.deviceLimit, []), (.offline, []), (.noSubscription, []), (.notAuthorized, [])
+    ])
+    func whatStopsTheSecondTry(error: PlayerError, tries: [Bool]) async {
+        var errors: [PlayerError] = [], asked: [Bool] = []
+        coordinator.onError = { errors.append($0) }
+        backend.playError = error
+        play("A", in: "ABC")
+        coordinator.fallback = { asked.append($0); return true }
+        await settle(2000)
+        #expect(asked == tries && errors == (tries.isEmpty ? [error] : []))
     }
 
     // MARK: Cola
