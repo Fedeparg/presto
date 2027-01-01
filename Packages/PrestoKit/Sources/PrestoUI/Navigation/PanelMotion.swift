@@ -49,8 +49,10 @@ final class PanelMotion {
 
     private var pending = Change.none
     private var isChanging = false
-    /// Lo que ha cambiado abre o cierra una columna: hasta que lo haga el sistema, no hay nada que mover.
-    var awaitsColumn = false
+    /// Cómo tienen que quedar las columnas que abre o cierra lo que ha cambiado: hasta que lo haga el sistema, no hay nada que mover.
+    private var wanted: [NSSplitViewItem.Behavior: Bool] = [:]
+    /// Las vueltas que se las ha esperado. En vueltas y no en tiempo: con el Mac cargado, una sola puede tardar más que el plazo.
+    private var turns = 0
     private var asked: TimeInterval = 0
     private var places: [ObjectIdentifier: Place] = [:]
     private var columns: [Column] = []
@@ -59,6 +61,12 @@ final class PanelMotion {
     /// Hasta cuándo se mueve lo último.
     private var until: TimeInterval = 0
     fileprivate let end = TurnEnd()
+
+    /// Desde que se pulsa hasta que llega todo.
+    var isMoving: Bool {
+        if case .panel = pending { return true }
+        return CACurrentMediaTime() < until
+    }
 
     var canAnimate: Bool { window?.isVisible == true && !UIAutomation.disablesAnimations }
 
@@ -92,7 +100,7 @@ final class PanelMotion {
         var transaction = Transaction()
         transaction.disablesAnimations = true
         guard canAnimate, case .none = pending else { return withTransaction(transaction, change) }
-        awaitsColumn = false
+        (wanted, turns) = ([:], 0)
         (pending, asked) = (kind, CACurrentMediaTime())
         if case .panel(let reducesMotion) = kind { capture(withPlaces: !reducesMotion) }
         withTransaction(transaction, change)
@@ -104,6 +112,9 @@ final class PanelMotion {
     /// SwiftUI abre y cierra las columnas en la vuelta siguiente a la que se pone al día. Si se pone al día al entregar, esa
     /// entrega ya lleva la barra y la cápsula en su sitio final y la columna llega en otra: se veía todo saltar y volver.
     func settle() { if case .panel = pending { root?.layoutSubtreeIfNeeded() } }
+
+    /// Lo que se está cambiando enseña u oculta una columna.
+    func awaits(_ column: NSSplitViewItem.Behavior, isShown: Bool) { wanted[column] = isShown }
 
     // MARK: Antes
 
@@ -168,12 +179,19 @@ final class PanelMotion {
 
     // MARK: Después
 
+    /// Si falta por mover alguna de las columnas que se han pedido. Con una no basta: la barra lateral y el panel van a la vez.
+    private var isColumnLate: Bool {
+        guard !wanted.isEmpty, let root else { return false }
+        return Self.splits(in: root).compactMap { $0.delegate as? NSSplitViewController }.flatMap(\.splitViewItems).contains { wanted[$0.behavior] == $0.isCollapsed }
+    }
+
     private func play() {
         let kind = pending
         func isChanged(_ column: Column) -> Bool { column.isHidden != column.view.isHidden }
         let changed = columns.filter(isChanged)
-        if case .panel = kind, awaitsColumn, changed.isEmpty, CACurrentMediaTime() - asked < 0.3 {
+        if case .panel = kind, isColumnLate, turns < 10 {
             // Se entrega antes de que el sistema mueva la columna, que lo hará al empezar la vuelta siguiente: con ella.
+            turns += 1
             CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) { [end] in MainActor.assumeIsolated { end.setNeedsDisplay() } }
             return CFRunLoopWakeUp(CFRunLoopGetMain())
         }

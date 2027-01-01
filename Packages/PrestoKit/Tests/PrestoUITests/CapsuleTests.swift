@@ -166,7 +166,8 @@ extension MountedTests {
             #expect(await mounted.until { isCentered(in: mounted, between: 0, and: 760 - QueuePanel.width) && !root.panelRoom.isUnanswered })
             root.toggleQueue()
             #expect(await mounted.until { isPlaced(sidebar: true) && !root.panelRoom.isUnanswered })
-            sidebar.toggleSidebar(nil)
+            // Sin la animación del sistema, que con la pantalla bloqueada no avanza y no llega a avisar de que la ha ocultado.
+            sidebar.splitViewItems[0].isCollapsed = true
             #expect(await mounted.until { isPlaced(sidebar: false) }, "\(String(describing: capsule(in: mounted)))")
         }
 

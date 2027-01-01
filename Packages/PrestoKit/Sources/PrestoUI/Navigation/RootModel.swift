@@ -272,7 +272,7 @@ final class RootModel {
         let old: FullScreenPanel? = isQueueVisible ? .queue : isLyricsVisible ? .lyrics : nil
         panelMotion.panel(reducesMotion: reducesMotion) {
             change()
-            if isPanelVisible != (old != nil) { panelMotion.awaitsColumn = true }
+            if isPanelVisible != (old != nil) { panelMotion.awaits(.inspector, isShown: isPanelVisible) }
             leaving?.cancel()
             leavingPanel = isPanelVisible || isLyricsFullScreen || !panelMotion.canAnimate ? nil : old ?? leavingPanel
             updateLyricsPresentation()
@@ -319,7 +319,7 @@ final class RootModel {
         guard windowWidth > 0, let isShown = panelRoom.showsSidebar(isShown: isSidebarShown, window: windowWidth, sidebar: sidebarWidth, panel: panel, isPanelGone: isPanelGone) else { return }
         panelMotion.panel(reducesMotion: reducesMotion) {
             sidebarVisibility = isShown ? .automatic : .detailOnly
-            panelMotion.awaitsColumn = true
+            panelMotion.awaits(.sidebar, isShown: isShown)
         }
     }
 
