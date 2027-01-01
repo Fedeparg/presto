@@ -138,7 +138,7 @@ private struct OverCurrentPage: ViewModifier {
 /// él el azul del sistema no pasaba de 1,5:1.
 struct GlassInk: ShapeStyle {
     var color = Color.accentColor
-    /// La luminancia que no pasa: la de un icono a 3:1. Un texto necesita 0,027 para 4,5:1.
+    /// La luminancia que no pasa: la de un icono a 3:1. Un texto necesita 0,018 para 4,5:1.
     var brightest = 0.055
 
     func resolve(in environment: EnvironmentValues) -> Color {

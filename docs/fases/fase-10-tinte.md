@@ -37,7 +37,7 @@ El cristal claro sobre una página oscura queda en un tono medio, y ahí se leí
 | | Sin ajustar | Ahora |
 | --- | --- | --- |
 | Iconos de la barra lateral y botones encendidos | 1,5:1 | 3,4–3,8:1 |
-| «Borrar», en la cola | 2,0–2,2:1 | 4,7:1 |
+| «Borrar», en la cola | 2,0–2,2:1 | 4,5:1 o más |
 | Nombres de la barra lateral | 8,7:1 o más | Igual |
 | Versos sin cantar | 2,3–2,6:1 | 2,8–3,4:1 |
 
