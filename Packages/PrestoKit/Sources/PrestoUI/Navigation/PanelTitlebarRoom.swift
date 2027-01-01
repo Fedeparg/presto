@@ -48,8 +48,14 @@ struct PanelTitlebarRoom: View {
         @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
     }
 
-    /// Lo que hay debajo, como el botón de ampliar la letra, se sigue pulsando.
+    /// Lo que hay debajo, como el volumen con la letra a pantalla completa, se tiene que poder pulsar. La vista en la que el
+    /// sistema la mete se queda los clics aunque esté vacía: escondida no, y sigue ocupando su sitio.
     private final class Empty: NSView {
+        override func viewDidMoveToSuperview() {
+            super.viewDidMoveToSuperview()
+            superview?.isHidden = true
+        }
+
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
 }
