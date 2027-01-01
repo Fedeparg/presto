@@ -59,7 +59,7 @@ struct CardTextTests {
             let color = HexColor(red: red, green: green, blue: blue)
             let usual = CardInk(behind: (color, color), contrast: .standard), strong = CardInk(behind: (color, color), contrast: .increased)
             let ground = color.mixed(with: usual.veilColor, by: usual.veil), white = HexColor.white.contrast(with: ground)
-            #expect(white >= (color.chroma < 0.01 ? CardInk.plainContrast : CardInk.vividContrast) && usual.hasShadow == (usual.veil > 0), "\(color)")
+            #expect(white >= (color.chroma < 0.01 ? CardInk.plainContrast : CardInk.vividContrast) && usual.hasShadow == (white < 4.5), "\(color)")
             #expect(HexColor(usual.badge, in: EnvironmentValues()).contrast(with: ground) >= min(4.5, white * CardInk.badgeShare) - 0.01, "\(color)")
             #expect(HexColor.white.contrast(with: color.veiled(strong.veil)) >= 7 && strong.badge == .white && strong.veilColor == .black && !strong.hasShadow, "\(color)")
             // Nunca más negro que el que se pone a ciegas.

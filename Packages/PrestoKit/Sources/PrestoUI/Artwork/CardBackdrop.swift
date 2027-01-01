@@ -172,8 +172,10 @@ struct CardInk: Equatable {
         }
         let vividness = behind.average.vividness, shade = behind.average.shade
         veil = behind.lightest.veil(contrast: Self.plainContrast + (Self.vividContrast - Self.plainContrast) * vividness, color: shade)
-        (veilColor, hasShadow) = (shade, veil > 0)
+        veilColor = shade
         let ground = behind.lightest.mixed(with: shade, by: veil), base = behind.average.mixed(with: shade, by: veil)
+        // También sin velo: una rosa ya llega al contraste que se le pide, y es menos que el de un texto cualquiera.
+        hasShadow = HexColor.white.contrast(with: ground) < 4.5
         let least = min(4.5, HexColor.white.contrast(with: ground) * Self.badgeShare)
         var ink = HexColor(red: min(1, base.red + Self.glow), green: min(1, base.green + Self.glow), blue: min(1, base.blue + Self.glow)), white = 0.0
         let tint = ink

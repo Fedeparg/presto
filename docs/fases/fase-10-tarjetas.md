@@ -60,8 +60,8 @@ versión anterior a las tarjetas que crecen, medida por la revisión con una son
 | De 1000 a 1512: tarjetas rehechas | sin medir | 1.828 | 489 |
 | Abrir la cola: tarjetas rehechas | 34 | 196 | 147 |
 
-Abrir la cola sigue pidiendo más que antes, y no se ha mirado de quién son esas imágenes. Las tarjetas encogen, así que no
-deberían pedir ninguna mayor; la cola trae las suyas. Casi la mitad de las peticiones son repetidas.
+Las imágenes que se piden al abrir la cola son casi todas suyas: de 31 peticiones, 28 son sus 14 miniaturas, pedidas dos
+veces cada una. Las otras tres son de una tarjeta que asoma por la derecha mientras la página encoge.
 
 ## Tarjeta grande
 
@@ -170,7 +170,7 @@ pulsado el espacio en su ventana. El autotest se ha pasado en segundo plano, as�
 ## Sin comprobar
 
 - Con la app real y la cuenta de verdad: todo se ha visto con los datos inventados de `UIPreview`.
-- **Intro en «…» con la app delante.** Que el espacio abre el menú ahí, y que el menú es el del clic derecho, lo vio la
-  revisión independiente con un clic y con el teclado; que Intro llegue a abrirlo, no lo ha visto nadie.
+- **Un dibujo blanco sobre un color vivo.** Detrás del texto puede quedar en unos 2,5:1, sin contar la sombra: lo que se
+  pide depende de lo viva que es la media. Pedir más oscurecería también las lisas, que es lo que no se quería.
 - El aro del foco y la sombra, con la app delante y el tabulador de verdad.
 - El aspecto de Música en una ventana de más de 1512 puntos.
