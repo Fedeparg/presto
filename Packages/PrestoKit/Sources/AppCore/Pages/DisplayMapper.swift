@@ -50,7 +50,7 @@ enum DisplayMapper {
             guard !song.isReference else { return nil }
             return MediaCard(id: song.id, title: song.name, subtitle: song.artistName.nilIfEmpty, artwork: artwork(song.artwork), isExplicit: song.contentRating == .explicit, playable: track(resource, showsArtwork: true, showsNumber: false).map(Playable.track))
         case .musicVideo(let video):
-            return MediaCard(id: video.id, title: video.name, subtitle: video.artistName.nilIfEmpty, artwork: artwork(video.artwork), isExplicit: video.contentRating == .explicit, playable: playable(video))
+            return MediaCard(id: video.id, title: video.name, subtitle: video.artistName.nilIfEmpty, artwork: artwork(video.artwork), shape: .wide, isExplicit: video.contentRating == .explicit, playable: playable(video))
         case .curator(let curator):
             guard !curator.isReference else { return nil }
             // Las categorías se llaman «Apple Music Dance»; su nombre corto es «Dance».
@@ -252,7 +252,7 @@ enum DisplayMapper {
         }
         guard let route = card.route ?? album.map({ .album(id: $0.id, library: $0.type.isLibrary) }) else { return nil }
         return SidebarPin(
-            id: card.id, title: card.title, artwork: card.artwork, shape: card.shape, route: route,
+            id: card.id, title: card.title, artwork: card.artwork, shape: card.shape == .circle ? .circle : .square, route: route,
             track: card.route == nil ? track(resource, showsArtwork: true, showsNumber: false) : nil
         )
     }

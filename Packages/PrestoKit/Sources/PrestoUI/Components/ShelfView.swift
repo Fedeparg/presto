@@ -49,7 +49,7 @@ struct ShelfView: View {
     private func cell(_ item: UniqueItem<MediaCard>) -> some View {
         Group {
             switch shelf.style {
-            case .cards: MediaCardView(card: item.value, side: layout.cardSide)
+            case .cards: MediaCardView(card: shelf.isOfVideos ? item.value : item.value.inMixedRow, side: itemSize.width)
             case .largeCards: LargeCardView(card: item.value, size: itemSize)
             case .tiles: TileCardView(card: item.value, size: itemSize)
             case .compact: CompactCardView(card: item.value, size: itemSize)
@@ -63,6 +63,8 @@ struct ShelfView: View {
     /// Se sabe sin medir ninguna tarjeta: la carátula más el texto, que es lo que crece al ampliarlo.
     private var itemSize: CGSize {
         switch shelf.style {
+        case .cards where shelf.isOfVideos:
+            CGSize(width: layout.videoWidth, height: MediaCardView.height(side: MediaCard.Shape.wide.size(width: layout.videoWidth).height, textScale: textScale))
         case .cards: CGSize(width: layout.cardSide, height: MediaCardView.height(side: layout.cardSide, textScale: textScale))
         case .concerts: CGSize(width: layout.cardSide, height: ConcertCardView.height(side: layout.cardSide, textScale: textScale))
         case .largeCards: CGSize(width: layout.largeCardWidth, height: layout.largeCardHeight)
@@ -77,6 +79,7 @@ struct ShelfView: View {
 
     private var spacing: CGFloat {
         switch shelf.style {
+        case .cards where shelf.isOfVideos: layout.videoSpacing
         case .cards, .concerts: layout.cardSpacing
         case .largeCards: layout.largeCardSpacing
         case .tiles, .compact: gridLayout.spacing

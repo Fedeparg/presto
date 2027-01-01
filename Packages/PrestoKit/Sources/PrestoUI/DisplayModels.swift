@@ -553,7 +553,24 @@ extension MediaCard.Shape {
     }
 }
 
+extension Shelf {
+    /// Solo vídeos: van apaisados.
+    var isOfVideos: Bool { style == .cards && items.areVideos }
+}
+
+extension [MediaCard] {
+    var areVideos: Bool { !isEmpty && allSatisfy { $0.shape == .wide } }
+}
+
 extension MediaCard {
+    /// Un vídeo entre álbumes va cuadrado como ellos: en una fila o una rejilla todas miden lo mismo de alto.
+    var inMixedRow: MediaCard {
+        guard shape == .wide else { return self }
+        var card = self
+        card.shape = .square
+        return card
+    }
+
     /// Se puede reproducir sin entrar en ella.
     var isPlayable: Bool {
         if isOffAir() { return false }
