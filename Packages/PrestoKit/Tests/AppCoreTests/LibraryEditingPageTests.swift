@@ -758,6 +758,24 @@ struct SeveralSongsEditingTests {
         #expect(told.count == 1 && told.first?.message.hasPrefix(text) == true && told.first?.isSpokenOnly == false, "\(told.map(\.message))")
     }
 
+    /// Las que no se pueden añadir no cuentan: ni en el total que se dice, ni para saber si ya están todas.
+    @Test(arguments: [false, true]) func lasQueNoSePuedenAñadirNoCuentan(fails: Bool) async throws {
+        let sent = Shared(0)
+        let app = try await App { _ in
+            sent.withLock { $0 += 1 }
+            return .init(status: fails && sent.withLock { $0 } == 2 ? 403 : 204, body: Data())
+        }
+        let count = fails ? 150 : 100, unknown = (0..<20).map { TrackRow(id: "sin-\($0)", title: "x", artist: "y") }
+        let notices = app.pages.libraryNotices()
+        app.pages.editLibrary(.addToPlaylist(id: "p.3"), on: catalogRows(count) + unknown, in: .librarySongs)
+        await app.editor.idle()
+        #expect(try titles(app, "p.3").count == 100 && app.writes.count == (fails ? 2 : 1))
+        app.editor.hub.send("fin")
+        let told = await collect(notices) { $0.message == "fin" }.dropLast().map(\.message)
+        let text = fails ? String(format: Strings.text("edit.addedPartly"), "100", "150") : LibraryNotice.playlistChanged("Vacía", added: true).message
+        #expect(told.count == 1 && told.first?.hasPrefix(text) == true, "\(told)")
+    }
+
     /// Lo mismo con una nueva: se queda con las que han entrado.
     @Test func siFallaElRestoDeUnaNuevaSeDice() async throws {
         let app = try await App { url in

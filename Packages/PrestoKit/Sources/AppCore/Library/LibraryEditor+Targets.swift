@@ -304,21 +304,24 @@ extension LibraryEditor {
                 return song.reference.map { Track(song: song.record, reference: $0) }
             }
         }
+        // Las que no se pueden nombrar a Apple no cuentan: ni en el total ni para saber cuál es la última tanda.
+        let songs = rows.filter { $0.id.hasPrefix(MusicID.song) || MusicID.catalogNumber($0.id) != nil }
         // Van en orden y se paran en la primera que falle.
-        let series = Series(total: rows.count)
+        let series = Series(total: songs.count)
         switch command {
+        case .createPlaylist(let name) where songs.isEmpty: createPlaylist(name: name)
         case .addToPlaylist(let id):
-            inBatches(of: Self.playlistBatchSize, rows) { editor, part in
-                if !series.isStopped { editor.addTracks(tracks(part, editor), toPlaylist: id, of: series, isLast: part.endIndex == rows.count) }
+            inBatches(of: Self.playlistBatchSize, songs) { editor, part in
+                if !series.isStopped { editor.addTracks(tracks(part, editor), toPlaylist: id, of: series, isLast: part.endIndex == songs.count) }
             }
         case .createPlaylist(let name):
             // Las que no caben en la primera petición se le meten a la que se acaba de crear. Si no se llega
             // a crear, caen con ella.
             var created: String?
-            inBatches(of: Self.playlistBatchSize, rows) { editor, part in
+            inBatches(of: Self.playlistBatchSize, songs) { editor, part in
                 guard !series.isStopped else { return }
                 if let created {
-                    editor.addTracks(tracks(part, editor), toPlaylist: created, of: series, isLast: part.endIndex == rows.count)
+                    editor.addTracks(tracks(part, editor), toPlaylist: created, of: series, isLast: part.endIndex == songs.count)
                 } else {
                     created = editor.createPlaylist(name: name, tracks: tracks(part, editor), of: series)
                 }
