@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 import Testing
 @testable import PrestoUI
@@ -9,13 +8,6 @@ struct CoverPaletteTests {
     static let covers = ["673e0f", "2f0d16", "8e211d", "5e3530", "1a68c1", "2f2369", "c28145", "436989", "f16e70", "eda8b0", "5b3c75", "497894", "ffe14d", "00ff66", "e0f0ff"]
     /// Los que no llegan a parecer un color.
     static let grays = ["000000", "ffffff", "808080", "31332d", "484e4e", "242630", "928f84", "c8b3b1"]
-
-    /// Lo que se pinta en el primer píxel.
-    @MainActor private func shown(_ view: some View) throws -> HexColor {
-        let image = try #require(ImageRenderer(content: view).cgImage)
-        let color = try #require(NSBitmapImageRep(cgImage: image).colorAt(x: 1, y: 1)?.usingColorSpace(.sRGB))
-        return HexColor(red: color.redComponent, green: color.greenComponent, blue: color.blueComponent)
-    }
 
     private func vividness(_ color: HexColor) -> Double { hypot(color.oklab.a, color.oklab.b) }
 
@@ -122,13 +114,8 @@ struct CoverPaletteTests {
     }
 
     /// Música usa el de énfasis tal cual: 0070f4 en claro.
-    @Test @MainActor func loElegidoSeLeeSobreUnaPáginaConColor() throws {
-        for scheme in [ColorScheme.light, .dark] {
-            var environment = EnvironmentValues()
-            environment.colorScheme = scheme
-            environment.coverPalette = CoverPalette(HexColor("ffffff"), in: scheme)
-            let view = Rectangle().fill(SelectionInk.fill).frame(width: 4, height: 4).environment(\.coverPalette, environment.coverPalette).environment(\.colorScheme, scheme)
-            #expect(HexColor.white.contrast(with: try shown(view)) >= 4.45)
-        }
+    @Test func loElegidoSeLeeSobreUnaPáginaConColor() throws {
+        for accent in ["0070f4", "007aff", "ffcc00", "ff2d55", "28cd41"] { #expect(SelectionInk.onCover(try #require(HexColor(accent))).contrast(with: .white) >= 4.5, "\(accent)") }
+        #expect(SelectionInk.onCover(try #require(HexColor("0070f4"))) == HexColor("0070f4"))
     }
 }

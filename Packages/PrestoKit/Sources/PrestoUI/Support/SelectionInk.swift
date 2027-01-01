@@ -23,7 +23,7 @@ enum SelectionInk: ShapeStyle {
     func resolve(in environment: EnvironmentValues) -> AnyShapeStyle {
         let isEmphasized = environment.isSelectionEmphasized
         switch self {
-        case .fill where isEmphasized && environment.coverPalette != nil: return AnyShapeStyle(HexColor(.accentColor, in: environment).dimmed(to: Self.brightest).color)
+        case .fill where isEmphasized && environment.coverPalette != nil: return AnyShapeStyle(Self.onCover(HexColor(.accentColor, in: environment)).color)
         case .fill: return AnyShapeStyle(Color(nsColor: isEmphasized ? .selectedContentBackgroundColor : .unemphasizedSelectedContentBackgroundColor))
         case .stripe: return AnyShapeStyle(Color(nsColor: .alternatingContentBackgroundColors[1]))
         case .main: return isEmphasized ? AnyShapeStyle(Self.text) : AnyShapeStyle(.primary)
@@ -32,8 +32,8 @@ enum SelectionInk: ShapeStyle {
     }
 
     private static let text = Color(nsColor: .alternateSelectedControlTextColor)
-    /// La luminancia con la que el blanco llega a 4,5:1.
-    private static let brightest = 1.05 / 4.5 - 0.05
+    /// El fondo sobre el color de una carátula: el de énfasis, con la luminancia con la que el blanco llega a 4,5:1.
+    static func onCover(_ accent: HexColor) -> HexColor { accent.dimmed(to: 1.05 / 4.5 - 0.05) }
 }
 
 /// El texto de la página. Sobre el color de una carátula, el de `CoverPalette`.
