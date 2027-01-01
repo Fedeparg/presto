@@ -68,10 +68,13 @@ extension RootModel {
         }
     }
 
+    /// Hay una hoja o una pregunta encima de la ventana.
+    var hasDialog: Bool { info.isPresented || editing.prompt != nil || editing.choice != nil }
+
     /// La pregunta para hacer una playlist con lo elegido, sea una canción o varias. `nil` si no se puede:
-    /// con la letra a pantalla completa, lo elegido no se ve.
+    /// con la letra a pantalla completa, lo elegido no se ve, y con un diálogo delante no saldría otro.
     var newPlaylistPrompt: LibraryPrompt? {
-        guard !isLyricsFullScreen, source.canEditLibrary, let (tracks, route) = selectedTracks else { return nil }
+        guard !isLyricsFullScreen, !hasDialog, source.canEditLibrary, let (tracks, route) = selectedTracks else { return nil }
         // Como en el menú de varias: casi siempre basta con preguntar por la primera.
         guard tracks.prefix(SelectionMenuState.inspected).contains(where: { source.libraryMenu(for: .track($0, route: route))?.playlists != nil }) else { return nil }
         return tracks.count == 1 ? .newPlaylist(.track(tracks[0], route: route)) : .newPlaylistWith(tracks, route: route)
@@ -109,7 +112,7 @@ struct NewPlaylistMenu: View {
     let root: RootModel?
 
     var body: some View {
-        let canCreate = root?.source.canEditLibrary == true && root?.isLyricsFullScreen == false
+        let canCreate = root?.source.canEditLibrary == true && root?.isLyricsFullScreen == false && root?.hasDialog == false
         Menu(L10n.newMenu.text) {
             Button(L10n.newPlaylistItem.text) { root?.editing.ask(.newEmptyPlaylist) }
                 .keyboardShortcut(MenuShortcut.newPlaylist, modifiers: .command)

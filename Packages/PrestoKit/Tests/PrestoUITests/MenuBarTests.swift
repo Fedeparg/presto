@@ -63,6 +63,29 @@ struct MenuBarTests {
         #expect(inside.items.map(Self.shortcut).prefix(2) == ["⌘N", "⇧⌘N"])
     }
 
+    /// Con otro diálogo delante el suyo no saldría.
+    @Test func conUnDiálogoDelanteNoSeCreaNada() throws {
+        func enabled(_ root: RootModel) throws -> [Bool] {
+            let menu = NSHostingMenu(rootView: NewPlaylistMenu(root: root))
+            menu.update()
+            let inside = try #require(menu.items.first?.submenu)
+            inside.delegate?.menuNeedsUpdate?(inside)
+            return inside.items.map(\.isEnabled)
+        }
+        source.canEditLibrary = true
+        source.menu = LibraryMenuState(playlists: [])
+        let root = root()
+        root.page(for: root.navigation.current).click(0)
+        #expect(try enabled(root) == [true, true, true])
+        root.info.show(ItemInfo(id: "70", kind: .album, title: "Disco")) { $0 }
+        #expect(try enabled(root) == [false, false, false])
+        root.info.close()
+        root.editing.ask(.newEmptyPlaylist)
+        #expect(try enabled(root) == [false, false, false])
+        root.editing.reset()
+        #expect(try enabled(root) == [true, true, true])
+    }
+
     // MARK: Canción
 
     /// Sin nada elegido, las de Música y ninguna más, todas apagadas. ⌘I informa de la página, y esta no tiene.
