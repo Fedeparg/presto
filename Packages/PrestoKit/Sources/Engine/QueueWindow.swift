@@ -1,5 +1,5 @@
 /// Trozo de la cola que se le da al reproductor del sistema: la anterior, la actual y las
-/// dos siguientes, que luego se completan hasta cuatro. La cola completa vive en `PlaybackQueue`.
+/// dos siguientes, que luego se completan hasta ocho. La cola completa vive en `PlaybackQueue`.
 ///
 /// Una ventana corta arranca igual de rápido con un álbum que con una lista de mil canciones,
 /// y permite que el aleatorio, mover o quitar no obliguen a rehacer la cola del sistema.
@@ -16,9 +16,9 @@ struct QueueWindow: Equatable {
     }
 
     static let lookahead = 2
-    /// Las que se dejan detrás al retocarla con una canción ya sonando. Pasando canciones seguidas, la que no esté aquí
-    /// necesita una cola nueva.
-    static let refill = 4
+    /// Las que se dejan detrás al retocarla con una canción ya sonando. Pasando canciones seguidas, para la que no esté aquí
+    /// hay que esperar a que el servicio la acepte (de 30 a 320 ms). Con cuatro se acababan a la quinta «siguiente».
+    static let refill = 8
     /// Entradas ya pasadas que se dejan acumular antes de podarlas.
     static let maxBehind = 6
 

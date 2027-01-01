@@ -51,6 +51,27 @@ struct LiveQueueTests {
         #expect(service.earlyJumps.isEmpty && service.hangs.isEmpty)
     }
 
+    /// Con solo cuatro detrás, a la quinta salía una cola nueva, y otra por cada pulsación mientras cargaba.
+    @Test("Doce «siguiente» seguidas: ni una cola nueva", arguments: [60, 150, 300, 700, 1200], [45, 300])
+    func longSkipping(pause: Int, editTime: Int) async {
+        engine.play(tracks("ABCDEFGHIJKLMNOP"))
+        await clock.advance(by: .seconds(6))
+        service.editTime = .milliseconds(editTime)
+        service.clearLog()
+        for title in "BCDEFGHIJKLM".map(String.init) {
+            let sent = service.log.count
+            engine.skipToNext()
+            // Las ocho primeras ya las tiene el servicio: salen en el acto.
+            if title <= "I" { #expect(service.log.count == sent + 2, "\(title): \(service.log)") }
+            await clock.advance(milliseconds: pause)
+            #expect(engine.currentTrack?.title == title)
+        }
+        await clock.advance(by: .seconds(2))
+        #expect(!service.log.contains { $0.hasPrefix("cola") || $0 == "pausa" }, "\(service.log)")
+        #expect(service.currentTitle?.title == "M" && engine.status == .playing && service.heard.last == "M")
+        #expect(service.earlyJumps.isEmpty && service.hangs.isEmpty && service.aborts.isEmpty)
+    }
+
     @Test("«Siguiente» con la anterior aún sin sonar sale en el acto")
     func secondSkipLeavesAtOnce() async {
         engine.play(tracks("ABCDEFGH"))
@@ -80,7 +101,7 @@ struct LiveQueueTests {
         #expect(service.log == ["elegir B", "sonar"])
         await clock.advance(by: .seconds(4))
         #expect(service.heard == ["B"] && engine.currentTrack?.title == "B" && engine.status == .playing)
-        #expect(service.entries.map(\.id).joined().hasSuffix("ABCDEF"), "\(service.entries.map(\.id))")
+        #expect(service.entries.map(\.id).joined().hasSuffix("ABCDEFGH"), "\(service.entries.map(\.id))")
         #expect(service.earlyJumps.isEmpty && service.hangs.isEmpty)
     }
 
