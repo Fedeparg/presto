@@ -14,10 +14,14 @@
 # qué se va el tiempo en los pasos «watch»; con PRESTO_QUEUE_THREADS=/ruta.txt, qué hacía cada hilo de la app en
 # cada parón de la ventana; con PRESTO_QUEUE_STALL=20, los parones desde esos milisegundos. El informe dice también
 # desde qué hilo se ha tocado el reproductor del sistema y cuánto ha tardado. No apunta nada en docs/.
+#
+# Para medir parones hace falta la biblioteca ya leída: sin PRESTO_DATA_DIR la carpeta es nueva, y la app está con la
+# primera lectura, que cambia el texto de la barra de herramientas y para la ventana por su cuenta. Con
+# PRESTO_DATA_DIR=/ruta, una primera pasada con solo "wait:90", que no reproduce nada, la deja lista.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-[[ "${1:-}" == "--con-mi-cuenta" && -n "${2:-}" ]] || { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+[[ "${1:-}" == "--con-mi-cuenta" && -n "${2:-}" ]] || { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 [[ $(osascript -e 'output muted of (get volume settings)') == "true" ]] || { echo "El Mac no está silenciado." >&2; exit 1; }
 
 APP=${PRESTO_APP:-$(Scripts/build.sh Release | tail -1)}
