@@ -42,25 +42,30 @@ Rama `trabajo/fase-10-busqueda`. Dos cosas que Música hace en Buscar y Presto n
 
 ## Lo que cuesta
 
-En el banco (`PRESTO_SELFTEST_ONLY=search-cost`, compilación optimizada, el Mac para él solo). Mediana de cada una de las dos
-pasadas, en milisegundos del hilo principal. Antes del cambio y después de las dos partes:
+En el banco (`PRESTO_SELFTEST_ONLY=search-cost`, compilación optimizada). Antes es `a3e06e4b`, que ya lleva las búsquedas
+recientes pero no el panel. Mediana de cada una de las dos pasadas, alternadas, en milisegundos del hilo principal:
 
-| La vuelta más larga | Antes | Ahora |
+| La vuelta más larga | Sin el panel | Con el panel |
 |---|---|---|
-| Abrir Buscar | 86 y 81 | 92 y 88; con ocho recientes, 104 y 94 |
-| Primera letra, catálogo | 33 y 29 | 33 y 36 |
-| Cada letra, catálogo, sin esperar a las sugerencias | 14 y 13 | 15 y 14 |
-| Cada letra, catálogo, con sugerencias nuevas | 17 y 16 | 22 y 19 |
-| Primera letra, biblioteca | 45 y 49 | 52 y 52 |
-| Cada letra, biblioteca | 18 y 19 | 23 y 23 |
+| Abrir Buscar | 80 y 92 | 90 y 100 |
+| Abrir Buscar con ocho recientes | 103 y 101 | 97 y 101 |
+| Primera letra, catálogo | 35 y 24 | 32 y 31 |
+| Cada letra, catálogo, sin esperar a las sugerencias | 15 y 12 | 13 y 13 |
+| Cada letra, catálogo, con sugerencias nuevas | 21 y 15 | 17 y 19 |
+| Primera letra, biblioteca | 63 y 42 | 43 y 35 |
+| Cada letra, biblioteca | 29 y 20 | 26 y 23 |
 
-- **Escribir cuesta algo más que antes**: de 1 a 5 ms en cada letra, y hasta 7 en la primera. Con sugerencias nuevas son
-  90-95 millones de instrucciones por letra, antes 74-76; en la biblioteca, las mismas. A 60 Hz un fotograma son 16,7 ms, así
-  que esas letras pueden perder uno, como ya pasaba en la biblioteca.
-- No se ha separado a qué se debe. En el catálogo salen hasta diez filas, antes ocho, y ahora van sobre cristal.
-- La página de debajo no cuenta: antes se evaluaba `SearchPage` en cada palabra y ahora no.
-- La fila de recientes añade unos 50 millones de instrucciones a abrir Buscar.
-- Nada pasa de 150 ms.
+- Entre una pasada y otra de la misma versión hay tanto como entre versiones. En otras cuatro parejas, sin el Mac libre, una
+  letra con sugerencias nuevas costó de 1 a 3 ms más que antes en tres, y menos en la otra. Con ellas un fotograma de 60 Hz (16,7 ms) se puede perder, como ya pasaba a ratos.
+- **Lo caro del panel era rehacer la vista de cada imagen** (`.id(artwork)`): unos 5 ms y 10 millones de instrucciones por
+  letra. Ahora la vista se queda y suelta ella la imagen anterior (`ArtworkView.isReused`). Quitando uno a uno el menú, el
+  ratón y el cristal no se ganaba casi nada.
+- **La fila de recientes añade unos 50 millones de instrucciones a abrir Buscar**, sobre 400-450, y hasta 20 ms según la
+  pasada. Son las cinco o seis fichas que se ven: más o menos la mitad es pintarlas y la otra mitad, el botón, el foco, el
+  menú y la ayuda. No hay una pieza suelta que quitar. Se podría montar esa mitad después del primer fotograma, como las filas
+  dibujadas de las rejillas; ahorraría unos 25 millones antes de pintarse, a cambio de más trabajo en total.
+- Una letra tardó 182 ms en una de las pasadas. En ninguna letra de esa serie trabajó el hilo principal más de 37 ms: el resto
+  fue espera. En esas otras cuatro pasadas no se ha repetido: la peor fue de 64 ms.
 
 ## Lo que no se ha podido saber de Música
 
