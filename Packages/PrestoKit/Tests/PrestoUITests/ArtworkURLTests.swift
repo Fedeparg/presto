@@ -11,13 +11,25 @@ struct ArtworkURLTests {
         ArtworkSpec(urlTemplate: template, width: width, height: height)
     }
 
-    @Test func usesPointsTimesScale() {
+    /// Cada ancho de ventana y cada densidad piden la misma: si no, cambiar de tamaño es volver a bajarlo todo.
+    @Test func asksForFewSizes() {
+        func asked(_ artwork: ArtworkSpec, _ shape: MediaCard.Shape) -> Set<URL> {
+            Set(stride(from: CGFloat(120), through: 320, by: 1).compactMap { ArtworkRequest(artwork, size: shape.size(width: $0), scale: 2)?.url })
+        }
+        #expect(asked(spec(template, 3000, 3000), .square).count == 1)
+        #expect(asked(spec(template), .square).count == 1)
+        #expect(asked(spec(template, 1920, 1080), .wide).count == 1)
+        #expect(asked(spec("https://example.com/a/{w}x{h}sr.jpg", 4320, 1080), .wide).map(\.absoluteString) == ["https://example.com/a/640x360sr.jpg"])
+        #expect([1, 160, 161, 640, 641, 1280, 1281, 1921].map(ArtworkURL.step) == [160, 160, 640, 640, 1280, 1280, 1920, 2560])
+    }
+
+    @Test func coversPointsTimesScale() {
         let artwork = spec(template, 3000, 3000)
         let retina = ArtworkRequest(artwork, size: CGSize(width: 188, height: 188), scale: 2)
         let standard = ArtworkRequest(artwork, size: CGSize(width: 188, height: 188), scale: 1)
-        #expect(retina?.url.absoluteString.hasSuffix("/376x376bb.jpg") == true)
-        #expect(standard?.url.absoluteString.hasSuffix("/188x188bb.jpg") == true)
-        #expect(retina?.decodeSize == nil)
+        #expect(retina?.url.absoluteString.hasSuffix("/640x640bb.jpg") == true)
+        #expect(standard?.url.absoluteString.hasSuffix("/640x640bb.jpg") == true)
+        #expect(retina?.decodeSize == nil && retina != standard, "se decodifican a distinto tamaño")
     }
 
     @Test func fillsFormatAndCrop() {
@@ -47,12 +59,12 @@ struct ArtworkURLTests {
     @Test func asksForTheExactSlotWhenTheServerCrops() {
         // Las tarjetas de «Recomendaciones»: dicen medir 4320×1080, pero `cc` devuelve un cuadrado del lado mayor.
         let hero = ArtworkRequest(spec("https://example.com/a.png/{w}x{h}cc.jpg", 4320, 1080), size: CGSize(width: 244, height: 244), scale: 2)
-        #expect(hero?.url.absoluteString == "https://example.com/a.png/488x488cc.jpg")
+        #expect(hero?.url.absoluteString == "https://example.com/a.png/640x640cc.jpg")
         let radio = ArtworkRequest(spec("https://example.com/a.png/{w}x{h}sr.jpg", 4320, 1080), size: CGSize(width: 188, height: 188), scale: 2)
-        #expect(radio?.url.absoluteString == "https://example.com/a.png/376x376sr.jpg")
+        #expect(radio?.url.absoluteString == "https://example.com/a.png/640x640sr.jpg")
         // La misma imagen con `bb` llega entera: hay que pedirla ancha para que cubra el hueco.
         let fitted = ArtworkRequest(spec("https://example.com/a.png/{w}x{h}bb.jpg", 4320, 1080), size: CGSize(width: 188, height: 188), scale: 2)
-        #expect(fitted?.url.absoluteString == "https://example.com/a.png/1504x376bb.jpg")
+        #expect(fitted?.url.absoluteString == "https://example.com/a.png/2560x640bb.jpg")
     }
 
     @Test(arguments: [
