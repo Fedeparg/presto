@@ -236,10 +236,10 @@ final class RootModel {
         }
     }
 
-    /// ⌘R: vuelve a pedir lo que se ve, sin quitarlo mientras llega. En Buscar con texto escrito, eso
-    /// no es la página de categorías, que está debajo.
+    /// ⌘R: vuelve a pedir lo que se ve, sin quitarlo mientras llega. En Buscar, con el panel abierto o con
+    /// resultados, eso no son las categorías, que están debajo.
     func reloadPage() {
-        if navigation.current.route == .search, search.isLibraryOnly || (search.source != nil && search.mode != .landing) {
+        if navigation.current.route == .search, search.reloadsItself {
             search.reload()
         } else {
             page(for: navigation.current).reload()

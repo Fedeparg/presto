@@ -110,8 +110,9 @@ struct MenuCommandTests {
             { root.search.setScope(.library) },
         ])
         let library = SearchScope.library.title.text, catalog = SearchScope.appleMusic.title.text
-        #expect(texts == [
-            "Lagartija, Nadie", L10n.searchNoResults.text("zzz"),
+        // Cuántas hay se dice al dejar de escribir, y aquí depende de lo que tarde cada paso: eso lo mira `SearchPanelTests`.
+        #expect(texts.filter { $0 != L10n.searchCount.text("1") } == [
+            "Lagartija, \(L10n.infoSong.text) · Nadie", L10n.searchNoResults.text("zzz"),
             "\(catalog). \(L10n.searchNoResults.text("la"))", "\(library). \(L10n.searchCount.text("1"))",
         ])
     }

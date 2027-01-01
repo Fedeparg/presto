@@ -21,6 +21,7 @@ enum SearchSelfTest {
         await open()
         memory("en Buscar, con las categorías")
         await catalogTyping()
+        await panelClicks(source: source)
         await library(source: source)
         memory("escribiendo")
         await catalogResults(source: source)
@@ -59,8 +60,43 @@ enum SearchSelfTest {
         let requested = Array(search.suggestionRequests.dropFirst(previous))
         SelfTest.check("el texto queda escrito (\(UIAutomation.searchText))", UIAutomation.searchText == "marea")
         SelfTest.check("teclear seguido pide sugerencias una sola vez, para el texto entero (\(requested))", requested == ["marea"])
-        SelfTest.check("en Apple Music se ven las sugerencias (\(UIAutomation.searchSuggestionCount)) y nada de la biblioteca", UIAutomation.searchSuggestionCount == 6 && UIAutomation.searchLibraryCount == 0)
+        SelfTest.check("en Apple Music se ven las sugerencias (\(UIAutomation.searchSuggestionCount)) y nada de la biblioteca", UIAutomation.searchSuggestionCount == 10 && UIAutomation.searchLibraryCount == 0)
+        SelfTest.check("en un panel, con las categorías debajo", UIAutomation.isSearchPanelShown && !UIAutomation.isShowingSearchResults)
         SelfTest.shot("buscar-escribiendo")
+    }
+
+    /// Con clics de verdad: el de fuera solo cierra, uno abre lo que tiene página y dos ponen una canción.
+    private static func panelClicks(source: PreviewSource) async {
+        guard let content = SelfTest.window.contentView, let field = content.descendants(of: NSTextField.self).first(where: { $0.isEditable && !$0.isHiddenOrHasHiddenAncestor }) else { return SelfTest.check("hay un campo", false) }
+        let frame = field.convert(field.bounds, to: nil), x = frame.minX + 200
+        // El panel cuelga 3 puntos por debajo del campo, que mide 32; los tres textos ocupan 82 y cada fila, 63.
+        func row(_ index: Int) -> CGFloat { SelfTest.window.frame.height - frame.midY + 16 + 3 + 82 + 63 * (CGFloat(index) + 0.5) }
+        let route = UIAutomation.currentRoute
+        SelfTest.click(x: frame.maxX + 350, y: row(3))
+        await SelfTest.pause(300)
+        SelfTest.check("un clic en la página cierra el panel y no abre nada", !UIAutomation.isSearchPanelShown && UIAutomation.currentRoute == route && UIAutomation.searchText == "marea")
+        SelfTest.click(x: x, y: SelfTest.window.frame.height - frame.midY)
+        await SelfTest.pause(300)
+        SelfTest.check("y otro en el campo lo vuelve a abrir", UIAutomation.isSearchPanelShown)
+        let played = source.played.count
+        SelfTest.click(x: x, y: row(2))
+        await SelfTest.pause(700)
+        SelfTest.check("un clic en una canción la elige sin ponerla", source.played.count == played && UIAutomation.isSearchPanelShown && UIAutomation.currentRoute == route)
+        SelfTest.shot("buscar-panel-elegida")
+        SelfTest.click(x: x, y: row(2))
+        SelfTest.click(x: x, y: row(2), count: 2)
+        await SelfTest.pause(300)
+        SelfTest.check("y dos la ponen (\(source.played.last ?? "-"))", source.played.count == played + 1 && UIAutomation.isSearchPanelShown)
+        SelfTest.click(x: x, y: row(1))
+        await SelfTest.pause(700)
+        SelfTest.check("un clic en un álbum lo abre (\(UIAutomation.currentRoute?.name ?? "-"))", UIAutomation.currentRoute == .album(id: "2", library: false))
+        SelfTest.check("y los dos quedan en «Búsquedas recientes»", search.recents?.items.prefix(2).map(\.id) == ["s-album", source.played.last ?? ""])
+        UIAutomation.showSearch()
+        await SelfTest.pause(900)
+        SelfTest.check("al volver, lo escrito sigue ahí y el panel, cerrado", UIAutomation.searchText == "marea" && !UIAutomation.isSearchPanelShown)
+        SelfTest.key(down, code: 125)
+        await SelfTest.pause(200)
+        SelfTest.check("la flecha lo abre", UIAutomation.isSearchPanelShown)
     }
 
     /// En la biblioteca: al instante y sin pedir nada.
@@ -73,14 +109,17 @@ enum SearchSelfTest {
         SelfTest.shot("buscar-biblioteca")
 
         SelfTest.key("\u{1B}", code: 53)
+        await SelfTest.pause(200)
+        SelfTest.check("Esc cierra el panel sin borrar", !UIAutomation.isSearchPanelShown && UIAutomation.searchText == "marea")
+        SelfTest.key("\u{1B}", code: 53)
         await SelfTest.pause(500)
-        SelfTest.check("Esc borra el texto", UIAutomation.searchText.isEmpty)
+        SelfTest.check("y otro Esc borra el texto", UIAutomation.searchText.isEmpty)
         SelfTest.shot("buscar-biblioteca-sin-texto")
         // La primera vez que se crean las filas cuesta más (código y fuentes sin cargar): se mide
         // aparte de las siguientes.
         await type("marea")
         print("  primera vez, por tecla: \(keyLatencies.map(format).joined(separator: ", "))")
-        SelfTest.key("\u{1B}", code: 53)
+        clear()
         await SelfTest.pause(600)
         // Lo que se le suma a una tecla por estar el Mac ocupado va y viene, y a veces coge una palabra entera: de 70 a
         // 300 ms por letra. De cada letra vale su mejor vez, porque si la lenta es la app, lo es en todas. Tres
@@ -95,7 +134,7 @@ enum SearchSelfTest {
         }
         while tries < 3 || (tries < 9 && !isQuick()) {
             if tries > 0 {
-                SelfTest.key("\u{1B}", code: 53)
+                clear()
                 await SelfTest.pause(600)
             }
             tries += 1
@@ -127,7 +166,7 @@ enum SearchSelfTest {
         SelfTest.shot("buscar-flechas")
         SelfTest.key("\u{1B}", code: 53)
         await SelfTest.pause(100)
-        SelfTest.check("Esc suelta la selección sin borrar", UIAutomation.searchText == "marea" && !UIAutomation.isShowingSearchResults)
+        SelfTest.check("Esc cierra el panel con lo elegido, sin borrar", UIAutomation.searchText == "marea" && !UIAutomation.isSearchPanelShown && !UIAutomation.isShowingSearchResults)
         SelfTest.key("\r", code: 36)
         await SelfTest.pause(900)
         SelfTest.check("Intro abre los resultados", UIAutomation.isShowingSearchResults && !UIAutomation.hasNoSearchResults)
@@ -275,6 +314,9 @@ enum SearchSelfTest {
             }
         }
     }
+
+    /// Un Esc cierra el panel y otro borra lo escrito.
+    private static func clear() { for _ in 0..<2 { SelfTest.key("\u{1B}", code: 53) } }
 
     /// Borra lo escrito y escribe otra cosa.
     private static func replace(with text: String) async {
