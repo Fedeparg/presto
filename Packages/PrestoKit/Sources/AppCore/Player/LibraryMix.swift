@@ -47,7 +47,7 @@ struct LibraryMix {
 
     private let songs: [LibraryMixSong]
     private let artists: [[Int]]
-    /// Qué grabación es cada una: la del disco y la del recopilatorio son la misma.
+    /// Qué canción es cada una: la del disco, la del recopilatorio y la remasterizada son la misma.
     private let recordings: [String]
     private let genres: [Int?]
     private let genreAffinity: [[Double]]
@@ -80,7 +80,7 @@ struct LibraryMix {
             // Mirar primero la clave, que ya va sin mayúsculas ni signos, ahorra leer miles de títulos.
             let guests = song.titleKey.contains(" feat ") || song.titleKey.contains(" ft ") ? Self.guests(in: song.title) : []
             artists.append(Array(Set(signature + guests.map(number))))
-            recordings.append("\(Self.recording(song)) \(signature.first ?? -1)")
+            recordings.append("\(song.recordingKey) \(signature.first ?? -1)")
         }
         (self.artists, self.recordings) = (artists, recordings)
 
@@ -300,11 +300,5 @@ struct LibraryMix {
         guard let start = title.range(of: "feat. ", options: .caseInsensitive) ?? title.range(of: "(ft. ", options: .caseInsensitive) else { return [] }
         let names = title[start.upperBound...].prefix { $0 != ")" && $0 != "]" }
         return LibraryMapper.names(in: String(names)).map(key).filter { !$0.isEmpty }
-    }
-
-    /// El título sin los invitados.
-    private static func recording(_ song: LibraryMixSong) -> Substring {
-        guard let start = song.titleKey.range(of: " feat ") else { return song.titleKey[...] }
-        return song.titleKey[..<start.lowerBound]
     }
 }

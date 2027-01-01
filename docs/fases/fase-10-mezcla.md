@@ -67,7 +67,7 @@ No puede ser ninguna de las que abrieron las últimas 20 mezclas, ni de los arti
 
 A lo que ya salió en las últimas mezclas (200 canciones) o ha sonado desde que se abrió la app se le quitan 0,35 puntos: puede volver a salir, pero le cuesta.
 
-**El orden.** Como mucho tres canciones de cada artista por tanda y cuatro de otros entre dos suyas. Los invitados cuentan, estén en la firma o en el título («feat.»). La misma grabación no sale dos veces, aunque esté en un disco y en un recopilatorio.
+**El orden.** Como mucho tres canciones de cada artista por tanda y cuatro de otros entre dos suyas. Los invitados cuentan, estén en la firma o en el título («feat.»). La misma canción no sale dos veces en una mezcla, aunque esté en un disco, en un recopilatorio y en una reedición: «Tema», «Tema (Remastered 2011)» y «Tema (Deluxe)» son la misma. Un directo, un remix o una versión acústica son otra.
 
 **Cuántas.** 40 y, cuando quedan 5, otras 25 del mismo aire. Si ya no quedan que peguen, sigue con otra canción de la que tirar. No repite ninguna: cuando se han oído todas, se acaba, y ahí entra la reproducción automática si está encendida. Con «Repetir» encendido no añade, porque lo que se ha pedido es dar vueltas a lo que hay.
 
@@ -95,16 +95,16 @@ Todo se lee y se elige fuera del hilo principal, y no queda nada en memoria entr
 
 ## Medidas
 
-**Lo que tarda.** Desde que se pide hasta tener la lista, en Release, con 6.000 canciones inventadas, 1.200 artistas y 30 playlists (100 mezclas, sin otra compilación ni otra ventana de prueba a la vez):
+**Lo que tarda.** Desde que se pide hasta tener la lista, en Release, con 6.000 canciones inventadas, 1.200 artistas, 30 playlists y uno de cada tres títulos con algo entre paréntesis (100 mezclas, sin otra compilación ni otra ventana de prueba a la vez):
 
 | | Mediana |
 | --- | --- |
-| Leer la biblioteca | 9,8 ms |
-| Elegir | 16,6 ms |
-| Traer las 40 | 0,2 ms |
-| **Total** | **26,6 ms** (la peor, 29,0) |
+| Leer la biblioteca | 10,7 ms |
+| Elegir | 33,4 ms |
+| Traer las 40 | 0,4 ms |
+| **Total** | **44,6 ms** (la peor, 46,4) |
 
-Después queda lo de siempre: lo que tarde Apple en empezar la primera canción. Eso no se ha medido.
+Sin ningún título con paréntesis, y antes de reconocer las reediciones, eran 26,6 ms. Después queda lo de siempre: lo que tarde Apple en empezar la primera canción. Eso no se ha medido.
 
 `swift build -c release --build-tests -Xswiftc -enable-testing` y `PRESTO_MEASURE=1 swift test -c release -Xswiftc -enable-testing --skip-build --filter LibraryMixerTests/speed`.
 

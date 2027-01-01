@@ -1,3 +1,4 @@
+import Foundation
 import GRDB
 
 // Lo que hace falta de cada canción para elegir una mezcla: textos cortos y números, sin carátulas.
@@ -34,6 +35,49 @@ public struct LibraryMixSong: Sendable, Hashable, Identifiable {
         self.durationInMillis = durationInMillis
         self.isFavorite = isFavorite
         self.catalogID = catalogID
+    }
+}
+
+extension LibraryMixSong {
+    /// El título sin los invitados y sin decir de qué edición es: «Tema (feat. Ana)», «Tema (Remastered 2011)» y «Tema (Deluxe)»
+    /// son la misma canción. «Tema (Live)», un remix o una versión acústica, no.
+    public var recordingKey: String {
+        // Casi ningún título lleva paréntesis ni guion: mirarlo antes ahorra rehacer miles de claves.
+        let hasMarks = title.utf8.contains { $0 == UInt8(ascii: "(") || $0 == UInt8(ascii: "[") || $0 == UInt8(ascii: "-") }
+        let plain = hasMarks ? Self.withoutEdition(title) : title, key = plain == title ? titleKey : TextKey.sort(plain)
+        // Un título que solo tiene signos.
+        if key == TextKey.empty { return title }
+        return key.range(of: " feat ").map { String(key[..<$0.lowerBound]) } ?? key
+    }
+
+    private static func withoutEdition(_ title: String) -> String {
+        var result = "", rest = title[...]
+        while let open = rest.firstIndex(where: { $0 == "(" || $0 == "[" }), let close = rest[open...].firstIndex(where: { $0 == ")" || $0 == "]" }) {
+            let words = words(in: rest[rest.index(after: open)..<close])
+            result += isEdition(words) || ["feat", "ft", "featuring"].contains(words.first) ? rest[..<open] : rest[...close]
+            rest = rest[rest.index(after: close)...]
+        }
+        result += rest
+        if let dash = result.range(of: " - ", options: .backwards), isEdition(words(in: result[dash.upperBound...])) { result.removeSubrange(dash.lowerBound...) }
+        // Si no queda nada, eso era el título.
+        return result.contains { $0.isLetter || $0.isNumber } ? result : title
+    }
+
+    /// Lo que dice que es otra edición.
+    private static let editionWords: Set<String> = [
+        "remaster", "remastered", "remasterizado", "remasterizada", "remasterizacion", "deluxe", "lujo", "expanded", "anniversary", "aniversario", "bonus", "edition", "edicion",
+    ]
+    /// Lo que puede acompañarlo. Con cualquier otra palabra («Live», «Acoustic», «Remix») ya puede ser otra grabación.
+    private static let editionCompanions: Set<String> = [
+        "the", "de", "del", "la", "el", "en", "digital", "digitally", "super", "special", "especial", "limited", "limitada", "collector", "collectors", "s", "original", "album", "single", "version", "track", "mono", "stereo", "estereo",
+    ]
+
+    private static func isEdition(_ words: [String]) -> Bool {
+        words.contains(where: editionWords.contains) && words.allSatisfy { editionWords.contains($0) || editionCompanions.contains($0) || $0.first?.isNumber == true }
+    }
+
+    private static func words(in text: some StringProtocol) -> [String] {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).split { !$0.isLetter && !$0.isNumber }.map(String.init)
     }
 }
 

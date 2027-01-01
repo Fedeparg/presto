@@ -182,7 +182,12 @@ struct LibraryMixerTests {
         let folder = FileManager.default.temporaryDirectory.appending(path: "LibraryMixerTests-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         let library = LocalStore.open(at: folder.appending(path: "presto.sqlite")).library
-        let records = (0..<6_000).map { Self.record($0, artists: 1_200) }
+        // Uno de cada tres títulos lleva algo entre paréntesis, que cuesta más de leer.
+        let records = (0..<6_000).map { index in
+            var record = Self.record(index, artists: 1_200)
+            record.title += ["", "", " (feat. Ana \(index))", "", "", " (Remastered 2011)"][index % 6]
+            return record
+        }
         try await library.write { try $0.save(records) }
         try await library.write { transaction in
             try transaction.save((0..<30).map { LibraryPlaylistRecord(id: "p.\($0)", name: "Lista \($0)", canEdit: $0 % 3 == 0) })

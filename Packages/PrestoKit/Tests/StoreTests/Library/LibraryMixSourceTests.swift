@@ -27,6 +27,24 @@ import Testing
     }
 
     /// En una playlist, una canción de la biblioteca suele ir con el identificador del catálogo.
+    @Test("Una reedición es la misma canción", arguments: [
+        "Tema", "TEMA", "Tema (Remastered 2011)", "Tema (2011 Remaster)", "Tema - 2011 Remaster", "Tema (Deluxe)", "Tema [Deluxe Edition]", "Tema (40th Anniversary Edition)",
+        "Tema (Edición de lujo)", "Tema (Remasterizado)", "Tema (Bonus Track)", "Tema (feat. Ana)", "Tema (feat. Ana) [Remastered]", "Tema feat. Ana", "Tema (Mono / Remastered 2009)",
+    ])
+    func sameSong(title: String) { #expect(LibraryMixSong(id: "1", title: title, artist: "Eva").recordingKey == "tema") }
+
+    @Test("Un directo, un remix o una versión acústica son otra", arguments: [
+        "Tema (Live)", "Tema (En directo)", "Tema (Remix)", "Tema - Ana Remix", "Tema (Acoustic Version)", "Tema (Live) [Remastered 2011]", "Tema (Live / Remastered 2011)",
+        "Tema (feat. Ana) [Live]", "Tema (Demo)", "Tema (Ana's Version)", "Tema (Instrumental)", "Tema (Reprise)", "Tema (Parte 2)", "Otro tema",
+    ])
+    func otherSong(title: String) { #expect(LibraryMixSong(id: "1", title: title, artist: "Eva").recordingKey != "tema") }
+
+    @Test func unTítuloRaroSigueSiendoElSuyo() {
+        func key(_ title: String) -> String { LibraryMixSong(id: "1", title: title, artist: "Eva").recordingKey }
+        #expect(key("(Deluxe)") == key("Deluxe") && key("???") != key("!!!") && key("The Tema (Deluxe)") == key("The Tema") && key("Tema (sin cerrar") != key("Tema"))
+        #expect(key("Tema (Live)") == key("Tema (Live) [Remastered]"))
+    }
+
     @Test func lasPlaylistsJuntanPorElNúmeroDeCatálogo() async throws {
         let one = playable("i.1", catalog: "11"), two = playable("i.2", catalog: "12"), three = playable("i.3", catalog: "13")
         let many = (0...LibraryStore.largestMixPlaylist).map { playable("a.\(100_000 + $0)", catalog: "\(100_000 + $0)", inLibrary: false) }

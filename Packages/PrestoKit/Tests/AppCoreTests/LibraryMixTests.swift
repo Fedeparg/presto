@@ -78,10 +78,10 @@ struct LibraryMixTests {
         #expect(!zip(mix, mix.dropFirst()).contains { withAna.contains($0) && withAna.contains($1) })
     }
 
-    @Test("La misma grabación no sale dos veces, aunque esté en el disco y en un recopilatorio", arguments: 0..<10 as Range<UInt64>)
+    @Test("La misma canción no sale dos veces, aunque esté en el disco, en un recopilatorio y remasterizada", arguments: 0..<10 as Range<UInt64>)
     func sameRecording(seed: UInt64) throws {
         let songs = (0..<30).flatMap { index in
-            ["", " (feat. Eva)"].enumerated().map { LibraryMixSong(id: "i.\(index).\($0)", title: "Tema \(index)\($1)", artist: "Artista \(index)", genre: "Pop") }
+            ["", " (feat. Eva)", " (Remastered 2011)", " [Deluxe]"].enumerated().map { LibraryMixSong(id: "i.\(index).\($0)", title: "Tema \(index)\($1)", artist: "Artista \(index)", genre: "Pop") }
         }
         let mix = try #require(start(songs, seed: seed)).songs
         #expect(mix.count == 30 && Set(mix.map { $0.split(separator: ".")[1] }).count == 30)
