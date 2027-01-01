@@ -12,6 +12,14 @@ private final class Mac {
     private struct Permission {
         var value = FirstRunPermission.authorized
         var onMain = 0, offMain = 0
+        /// El sistema no contesta hasta `reply()`.
+        var isStuck = false
+    }
+    private let answered = DispatchSemaphore(value: 0)
+    func getStuck() { system.withLock { $0.isStuck = true } }
+    func reply() {
+        system.withLock { $0.isStuck = false }
+        answered.signal()
     }
     private let system = Mutex(Permission())
     var permission: FirstRunPermission {
@@ -37,10 +45,14 @@ private final class Mac {
     func model() -> FirstRunModel {
         FirstRunModel(session: session, probes: FirstRunProbes(
             permission: {
-                self.system.withLock {
-                    if Thread.isMainThread { $0.onMain += 1 } else { $0.offMain += 1 }
-                    return $0.value
+                let isMain = Thread.isMainThread
+                let isStuck = self.system.withLock {
+                    if isMain { $0.onMain += 1 } else { $0.offMain += 1 }
+                    return $0.isStuck
                 }
+                // En el principal no se espera: la prueba tiene que fallar, no quedarse colgada.
+                if isStuck, !isMain { self.answered.wait() }
+                return self.system.withLock { $0.value }
             },
             requestPermission: {
                 self.permissionRequests += 1
@@ -109,6 +121,57 @@ struct FirstRunTests {
         model.sessionClosed()
         await model.settle()
         #expect(mac.permissionChecks == (0, 3))
+    }
+
+    /// La primera vez tampoco se para: mientras el sistema no contesta no se sabe qué toca, y el modelo lo dice.
+    @Test(arguments: [(FirstRunPermission.notDetermined, FirstRunStep.welcome), (.denied, .permissionDenied), (.restricted, .permissionRestricted)])
+    func sinNadaGuardadoNoSeEsperaASaberElPermiso(permission: FirstRunPermission, step: FirstRunStep) async {
+        let mac = Mac()
+        mac.getStuck()
+        mac.permission = permission
+        let model = mac.model()
+        #expect(model.isUndecided && model.step == nil && mac.permissionChecks.onMain == 0)
+        model.start()
+        model.refresh()
+        #expect(await eventually { mac.permissionChecks == (0, 1) }, "ya se está preguntando, una vez")
+        #expect(model.isUndecided && model.step == nil && !model.isBusy)
+        mac.reply()
+        await model.settle()
+        #expect(model.step == step && !model.isUndecided)
+        #expect(mac.permissionChecks == (0, 1) && mac.connections == 0 && mac.permissionRequests == 0 && mac.readies == 0)
+    }
+
+    /// Con permiso pero sin nada guardado se conecta con la ventana ya a la vista, conteste antes o después.
+    @Test(arguments: [true, false])
+    func conPermisoYSinNadaGuardadoSeConectaConLaVentanaALaVista(answersFirst: Bool) async {
+        let mac = Mac()
+        mac.getStuck()
+        let model = mac.model()
+        if !answersFirst { model.start() }
+        mac.reply()
+        await model.settle()
+        if answersFirst {
+            #expect(model.step == .connecting && mac.connections == 0)
+            model.start()
+            await model.settle()
+        }
+        #expect(model.step == nil && !model.isUndecided && mac.connections == 1 && mac.readies == 1 && mac.permissionChecks.onMain == 0)
+    }
+
+    /// Cerrar la sesión y volver a abrirla sin que el sistema haya contestado: al contestar se sigue.
+    @Test func laSesiónSePuedeCerrarYAbrirSinSaberElPermiso() async {
+        let mac = Mac()
+        mac.getStuck()
+        let model = mac.model()
+        model.start()
+        mac.session.signOut()
+        model.signedOutChanged(true)
+        #expect(model.step == .signedOut && !model.isUndecided)
+        model.signIn()
+        #expect(model.step == .connecting)
+        mac.reply()
+        await model.settle()
+        #expect(model.step == nil && mac.connections == 1 && mac.permissionChecks.onMain == 0)
     }
 
     @Test func sinPermisoYConAlgoGuardadoSeDiceNadaMásAbrir() async {

@@ -1,4 +1,5 @@
 import Foundation
+import Metrics
 
 /// Dónde guarda Presto sus datos en disco.
 public struct AppPaths: Sendable {
@@ -24,6 +25,12 @@ public struct AppPaths: Sendable {
 
     /// Rutas reales del usuario. Crea las carpetas si no existen.
     public static func standard(fileManager: FileManager = .default) throws -> AppPaths {
+        try MainThreadWait.allow("al abrir la app: sin carpetas no hay base de datos") {
+            try MainThreadWait.watch(.file, "carpetas de datos") { try create(fileManager) }
+        }
+    }
+
+    private static func create(_ fileManager: FileManager) throws -> AppPaths {
         let support = try fileManager.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
             .appendingPathComponent("Presto", isDirectory: true)
         let caches = try fileManager.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)

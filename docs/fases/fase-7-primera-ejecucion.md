@@ -38,7 +38,7 @@ Quien ya ha entrado alguna vez no ve nada de esto ni espera: la ventana aparece 
 Decisiones:
 
 - **El permiso solo se pide desde la bienvenida.** Con el permiso sin decidir, las peticiones fallan con `MusicAccessUndecided`, que no cuenta como sesión cerrada y por tanto no borra nada.
-- **El permiso se consulta fuera del hilo principal.** Al sistema le cuesta de 13 a 27 ms cada vez (medido en un programa suelto, no en `Presto.app`) y se pregunta al abrir y cada vez que se vuelve a la ventana. Solo se espera la respuesta al abrir sin nada guardado: el primer fotograma tiene que ser ya la bienvenida.
+- **El permiso se consulta fuera del hilo principal.** Al sistema le cuesta de 13 a 27 ms cada vez (medido en un programa suelto, no en `Presto.app`) y se pregunta al abrir y cada vez que se vuelve a la ventana. Nunca se espera la respuesta, tampoco la primera vez: ver [Abrir la primera vez no espera al permiso](#abrir-la-primera-vez-no-espera-al-permiso).
 - **Una playlist que está en la lista y da 404 no cuenta como biblioteca sin leer.** Se sigue pidiendo en cada vuelta, pero el aviso de sincronización no vuelve a salir por ella.
 - **La suscripción se mira al conectar** (primera vez, tras iniciar sesión y al recuperarse de un fallo), no en cada arranque: no retrasa el caso normal.
 - **Un fallo de red no tapa la app a quien ya tiene datos guardados.**
@@ -95,3 +95,15 @@ Visto ya con la pantalla encendida: el autotest `firstrun` pasa entero, y el avi
 - Sin suscripción: qué contesta `MusicSubscription` y si la tienda, el catálogo y la búsqueda funcionan. **Con la tienda concedida, el texto de la pantalla dice que sí se puede explorar y buscar: es una suposición.**
 - Cómo suena con VoiceOver.
 - Los guiones de medición y de reproducción ya no provocan el diálogo si el permiso está sin decidir: hay que concederlo antes desde la app.
+
+## Abrir la primera vez no espera al permiso
+
+Rama `trabajo/fase-10-arranque-sin-ubicacion`, enero de 2027.
+
+**Qué pasaba.** Sin nada guardado (la primera vez, o tras cerrar la sesión), `FirstRunModel` preguntaba por el permiso en el hilo principal y antes de pintar, para que el primer fotograma fuera ya la bienvenida. Es una llamada a otro proceso, `tccd`. Casi siempre tarda milisegundos, pero no tiene tope: si no contesta, Presto se queda abierto y sin ventana, como pasó con la ubicación ([fase-10-conciertos.md § 10](fase-10-conciertos.md#10-abrir-presto-no-espera-a-locationd)).
+
+**Qué hace ahora.** Se pregunta igual de pronto, al crear el modelo, pero fuera del hilo principal. Hasta que contesta, `FirstRunModel.isUndecided` es verdad y la ventana sale con el fondo de la bienvenida, sin textos ni botones y sin montar la app. Lo primero que toca aparece sin animación. VoiceOver anuncia el título de lo que salga, menos «Conectando». Conectar sigue esperando a que se vea la ventana. Quien ya ha entrado alguna vez no pasa por aquí.
+
+**Lo que se nota.** Si `tccd` tarda más que el primer fotograma, la ventana se ve vacía ese rato; antes salía más tarde y ya llena. Si no contesta nunca, se queda vacía, pero se puede mover, cerrar y salir de la app.
+
+**Cómo deshacerlo:** revertir su commit.
