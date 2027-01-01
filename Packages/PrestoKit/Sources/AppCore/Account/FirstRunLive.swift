@@ -77,7 +77,8 @@ extension LibrarySyncStatus.Part {
 /// sacar diálogos ni mirar la cuenta de nadie. Consultar el permiso le cuesta al sistema de 13 a 27 ms cada
 /// vez: nada de esto está atado al hilo principal.
 struct SystemMusic {
-    var access: @Sendable () -> MusicAccess = { MusicSession().access }
+    /// Sin memoria: es lo que se mira al volver de Ajustes del Sistema.
+    var access: @Sendable () -> MusicAccess = { MusicSession().refreshAccess() }
     var requestAccess: @MainActor () async -> MusicAccess = { await MusicSession().requestAccess() }
     var canPlayCatalog: @Sendable () async -> Bool? = {
         guard MusicSession().access == .authorized else { return nil }

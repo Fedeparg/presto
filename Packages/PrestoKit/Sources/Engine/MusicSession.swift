@@ -1,5 +1,6 @@
 import Metrics
 import MusicKit
+import os
 
 /// Permiso de Apple Music que concede el sistema a la app.
 public enum MusicAccess: Sendable, Hashable {
@@ -36,13 +37,27 @@ public struct MusicSessionClosed: Error {
 public struct MusicSession: Sendable {
     public init() {}
 
-    /// Estado actual, sin preguntar al usuario.
-    public var access: MusicAccess { MusicAccess(MusicAuthorization.currentStatus) }
+    /// El permiso concedido, en memoria: preguntarlo es una llamada a otro proceso, de 5 a 200 ms, y hace falta en cada
+    /// petición a Apple. Solo se guarda que sí; lo demás se vuelve a preguntar, porque el usuario lo puede estar dando.
+    private static let isAuthorized = OSAllocatedUnfairLock(initialState: false)
+
+    /// Estado actual, sin preguntar al usuario. Concedido una vez, sale de memoria hasta `refreshAccess()`.
+    public var access: MusicAccess { Self.isAuthorized.withLock { $0 } ? .authorized : refreshAccess() }
+
+    /// Se lo pregunta al sistema. Hay que hacerlo al volver a la app, que es cuando se ha podido retirar en Ajustes del
+    /// Sistema, y siempre fuera del hilo principal.
+    @discardableResult
+    public func refreshAccess() -> MusicAccess {
+        let access = MainThreadWait.watch(.permission, "MusicAuthorization") { MusicAccess(MusicAuthorization.currentStatus) }
+        Self.isAuthorized.withLock { $0 = access == .authorized }
+        return access
+    }
 
     /// Pide el permiso. Si ya está decidido, vuelve al instante sin mostrar nada.
     public func requestAccess() async -> MusicAccess {
         let interval = Metrics.begin("music.authorization")
         let status = MusicAccess(await MusicAuthorization.request())
+        Self.isAuthorized.withLock { $0 = status == .authorized }
         interval.end("\(status)")
         return status
     }
@@ -56,6 +71,8 @@ public struct MusicSession: Sendable {
         do {
             return try await MusicUserTokenProvider().userToken(for: developerToken, options: forceRefresh ? [.ignoreCache] : [])
         } catch let error as MusicTokenRequestError where [.userNotSignedIn, .userTokenRevoked, .permissionDenied].contains(error) {
+            // Puede ser que ya no haya permiso: la próxima vez se pregunta.
+            Self.isAuthorized.withLock { $0 = false }
             throw MusicSessionClosed()
         }
     }

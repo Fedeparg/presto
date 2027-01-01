@@ -567,12 +567,13 @@ struct EditedPagesTests {
         #expect(await collect(states) { _ in true }.first?.content?.title == "Lectura 3", "y al volver a ella también")
     }
 
-    @Test func laQueSeEstáViendoSeLeeEnElActo() async throws {
+    @Test func laQueSeEstáViendoSeLeeEnseguida() async throws {
         let loader = loader(try Fixture().service)
         let states = loader.subscribe()
         loader.libraryEdited([.songs])
+        #expect(loader.cachedState()?.content?.title == "Lectura 1", "fuera del hilo principal: hasta que llega, lo de antes")
+        #expect(await collect(states) { $0.content?.title == "Lectura 2" }.last?.content?.title == "Lectura 2")
         #expect(count == 2)
-        #expect(await collect(states) { _ in true }.first?.content?.title == "Lectura 2")
     }
 }
 

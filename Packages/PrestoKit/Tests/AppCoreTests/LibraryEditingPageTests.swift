@@ -331,7 +331,7 @@ struct LibraryEditingPageTests {
         let songs = app.pages.states(for: .librarySongs)
         _ = app.rows(.playlist(id: "p.1", library: true))
         app.pages.editLibrary(.removeFromLibrary, on: libraryTarget(firstSong))
-        #expect(app.rows(.librarySongs).count == 5)
+        #expect(await eventuallyOnMain { app.rows(.librarySongs).count == 5 })
         app.pages.editLibrary(.addToPlaylist(id: "p.1"), on: catalogTarget)
         #expect(app.rows(.playlist(id: "p.1", library: true)).last?.title == "Del catálogo")
         app.pages.editLibrary(.renamePlaylist(name: "Otra"), on: ownPlaylist)
@@ -580,7 +580,7 @@ struct LibraryEditingPageTests {
         let elapsed = ContinuousClock().measure { app.pages.editLibrary(.removeFromLibrary, on: libraryTarget(firstSong)) }
         let milliseconds = Double(elapsed.components.attoseconds) / 1e15 + Double(elapsed.components.seconds) * 1000
         print("Orden con la página de 3.050 canciones abierta: \((milliseconds * 100).rounded() / 100) ms")
-        #expect(app.rows(.librarySongs).count == 3_049)
+        #expect(await eventuallyOnMain { app.rows(.librarySongs).count == 3_049 })
         #expect(milliseconds < 200)
         watching.cancel()
         await app.editor.idle()
@@ -1049,8 +1049,6 @@ struct SidebarEditingTests {
         try await app.service.refreshPlaylist(id: "p.1")
         let notices = app.pages.libraryNotices(), saved = [1, 0, 2, 3].map { shown[$0].id }
         #expect(app.pages.moveTracks(at: [0], to: 3, of: shown, in: own))
-        // Se mira ya: si se hubiera movido algo, al fallar el envío volvería a su sitio.
-        #expect(app.rows(own).map(\.id) == saved)
         #expect(await eventuallyOnMain { page.state.content?.rowList.map(\.id) == saved })
         app.editor.hub.send("fin")
         #expect(await collect(notices) { $0.message == "fin" }.map(\.message) == [Strings.text("edit.playlistChanged"), "fin"])
@@ -1076,6 +1074,7 @@ struct SidebarEditingTests {
         let before = shown().map(\.id), notices = app.pages.libraryNotices()
         // Dos veces seguidas, sin esperar a Apple: la segunda parte de lo que se ve tras la primera.
         #expect(app.pages.moveTracks(at: [0], to: 4, of: shown(), in: created))
+        #expect(app.rows(created).map(\.id) == [before[1], before[2], before[3], before[0]], "sin esperar a la base")
         #expect(await eventuallyOnMain { shown().map(\.id) == [before[1], before[2], before[3], before[0]] })
         #expect(app.pages.moveTracks(at: [0], to: 4, of: shown(), in: created))
         app.editor.hub.send("fin")

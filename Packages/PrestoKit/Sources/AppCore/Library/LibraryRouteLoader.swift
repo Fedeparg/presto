@@ -6,7 +6,8 @@ import Store
 
 /// Página que sale de la biblioteca local.
 ///
-/// 1. La primera vez que se le pregunta lee de SQLite lo justo para el primer fotograma (síncrono).
+/// 1. Lo justo para el primer fotograma se lee antes de que se pida, al abrir la app o al pasar el ratón (`warm`). Si
+///    nadie lo ha adelantado, se lee al pedirlo, en el hilo principal: la página no sale vacía ni un instante.
 /// 2. El resto, si lo hay, y las lecturas posteriores van fuera del hilo principal.
 /// 3. Se vuelve a leer cuando la sincronización avisa de un cambio que le afecta.
 ///
@@ -33,6 +34,13 @@ final class LibraryRouteLoader: RouteLoading {
         let catalog: Route?
     }
 
+    /// Lo que sale de una lectura en segundo plano.
+    private struct Outcome: Sendable {
+        let reading: Reading?
+        /// No está porque se ha quitado de la biblioteca.
+        let isGone: Bool
+    }
+
     /// Entre abrir una playlist y volver a comprobarla con Apple pasa al menos esto: ir y venir por el
     /// historial no pide nada.
     private static let playlistFreshness = Duration.seconds(30)
@@ -49,13 +57,21 @@ final class LibraryRouteLoader: RouteLoading {
     private var state: PageState?
     /// `false` si `state` solo trae los primeros elementos.
     private var isWhole = false
-    /// El usuario ha cambiado algo después de leer `state` y nadie está mirando la página: se lee al pedirla.
+    /// Algo ha cambiado después de leer `state` y nadie está mirando la página: se lee otra vez en cuanto haya un
+    /// respiro, o al pedirla.
     private var isOutdated = false
     /// Dónde está en el catálogo lo que se leyó.
     private var catalog: Route?
     /// Lo que enseñaba la página se ha quitado de la biblioteca.
     private var removed: Removed?
     private var reading: Task<Void, Never>?
+    /// La lectura adelantada del primer fotograma.
+    private var warming: Task<Void, Never>?
+    /// Alguien la va a abrir: después de leerla se comprueba con Apple.
+    private var isPrefetching = false
+    /// Cambia con cada cambio de la biblioteca: lo que se estuviera adelantando es de antes.
+    private var version = 0
+    private var refreshing: Task<Void, Never>?
     private var mustReadAgain = false
     private var playlistCheckedAt: ContinuousClock.Instant?
     private var playlistChecks = 0
@@ -73,9 +89,9 @@ final class LibraryRouteLoader: RouteLoading {
         makeFallback = fallback
     }
 
-    var isBusy: Bool { isLoading || !subscribers.isEmpty }
+    var isBusy: Bool { isLoading || warming != nil || !subscribers.isEmpty }
     var isLoading: Bool { reading != nil || reloading != nil || fallback?.isLoading == true }
-    var isAskingApple: Bool { playlistChecks > 0 || reloading != nil || fallback?.isLoading == true }
+    var isAskingApple: Bool { isPrefetching || playlistChecks > 0 || reloading != nil || fallback?.isLoading == true }
 
     func cachedState() -> PageState? {
         readFirstIfNeeded()
@@ -107,8 +123,31 @@ final class LibraryRouteLoader: RouteLoading {
     }
 
     func prefetch() {
-        readFirstIfNeeded()
-        if state != nil { checkPlaylist() } else if notice == nil { currentFallback().prefetch() }
+        guard !isPrefetching else { return }
+        isPrefetching = true
+        Task { [weak self] in
+            await self?.warm()
+            guard let self else { return }
+            isPrefetching = false
+            if state != nil { checkPlaylist() } else if notice == nil { currentFallback().prefetch() }
+        }
+    }
+
+    func warm() async {
+        if let warming { return await warming.value }
+        guard state == nil || isOutdated else { return }
+        // La que ya estaba entera se lee entera.
+        let wasWhole = state != nil && isWhole
+        let task = Task(priority: .userInitiated) { [page, name, store = library.store, version] in
+            let outcome = await Self.readInBackground(page, from: store, limit: wasWhole ? nil : page.firstLimit, name: name)
+            warming = nil
+            // Se ha pedido entretanto, o lo leído ya es de antes.
+            guard !Task.isCancelled, self.version == version, state == nil || isOutdated else { return }
+            if let first = outcome.reading { adopt(first, isWhole: wasWhole || page.firstLimit == nil) } else if isOutdated { publish(outcome) }
+        }
+        warming = task
+        await task.value
+        if state == nil, notice == nil { await currentFallback().warm() }
     }
 
     /// Lo que hay aquí ya es lo último guardado: recargar es preguntar a Apple si ha cambiado. Si es
@@ -142,6 +181,10 @@ final class LibraryRouteLoader: RouteLoading {
     func cancel() {
         reading?.cancel()
         reading = nil
+        warming?.cancel()
+        warming = nil
+        refreshing?.cancel()
+        refreshing = nil
         reloading?.cancel()
         reloading = nil
         dropFallback()
@@ -153,6 +196,9 @@ final class LibraryRouteLoader: RouteLoading {
         if removed == nil { fallback?.invalidate() } else { dropFallback() }
         (removed, catalog) = (nil, nil)
         playlistCheckedAt = nil
+        version += 1
+        refreshing?.cancel()
+        refreshing = nil
         reading?.cancel()
         reading = nil
         state = nil
@@ -163,34 +209,60 @@ final class LibraryRouteLoader: RouteLoading {
 
     func libraryChanged(_ changes: Set<LibraryChange>) {
         guard !page.dependsOn.isDisjoint(with: changes) else { return }
-        // Si nadie lo ha pedido todavía o nadie espera, ya se leerá cuando haga falta.
-        if state != nil || !subscribers.isEmpty { readAll() }
+        version += 1
+        if subscribers.isEmpty { outdate() } else { readAll() }
     }
 
-    /// Si alguien la está mirando, se lee en el acto, en el hilo principal: con unas 3.000 canciones son unos
-    /// 10 ms. Las demás esperan a que se pidan: pueden ser dos docenas.
+    /// Lo ha cambiado el usuario. Una lectura en marcha puede ser de antes del cambio: se empieza otra.
     func libraryEdited(_ changes: Set<LibraryChange>) {
-        guard !page.dependsOn.isDisjoint(with: changes), state != nil || !subscribers.isEmpty else { return }
-        // Una lectura en marcha puede ser de antes del cambio.
+        guard !page.dependsOn.isDisjoint(with: changes) else { return }
+        version += 1
+        guard !subscribers.isEmpty else { return outdate() }
         reading?.cancel()
         reading = nil
-        guard !subscribers.isEmpty else { return isOutdated = true }
-        readNow()
-        if state != nil, !isWhole { readAll() }
+        readAll()
+    }
+
+    /// El usuario acaba de mover estas canciones: se ven ya en su sitio, sin esperar a que se guarde ni a leerlo. Así, al
+    /// soltarlas no vuelven un instante adonde estaban, y mover otra vez enseguida parte de lo que se ve.
+    /// - Parameter shown: las que se veían. Si aquí hay otras, no se toca nada: ya se leerá.
+    func moveTracks(at places: IndexSet, to destination: Int, of shown: [String]) {
+        guard case .detail(let header, var tracks, let more) = state?.content, tracks.map(\.id).starts(with: shown),
+              places.allSatisfy(tracks.indices.contains), (0...tracks.count).contains(destination) else { return }
+        // Una lectura en marcha es de antes.
+        reading?.cancel()
+        reading = nil
+        tracks.move(fromOffsets: places, toOffset: destination)
+        show(newState(.detail(header, tracks: tracks.countingRepeats(), more: more)))
     }
 
     // MARK: Leer la biblioteca
 
-    /// Vuelve a leer lo mismo que ya había, sin salir del hilo principal.
-    private func readNow() {
-        publish(Self.read(page, from: library.store, limit: isWhole ? nil : page.firstLimit, name: name), isWhole: isWhole || page.firstLimit == nil)
+    /// Nadie la está mirando. Las montadas pueden ser dos docenas y una sincronización avisa muchas veces: se lee cuando
+    /// pasa un rato sin cambios, para tenerla en memoria al volver. Si no se había pedido, ya se leerá.
+    private func outdate() {
+        guard state != nil else { return }
+        isOutdated = true
+        refreshing?.cancel()
+        refreshing = Task(priority: .utility) { [weak self, pause = Self.refreshPause] in
+            try? await Task.sleep(for: pause)
+            guard !Task.isCancelled else { return }
+            await self?.warm()
+        }
     }
 
+    private static let refreshPause = Duration.milliseconds(500)
+
+    /// Lo del primer fotograma, si no está ya en memoria.
     private func readFirstIfNeeded() {
-        if isOutdated { readNow() }
-        guard state == nil else { return }
-        guard let first = Self.read(page, from: library.store, limit: page.firstLimit, name: name) else { return }
-        isWhole = page.firstLimit == nil
+        guard state == nil || isOutdated else { return }
+        let first = Self.read(page, from: library.store, limit: page.firstLimit, name: name)
+        if let first { adopt(first, isWhole: page.firstLimit == nil) } else if isOutdated { publish(Outcome(reading: nil, isGone: (try? page.item?.isGone(from: library.store)) == true)) }
+    }
+
+    private func adopt(_ first: Reading, isWhole whole: Bool) {
+        isOutdated = false
+        isWhole = whole
         (catalog, removed) = (first.catalog, nil)
         state = newState(first.content)
         dropFallback()
@@ -203,7 +275,7 @@ final class LibraryRouteLoader: RouteLoading {
             mustReadAgain = true
             return
         }
-        reading = Task { [weak self, page, name, store = library.store] in
+        reading = Task(priority: .userInitiated) { [weak self, page, name, store = library.store] in
             while true {
                 self?.mustReadAgain = false
                 let new = await Self.readInBackground(page, from: store, name: name)
@@ -215,19 +287,19 @@ final class LibraryRouteLoader: RouteLoading {
         }
     }
 
-    private func publish(_ new: Reading?, isWhole whole: Bool = true) {
+    private func publish(_ outcome: Outcome) {
         isOutdated = false
-        guard let new else {
+        guard let new = outcome.reading else {
             // Se ha vaciado al cambiar de cuenta, falta por leer o ya no está. En este caso, preguntar a Apple
             // por algo recién borrado solo puede traer un error, o lo de antes si aún no se ha enterado.
-            if let title = state?.content?.title, (try? page.item?.isGone(from: library.store)) == true {
+            if let title = state?.content?.title, outcome.isGone {
                 removed = Removed(catalog: catalog, notice: PageState(content: .placeholder(title: title, message: Strings.text("page.removed"), symbol: "minus.circle")))
             }
             state = nil
             for id in Array(subscribers.keys) where subscribers[id]?.forwarding == nil { forwardFallback(to: id) }
             return
         }
-        isWhole = whole
+        isWhole = true
         catalog = new.catalog
         show(newState(new.content))
     }
@@ -250,8 +322,9 @@ final class LibraryRouteLoader: RouteLoading {
     }
 
     @concurrent
-    private static func readInBackground(_ page: LibraryPage, from store: LibraryStore, name: String) async -> Reading? {
-        read(page, from: store, limit: nil, name: name)
+    private static func readInBackground(_ page: LibraryPage, from store: LibraryStore, limit: Int? = nil, name: String) async -> Outcome {
+        let reading = read(page, from: store, limit: limit, name: name)
+        return Outcome(reading: reading, isGone: reading == nil && (try? page.item?.isGone(from: store)) == true)
     }
 
     private nonisolated static func read(_ page: LibraryPage, from store: LibraryStore, limit: Int?, name: String) -> Reading? {

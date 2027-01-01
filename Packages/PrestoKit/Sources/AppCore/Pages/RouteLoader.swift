@@ -11,6 +11,8 @@ protocol RouteLoading: AnyObject {
     func cachedState() -> PageState?
     func subscribe() -> AsyncStream<PageState>
     func prefetch()
+    /// Trae a memoria lo guardado en el disco, sin esperarlo en el hilo principal. No pide nada a la red.
+    func warm() async
     /// Vuelve a pedirlo aunque lo que hay sea reciente. Se sigue viendo hasta que llegue lo nuevo.
     func reload()
     /// Tiene a alguien escuchando o una carga en marcha: no se puede soltar.
@@ -30,7 +32,7 @@ protocol RouteLoading: AnyObject {
     func libraryChanged(_ changes: Set<LibraryChange>)
     /// La sincronización ha terminado y ya se ha avisado de todos sus cambios.
     func librarySettled()
-    /// Lo ha cambiado el usuario: tiene que verse ya, sin esperar a una lectura en segundo plano.
+    /// Lo ha cambiado el usuario: no espera a que acabe lo que ya se estuviera leyendo.
     func libraryEdited(_ changes: Set<LibraryChange>)
     /// Se ha añadido o quitado un videoclip desde Presto, o Apple ha contestado a eso.
     func videosEdited()
@@ -47,7 +49,8 @@ extension RouteLoading {
 
 /// Estado de una página y su ciclo «pintar lo guardado, revalidar con la red».
 ///
-/// 1. La primera vez que se le pregunta, monta la página desde la caché en disco (síncrono).
+/// 1. La página se monta desde la caché en disco antes de que se pida (`warm`). Si nadie la ha adelantado, al pedirla
+///    (síncrono): no sale vacía ni un instante.
 /// 2. Si lo guardado es más viejo que `freshness` (o no hay nada), pide a la red en segundo plano.
 /// 3. Quien esté suscrito recibe cada estado nuevo.
 @MainActor
@@ -74,6 +77,9 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
     private var saved: Set<MediaCard.ID> = []
     private var removed: Set<MediaCard.ID> = []
     private var didReadCache = false
+    private var warming: Task<Void, Never>?
+    /// Alguien la va a abrir: después de leer la caché se pide a la red, si hace falta.
+    private var isPrefetching = false
     private var freshUntil: ContinuousClock.Instant?
     /// La sincronización ha visto cambios después de pedirse lo que hay.
     private var isOutdated = false
@@ -98,8 +104,9 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
         self.cache = cache
     }
 
-    var isBusy: Bool { isLoading || !subscribers.isIdle }
+    var isBusy: Bool { isLoading || warming != nil || !subscribers.isIdle }
     var isLoading: Bool { task != nil }
+    var isAskingApple: Bool { isLoading || isPrefetching }
 
     func cachedState() -> PageState? {
         readCacheIfNeeded()
@@ -122,8 +129,28 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
     }
 
     func prefetch() {
-        readCacheIfNeeded()
-        if isStale { refresh() }
+        guard !isPrefetching else { return }
+        isPrefetching = true
+        Task { [weak self] in
+            await self?.warm()
+            guard let self, isPrefetching else { return }
+            isPrefetching = false
+            if isStale { refresh() }
+        }
+    }
+
+    func warm() async {
+        if let warming { return await warming.value }
+        guard mustReadCache, let context = access.context else { return }
+        let task = Task(priority: .userInitiated) { [recipe, cache, name] in
+            let saved = await Self.readInBackground(recipe, context: context, cache: cache, name: name)
+            warming = nil
+            // Se ha pedido entretanto, o la cuenta es otra.
+            guard !Task.isCancelled, mustReadCache, access.context == context else { return }
+            adopt(saved)
+        }
+        warming = task
+        await task.value
     }
 
     func reload() {
@@ -142,6 +169,9 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
     }
 
     private func stop() {
+        warming?.cancel()
+        warming = nil
+        isPrefetching = false
         task?.cancel()
         task = nil
     }
@@ -238,19 +268,43 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
         return clock.now >= freshUntil
     }
 
+    private var mustReadCache: Bool { !didReadCache && state?.content == nil }
+
     private func readCacheIfNeeded() {
-        guard !didReadCache, state?.content == nil, let context = access.context else { return }
-        didReadCache = true
+        guard mustReadCache, let context = access.context else { return }
+        adopt(Self.read(recipe, context: context, cache: cache, name: name))
+    }
+
+    private struct Saved: Sendable {
+        var hit: RecipeRunner.CacheHit<PageContent>?
+        /// Lo de una versión anterior.
+        var former: RecipeRunner.CacheHit<PageContent>?
+    }
+
+    @concurrent
+    private static func readInBackground(_ recipe: Recipe, context: APIContext, cache: ResponseCache, name: String) async -> Saved {
+        read(recipe, context: context, cache: cache, name: name)
+    }
+
+    private nonisolated static func read(_ recipe: Recipe, context: APIContext, cache: ResponseCache, name: String) -> Saved {
         let interval = Metrics.begin("page.fromCache", name)
-        guard let hit = RecipeRunner.cached(recipe, context: context, cache: cache) else {
+        if let hit = RecipeRunner.cached(recipe, context: context, cache: cache) {
+            interval.end(hit.isComplete ? "hit" : "partial")
+            return Saved(hit: hit)
+        }
+        let former = recipe.former.flatMap { RecipeRunner.cached($0, context: context, cache: cache) }
+        interval.end(former == nil ? "miss" : "former")
+        return Saved(former: former)
+    }
+
+    private func adopt(_ saved: Saved) {
+        didReadCache = true
+        guard let hit = saved.hit else {
             // Lo de una versión anterior se enseña, pero siempre se vuelve a pedir.
-            let former = recipe.former.flatMap { RecipeRunner.cached($0, context: context, cache: cache) }
-            interval.end(former == nil ? "miss" : "former")
-            if let former { state = PageState(content: former.output, isPartial: !former.isComplete) }
+            if let former = saved.former { state = PageState(content: former.output, isPartial: !former.isComplete) }
             findRemoved()
             return
         }
-        interval.end(hit.isComplete ? "hit" : "partial")
         state = PageState(content: hit.output, isPartial: !hit.isSettled)
         findRemoved()
         let remaining = recipe.freshness - .seconds(hit.age)
