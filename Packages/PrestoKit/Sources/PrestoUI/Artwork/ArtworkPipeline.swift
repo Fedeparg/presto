@@ -64,10 +64,11 @@ public enum ArtworkPipeline {
     /// Lo que identifica a una imagen de dirección firmada aunque cambie la firma.
     public nonisolated static func resourceID(of url: URL) -> String { ReducedArtworkStore.resourceID(of: url) }
 
-    /// Suelta las imágenes decodificadas. Las que están en pantalla siguen ahí; las demás
-    /// se vuelven a leer del disco cuando hagan falta. Para avisos de presión de memoria.
+    /// Suelta las imágenes decodificadas y los textos de tarjeta ya pintados. Lo que está en pantalla sigue ahí; las
+    /// demás se vuelven a leer del disco, o a pintar, cuando hagan falta. Para avisos de presión de memoria.
     public static func purgeMemoryCache() {
         pipeline.configuration.imageCache?.removeAll()
+        CaptionPainter.shared.purge()
     }
 
     /// Olvida todas las imágenes, también las del disco: entre ellas están la foto de la cuenta y las
