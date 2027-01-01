@@ -103,7 +103,7 @@ struct MiniPlayerInk: Equatable {
     var unplayed = 0.16
     var playedOverLine: Double { 1 - (1 - unplayed) * (1 - played) }
     /// Lo que se oscurece la carátula detrás de la cápsula de arriba.
-    var shade = 0.58
+    var shade = 0.64
     /// Y por todo lo ancho.
     var wideShade = 0.0
 
@@ -116,16 +116,16 @@ struct MiniPlayerInk: Equatable {
 /// Oscurece la carátula detrás de la cápsula de arriba. El cristal toma el color de lo que tiene debajo: sobre una
 /// carátula blanca, sus símbolos se quedaban en 2:1. El resto se deja como es, salvo con «Aumentar contraste».
 struct MiniPlayerTopShade: View {
-    /// Dos veces la barra de herramientas: que no se vea dónde acaba.
-    private static let height: CGFloat = 104
+    /// Bastante más que la barra de herramientas: que no se vea dónde acaba.
+    private static let height: CGFloat = 84
 
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         let ink = MiniPlayerInk(contrast)
         LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-            // Empieza antes de la cápsula, que con el volumen abierto pasa de la mitad.
-            .mask { LinearGradient(stops: [.init(color: .black.opacity(ink.wideShade), location: 0.1), .init(color: .black.opacity(ink.shade), location: 0.5)], startPoint: .leading, endPoint: .trailing) }
+            // Empieza antes de la cápsula, que con el volumen abierto llega casi a la mitad.
+            .mask { LinearGradient(stops: [.init(color: .black.opacity(ink.wideShade), location: 0.22), .init(color: .black.opacity(ink.shade), location: 0.55)], startPoint: .leading, endPoint: .trailing) }
             .frame(height: Self.height)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
