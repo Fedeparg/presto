@@ -45,6 +45,7 @@ enum SongsSelfTest {
         await SelfTest.pause(700)
         check("el primer clic justo al pararse no se pierde", [202])
 
+        await gaps(top)
         // Hasta el final: la última, entera por encima de la cápsula.
         SelfTest.key(String(UnicodeScalar(NSEndFunctionKey)!), code: 119)
         await SelfTest.pause(700)
@@ -61,6 +62,30 @@ enum SongsSelfTest {
         UIAutomation.deselectTrack()
         UIAutomation.sortPage("")
         UIAutomation.forgetSorts()
+    }
+
+    /// A 25.000 puntos por segundo, lo que de verdad enseña la pantalla: ninguna fila a la vista está vacía.
+    private static func gaps(_ top: CGFloat) async {
+        var empty = 0, looked = 0, offset = 6000.0
+        for turn in 0..<240 {
+            offset += (turn / 60).isMultiple(of: 2) ? 208 : -208
+            SelfTest.scrollPage(to: offset)
+            await SelfTest.pause(8)
+            guard turn % 12 == 5, let data = try? WindowSnapshot.png(of: SelfTest.window), let bitmap = NSBitmapImageRep(data: data) else { continue }
+            let scale = CGFloat(bitmap.pixelsWide) / SelfTest.window.frame.width
+            looked += 1
+            for y in stride(from: top + rowHeight, to: SelfTest.window.frame.height - 130, by: rowHeight) {
+                // En una franja del alto de una fila, por donde empiezan los títulos, tiene que haber letras.
+                var tones: Set<Int> = []
+                for dy in stride(from: CGFloat(0), to: rowHeight, by: 1) {
+                    for x in stride(from: CGFloat(272), to: 340, by: 1) {
+                        if let color = bitmap.colorAt(x: Int(x * scale), y: Int((y + dy) * scale))?.usingColorSpace(.deviceGray) { tones.insert(Int(color.whiteComponent * 10)) }
+                    }
+                }
+                if tones.count < 4 { empty += 1 }
+            }
+        }
+        SelfTest.check("a 25.000 pt/s no hay filas en blanco (\(empty) en \(looked) capturas)", empty == 0 && looked > 10)
     }
 
     /// Arrastrar la raya de un título cambia su columna y no las demás, no ordena, y se recuerda al volver a entrar.

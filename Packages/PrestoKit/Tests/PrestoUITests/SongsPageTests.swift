@@ -126,7 +126,10 @@ struct SongsPageTests {
 
     /// Los dibujos puestos son siempre los mismos y cubren lo que se ve, con algo de margen.
     @Test func losDibujosSeReutilizan() {
-        let place = place(), slots = place.slots
+        let place = place()
+        #expect(place.slots.count == 6, "al abrir, solo los que se ven")
+        place.track()
+        let slots = place.slots
         for offset in stride(from: CGFloat(0), through: 23_520, by: 208) {
             let before = slots.map(\.block)
             place.look(.init(offset: offset, height: 480), hasMoved: false)

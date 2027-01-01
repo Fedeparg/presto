@@ -42,7 +42,7 @@ struct SongsPage: View {
         .scrollEdgeEffectHidden(true, for: .top)
         .scrollPosition($position)
         .onScrollGeometryChange(for: SongPlace.Sight.self) {
-            SongPlace.Sight(offset: $0.contentOffset.y + $0.contentInsets.top, height: $0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom)
+            SongPlace.Sight(offset: $0.contentOffset.y + $0.contentInsets.top, height: $0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom, covered: $0.contentInsets.bottom)
         } action: { old, new in
             // Las primeras medidas llegan antes de recuperar la posición y la pisarían.
             if place.isTracking { page.scrollOffset = max(0, new.offset) }
@@ -64,7 +64,7 @@ struct SongsPage: View {
         .onAppear {
             place.appear(root: root, page: page)
             root.source.loadPlays()
-            AfterCommit.run { place.isTracking = true }
+            AfterCommit.run { place.track() }
         }
         .onDisappear { place.disappear() }
     }
@@ -109,6 +109,8 @@ final class SongPlace {
         var offset: CGFloat = 0
         /// Lo que se ve entre la cabecera y la cápsula.
         var height: CGFloat = 0
+        /// Y lo que tapa la cápsula, que también se ve por detrás.
+        var covered: CGFloat = 0
     }
 
     /// La fila con el ratón encima. Mientras la tabla se mueve, ninguna.
@@ -119,7 +121,8 @@ final class SongPlace {
 
     @ObservationIgnored private(set) var count = 0
     @ObservationIgnored private(set) var rowHeight: CGFloat = 24
-    @ObservationIgnored var isTracking = false
+    /// La página ya se ha visto: su posición se apunta, y se dibuja también lo de los lados.
+    @ObservationIgnored private(set) var isTracking = false
     @ObservationIgnored private(set) var sight = Sight()
     /// Dónde está el principio de la tabla, en la ventana. Se apunta en cada paso, sin avisar a nadie.
     @ObservationIgnored nonisolated(unsafe) var origin = CGPoint.zero
@@ -150,24 +153,29 @@ final class SongPlace {
         leave()
     }
 
+    func track() {
+        isTracking = true
+        fill()
+    }
+
     func measure(count: Int, rowHeight: CGFloat) {
         (self.count, self.rowHeight) = (count, rowHeight)
         fill()
     }
 
-    /// Los trozos que se ven, y alguno más por cada lado: cuando se mueve, lo que entra ya está dibujado.
+    /// Los trozos que se ven y un par por cada lado, de uno en uno: con más se abre más tarde y se ocupa más, y avanzando de
+    /// varios en varios cada salto cuesta un parón. Las cifras, en el documento.
     private func fill() {
         let height = CGFloat(SongBlock.size) * rowHeight, total = SongBlock.count(count)
-        // Antes de medir la página se ponen los de una ventana corriente.
-        let visible = Int(((sight.height > 0 ? sight.height : 800) / height).rounded(.up)) + 1, needed = min(total, visible + 2 * Self.spare)
-        let first = max(0, min(Int(max(0, sight.offset) / height) - Self.spare, total - needed))
-        if slots.count != needed { slots = (0..<needed).map { SongSlot(block: first + $0) } }
-        guard needed > 0 else { return }
-        for (index, slot) in slots.enumerated() {
-            // Cada uno lleva siempre los que dan el mismo resto: al avanzar uno, solo cambia el que sale.
-            let block = first + ((index - first) % needed + needed) % needed
-            if slot.block != block { slot.block = block }
-        }
+        // Antes de medir la página, los de una ventana corriente. Los de los lados, cuando ya se ve.
+        let visible = Int(((sight.height > 0 ? sight.height + sight.covered : 800) / height).rounded(.up)) + 1, spare = isTracking ? Self.spare : 0
+        let needed = min(total, visible + 2 * spare), first = max(0, min(Int(max(0, sight.offset) / height) - spare, total - needed)), window = first..<(first + needed)
+        // Los que ya están en su sitio no se tocan; los que se han quedado fuera se llevan los que faltan.
+        let present = Set(slots.map(\.block))
+        var missing = window.filter { !present.contains($0) }[...]
+        let free = slots.filter { !window.contains($0.block) }
+        for slot in free { if let block = missing.popFirst() { slot.block = block } }
+        if !missing.isEmpty { slots += missing.map(SongSlot.init) } else if slots.count > needed { slots.removeAll { !window.contains($0.block) } }
     }
 
     private static let spare = 2
