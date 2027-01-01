@@ -6,6 +6,7 @@ import Observation
 import PreferencesTestSupport
 @testable import PrestoUI
 import Store
+import Synchronization
 import Testing
 @testable import AppCore
 
@@ -134,16 +135,24 @@ struct PlayingSongCommandsTests {
 struct LibraryEditingPageTests {
     @Test(arguments: Failure.allCases)
     func cadaErrorDeshaceCadaOrdenYAvisa(failure: Failure) async throws {
-        let app = try await App { _ in failure.reply }
+        // Apple no contesta hasta que se ha mirado que se ve al momento: si no, a veces ya estaba deshecho.
+        let answer = Mutex(Gate())
+        let app = try await App { _ in
+            var reply = failure.reply
+            reply.gate = answer.withLock { $0 }
+            return reply
+        }
         let notices = app.pages.libraryNotices()
         let before = try app.snapshot()
         // Si lo que se quita ya no está, no ha fallado nada: `quitarLoQueYaNoEstáNoEsUnFallo`.
         let commands = everyCommand.filter { failure != .notFound || ![.removeFromLibrary, .removeFromPlaylist].contains($0.0) }
         for (command, target) in commands {
-            let sent = app.writes.count
+            let sent = app.writes.count, gate = Gate()
+            answer.withLock { $0 = gate }
             app.pages.editLibrary(command, on: target)
             await app.editor.applied()
             #expect(try app.snapshot() != before, "\(command): no se ve al momento")
+            gate.open()
             await app.editor.idle()
             #expect(try app.snapshot() == before, "\(command): no se deshace")
             #expect(app.writes.count > sent, "\(command): no se envía")
