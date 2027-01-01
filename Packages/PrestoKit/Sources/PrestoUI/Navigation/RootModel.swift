@@ -99,6 +99,7 @@ final class RootModel {
     /// Crear el panel de la cola cuesta más de un fotograma; volver a enseñarlo, no. Se conserva
     /// un rato al cerrarlo, por si se vuelve a abrir, y después se suelta para no ocupar memoria.
     @ObservationIgnored private let queueRetention: Duration
+    @ObservationIgnored private var queueHover: Task<Void, Never>?
 
     init(source: any PageSource, initialRoute: Route, player: PlayerBarModel? = nil, search: (any SearchSource)? = nil, isDebugPanelVisible: Bool, defaults: UserDefaults = .standard, queueRetention: Duration = .seconds(60)) {
         self.source = source
@@ -250,6 +251,21 @@ final class RootModel {
     }
 
     func toggleQueue() { movePanels { switchQueue() } }
+
+    /// El ratón se para en el botón de la cola, o se va. La lista se crea ya, sin enseñarla, y al pulsar queda
+    /// menos por hacer: son unos 45 ms. Si no se pulsa, se quita como al cerrar.
+    func queueButtonHovered(_ inside: Bool) {
+        queueHover?.cancel()
+        queueHover = nil
+        guard inside, !isQueueVisible, canToggleQueue else { return }
+        queueHover = Task { [weak self] in
+            // De paso hacia el volumen no cuenta.
+            try? await Task.sleep(for: .milliseconds(60))
+            guard let self, !Task.isCancelled, !isQueueVisible else { return }
+            queueMount.load()
+            queueMount.unload(after: queueRetention)
+        }
+    }
 
     /// Abre o cierra paneles, con su movimiento.
     private func movePanels(_ change: () -> Void) {

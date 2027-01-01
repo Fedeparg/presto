@@ -150,6 +150,7 @@ private struct PanelControls: View {
         HStack(spacing: 6) {
             PlayerButton(label: .lyrics, symbol: "quote.bubble", size: 15, isOn: root.isLyricsVisible, isToggle: true, value: PlayerSpeech.toggle(root.isLyricsVisible), action: canOpenLyrics || root.isLyricsVisible ? root.toggleLyrics : nil)
             PlayerButton(label: .queue, symbol: "list.bullet", size: 15, isOn: root.isQueueVisible, isToggle: true, value: PlayerSpeech.toggle(root.isQueueVisible), action: canOpenQueue || root.isQueueVisible ? root.toggleQueue : nil)
+                .onHover { root.queueButtonHovered($0) }
             // Hoy nadie la da: ver «AirPlay» en `docs/fases/fase-8-reproductor.md`.
             if let showOutput = player.actions.showOutput {
                 PlayerButton(label: .output, symbol: "airplay.audio", size: 15, action: showOutput)

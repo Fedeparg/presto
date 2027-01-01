@@ -49,6 +49,7 @@ enum PlayerSelfTest {
         await scrubbingAcrossSongs()
         await songsEnd()
         await queue()
+        await preloading()
         await panelFlips()
         await volume()
         await animations()
@@ -540,6 +541,29 @@ enum PlayerSelfTest {
         await SelfTest.pause(300)
         SelfTest.check("barajada, también empieza por lo siguiente y la sigue (\(top()))", top() == 0)
         await resizing(top)
+    }
+
+    /// Con el ratón parado en su botón, la cola se crea antes de abrirla, sin sitio todavía: al abrirla va a lo siguiente igual.
+    private static func preloading() async {
+        if UIAutomation.isQueueVisible { UIAutomation.toggleQueue() }
+        player.fillQueue(60)
+        for _ in 0..<5 { model.actions.next?() }
+        UIAutomation.forgetQueue()
+        await SelfTest.pause(400)
+        let before = SelfTest.tables.count
+        UIAutomation.hoverQueueButton(true)
+        await SelfTest.pause(400)
+        let loaded = SelfTest.tables.count
+        UIAutomation.toggleQueue()
+        func top() -> Int? {
+            guard let table = SelfTest.tables.last, let clip = table.enclosingScrollView?.contentView else { return nil }
+            return table.row(at: CGPoint(x: 100, y: clip.bounds.minY + clip.contentInsets.top + 25)) - model.queue.history.count - 1
+        }
+        let opens = await settles { top() == 0 }
+        SelfTest.check("la cola creada antes de pulsar también se abre por lo siguiente (listas \(before), \(loaded) y \(SelfTest.tables.count), historial \(model.queue.history.count), puesto \(top() ?? -99))", opens && model.queue.history.count >= 5)
+        UIAutomation.hoverQueueButton(false)
+        UIAutomation.toggleQueue()
+        await SelfTest.pause(200)
     }
 
     /// Al cambiar el tamaño del texto crecen las filas, también las del historial que quedan por encima.

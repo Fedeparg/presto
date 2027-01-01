@@ -151,6 +151,10 @@ public enum UIAutomation {
     public static var isFollowingSidebar: Bool { root?.isFollowingSidebar == true }
     /// Como pulsar el botón de la cola.
     public static func toggleQueue() { root?.toggleQueue() }
+    /// El ratón, parado en el botón de la cola o fuera de él.
+    public static func hoverQueueButton(_ inside: Bool) { root?.queueButtonHovered(inside) }
+    /// Quita la lista sin esperar a que pase el plazo que se conserva cerrada.
+    public static func forgetQueue() { root?.queueMount.unload() }
     /// Como pulsar el altavoz.
     public static func toggleVolume() { root?.isVolumeExpanded.toggle() }
 
