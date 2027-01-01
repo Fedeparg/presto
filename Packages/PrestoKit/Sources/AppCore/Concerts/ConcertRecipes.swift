@@ -35,6 +35,12 @@ extension PageContent {
         return .shelves(title: title, shelves.filter { $0.style != .concerts })
     }
 
+    /// Sin el hueco de los que se esperaban, cuando ya no van a llegar.
+    var withoutAwaitedConcerts: PageContent {
+        guard case .shelves(let title, let shelves) = self else { return self }
+        return .shelves(title: title, shelves.filter { !$0.isLoading })
+    }
+
     /// Mientras no llegan los conciertos nuevos, los que se estén viendo, y si no se ve ninguno, tampoco su hueco: lo
     /// que hay delante no se mueve. Nunca son de otra zona: al cambiarla se quitan (`RouteLoader.recipeChanged`).
     func keepingConcerts(of old: PageContent?) -> PageContent {

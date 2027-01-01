@@ -35,7 +35,7 @@ Va aparte de la portada (`HomeRecipe`), por dos motivos: tarda más (0,8–1,2 s
 
 Al cambiar de zona, `LivePageSource.searchConcerts(_:)` quita la fila de antes en el momento, descarta lo que aún viniera en camino y pide la nueva. Lo demás de Inicio no se mueve.
 
-La portada no espera a los conciertos ni la primera vez ni al actualizarla: se da por cargada sin ellos (`PageRecipe.isSettled`). Mientras llegan se siguen viendo los que había y, si no había, la fila ocupa ya su sitio con la misma altura, para que al rellenarse no se mueva nada. Lo de debajo solo se mueve si cambia que haya fila o no: si al final no hay ninguno, o fallan sin nada guardado, el hueco se quita; y si antes no había ninguno, no se guarda hueco, y la fila aparece si los hay.
+La portada no espera a los conciertos ni la primera vez ni al actualizarla: se da por cargada sin ellos (`PageRecipe.isSettled`). Mientras llegan se siguen viendo los que había y, si no había, la fila ocupa ya su sitio con la misma altura, para que al rellenarse no se mueva nada. Lo de debajo solo se mueve si cambia que haya fila o no: si al final no hay ninguno, o fallan sin nada guardado (también si lo que falla es la portada, como al abrir sin red), el hueco se quita; y si antes no había ninguno, no se guarda hueco, y la fila aparece si los hay.
 
 ## 4. Qué se ve
 

@@ -16,6 +16,8 @@ private extension ConcertZone {
 private final class ConcertServer: Sendable {
     static let artists = ["gcpv": "Ana Ruiz", "u33d": "Kobo Lane"]
     let fails = Shared(false)
+    /// Falla también la portada.
+    let isOffline = Shared(false)
     let waits = Shared(false)
     let gate = Gate()
     /// Lo mismo para la portada.
@@ -26,10 +28,11 @@ private final class ConcertServer: Sendable {
     let server: StubServer
 
     init() {
-        let fails = fails, waits = waits, gate = gate, homeWaits = homeWaits, homeGate = homeGate, suffix = suffix
+        let fails = fails, isOffline = isOffline, waits = waits, gate = gate, homeWaits = homeWaits, homeGate = homeGate, suffix = suffix
         server = StubServer { url, _ in
             let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
             func value(_ name: String) -> String? { query.first { $0.name == name }?.value }
+            if isOffline.withLock({ $0 }) { return .offline }
             switch url.path {
             case "/v1/me/storefront": return .json(Sample.storefront)
             case "/v1/me/recommendations" where value("types") == "concerts":
@@ -275,6 +278,51 @@ struct ConcertPageTests {
         music.gate.open()
         #expect(await eventuallyOnMain { page.shown?.concertTitles == ["Ana Ruiz 3"] })
         #expect(page.shown?.shelfTitles == ["Top Picks 3", "Concerts", "Recently Played"])
+        page.deactivate()
+    }
+
+    // MARK: Sin red
+
+    /// Inicio guardado y los conciertos no, porque la otra vez fallaron.
+    @Test func alAbrirSinRedConInicioGuardadoNoQuedaElHueco() async throws {
+        let music = ConcertServer(), store = try LocalStore.temporary(), search = ConcertSearch(zone: .here, id: "uno")
+        music.fails.withLock { $0 = true }
+        let first = makeSource(music, store: store)
+        first.searchConcerts(search)
+        #expect(await settled(first)?.shelfTitles == ["Top Picks", "Recently Played"])
+        #expect(await eventually { (try? await keys(store).contains { $0.contains("recommendations") }) == true })
+
+        music.isOffline.withLock { $0 = true }
+        let second = makeSource(music, store: store)
+        second.searchConcerts(search)
+        #expect(second.cachedState(for: .home)?.content?.isAwaitingConcerts == true, "mientras se intenta, sí")
+        let page = PageModel(route: .home, source: second, defaults: nil)
+        page.say = { _ in }
+        page.activate(paint: nil)
+        #expect(await eventuallyOnMain { page.state.errorMessage != nil })
+        #expect(page.shown?.shelfTitles == ["Top Picks", "Recently Played"])
+
+        // Al volver la red, salen.
+        music.fails.withLock { $0 = false }
+        music.isOffline.withLock { $0 = false }
+        page.reload()
+        #expect(await eventuallyOnMain { page.shown?.concertTitles == ["Ana Ruiz"] })
+        page.deactivate()
+    }
+
+    @Test func alCambiarDeZonaSinRedNoQuedaElHueco() async throws {
+        let music = ConcertServer(), store = try LocalStore.temporary(), source = makeSource(music, store: store)
+        source.searchConcerts(ConcertSearch(zone: .here))
+        let page = PageModel(route: .home, source: source, defaults: nil)
+        page.say = { _ in }
+        page.activate(paint: nil)
+        #expect(await eventuallyOnMain { page.shown?.concertTitles == ["Ana Ruiz"] && !page.state.isRefreshing })
+        #expect(await eventually { (try? await keys(store).count { $0.contains("recommendations") }) == 2 })
+        music.isOffline.withLock { $0 = true }
+        source.searchConcerts(ConcertSearch(zone: .there))
+        #expect(source.cachedState(for: .home)?.content?.isAwaitingConcerts == true)
+        #expect(await eventuallyOnMain { page.state.errorMessage != nil })
+        #expect(page.shown?.shelfTitles == ["Top Picks", "Recently Played"])
         page.deactivate()
     }
 
