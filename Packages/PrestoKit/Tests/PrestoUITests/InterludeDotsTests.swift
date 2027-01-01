@@ -84,11 +84,29 @@ struct InterludeDotsTests {
         #expect(playing != nil && view.dots[0].animation(forKey: "opacity")?.beginTime == playing?.beginTime)
         view.show(InterludeTimeline(gap), look: look, clock: clock(17), now: { epoch.addingTimeInterval(1) })
         #expect(view.group.speed == 1 && view.group.timeOffset == InterludeDotsView.origin + 18)
+        // Al acabar siguen las animaciones, que es lo que los tiene escondidos.
+        view.show(InterludeTimeline(gap), look: look, clock: clock(21), now: { epoch })
+        #expect(view.group.opacity == 0 && view.group.animation(forKey: "opacity") != nil)
+        view.show(InterludeTimeline(gap), look: look, clock: clock(15), now: { epoch })
+        #expect(view.dots.allSatisfy { $0.animationKeys() == ["opacity"] } && view.group.timeOffset == InterludeDotsView.origin + 15)
         // Volver atrás, a antes de la pausa, después de que se hayan ido.
         view.show(InterludeTimeline(gap), look: look, clock: clock(25), now: { epoch })
         #expect(view.group.opacity == 0)
         view.show(InterludeTimeline(gap), look: look, clock: clock(5), now: { epoch })
         #expect(view.group.opacity == 1)
+    }
+
+    @Test("Si la lista la quita y la vuelve a poner, sigue con sus animaciones")
+    func rehosted() {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 100, height: 100), styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let view = view(10_000..<20_000, at: 12)
+        // Es lo que hace el sistema con las de una capa que sale de la ventana.
+        for layer in [view.group] + view.dots { layer.removeAllAnimations() }
+        window.contentView?.addSubview(view)
+        #expect(Set(view.group.animationKeys() ?? []) == ["opacity", "transform.scale"])
+        #expect(view.dots.allSatisfy { $0.animationKeys() == ["opacity"] })
+        #expect(view.group.timeOffset == InterludeDotsView.origin + 12)
     }
 
     @Test("Con «Reducir movimiento» solo se funden")

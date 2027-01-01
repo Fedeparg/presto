@@ -110,15 +110,23 @@ final class InterludeDotsView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        // Hasta estar en su sitio, la hora del servidor no se puede pasar a la suya.
-        if window != nil { withoutActions(setTime) }
+        guard window != nil, let shown else { return }
+        // Fuera de la ventana, el sistema le quita las animaciones; y hasta estar en su sitio, la hora del servidor no se
+        // puede pasar a la suya.
+        withoutActions {
+            animate(shown.timeline, shown.look, shown.phase)
+            setTime()
+        }
     }
 
     func show(_ timeline: InterludeTimeline, look: Look, clock: PlaybackClock, now: @escaping () -> Date) {
         (self.clock, self.now) = (clock, now)
         let phase = timeline.phase(at: clock.elapsed(at: now()))
         withoutActions {
-            if shown.map({ $0 != (timeline, look, phase) }) ?? true {
+            if let shown, shown.timeline == timeline, shown.look == look, shown.phase == .during, phase == .after {
+                // Las animaciones ya los han dejado sin ver: quitarlas ahora los enseñaría un momento.
+                self.shown?.phase = .after
+            } else if shown.map({ $0 != (timeline, look, phase) }) ?? true {
                 shown = (timeline, look, phase)
                 draw(look)
                 animate(timeline, look, phase)
@@ -146,7 +154,8 @@ final class InterludeDotsView: NSView {
     /// Las animaciones solo están durante la pausa. Antes se ven apagados, y después ya se han ido.
     private func animate(_ timeline: InterludeTimeline, _ look: Look, _ phase: InterludeTimeline.Phase) {
         for layer in [group] + dots { layer.removeAllAnimations() }
-        group.opacity = phase == .after ? 0 : 1
+        // Durante la pausa mandan las animaciones, que acaban sin que se vean.
+        group.opacity = phase == .before ? 1 : 0
         for dot in dots { dot.opacity = Float(look.dimmed) }
         guard phase == .during else { return }
         for (index, dot) in dots.enumerated() {
