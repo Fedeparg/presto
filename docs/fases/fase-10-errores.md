@@ -43,6 +43,8 @@ Que el sistema diga «suena» no basta para dejarla: al cambiar de canción lo s
 
 **Varias «siguiente» seguidas.** La última orden puede tardar en volver una carga entera con la canción pedida ya sonando por las anteriores, y hasta entonces se decía que cargaba. Ahora basta con que su reloj corra medio segundo seguido (`watchClock`), más que el mayor adelanto falso visto. Solo cambia lo que se enseña: el plazo, el reintento y dar la orden por buena siguen esperando a que vuelva. Con el servicio de mentira, seis pulsaciones pasan de 1,3 s de retraso a menos de 0,65. Con cuatro eran 0,37 y se quedan igual: acortarlo más sería fiarse de un adelanto falso.
 
+**Pausar mientras carga otra canción.** La orden de sonar no se puede parar, y el sistema puede seguir diciendo «suena» por la canción de antes. Eso se tomaba por alguien que reproducía desde fuera, y al acabar de cargar ya nadie la callaba. Mientras quede una orden sin volver (`ordersOut`), `PauseWatch` no se cree que suena hasta que el sistema ha dicho antes que no y lo mantiene 0,3 s: la orden vuelve a la vez que empieza a sonar y se calla ahí, y lo que se pide con las teclas sigue después. Tampoco se pide otra vez ni se avisa.
+
 ## 3. El registro
 
 Cada fallo, y cada vez que uno se arregla solo, deja una línea en el registro del sistema, también en la compilación de publicación:
@@ -70,6 +72,7 @@ Una por arreglo, con el reproductor de mentira y el reloj inyectado, en `PlayerE
 - Un 3062 puede quedar detrás de un «unexpected start item», que llega antes de que Apple conteste. En ese caso hay una repetición, una sola.
 - Si Apple cambia la pedida por otra versión y además quita otra de las cuatro de la ventana, se avisa aunque suene la buena: no hay cómo distinguirlo de que haya quitado la pedida.
 - Una pausa desde fuera en el medio segundo de espera solo se ve si la canción ya había empezado. Si aún no sonaba, el sistema no cambia de estado y se pide otra vez.
+- Si se reproduce desde fuera mientras carga una canción pausada, y el sistema no lo dice hasta que suena, al volver nuestra orden se calla también. Con el servicio de mentira vuelve a sonar sola, porque lo de fuera acaba de cargar después; con el de verdad no se ha visto. Y si entre que suena y vuelve la orden pasaran más de 0,3 s, se tomaría por algo de fuera: tampoco se ha medido.
 - Por probar con música: si crear la cola sin decir por cuál empieza, cuando es la primera, evita la comprobación que falla. Ahorraría el medio segundo.
 - Las canciones de la biblioteca sin equivalente en el catálogo fallaron 13 veces de 13, siempre en la primera orden de una app recién abierta, y también cargaban bien. Nunca se repitieron en el mismo proceso: deberían ir con este arreglo, sin comprobar.
 - El efecto de la carátula que sigue cargando mientras ya suena **no comparte causa**: aquí no llega a sonar nada. No se ha tocado.

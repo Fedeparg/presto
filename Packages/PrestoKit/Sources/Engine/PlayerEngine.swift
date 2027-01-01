@@ -178,7 +178,7 @@ public final class PlayerEngine {
     /// (ver `StartDetector`): pasado este rato ya dice la verdad.
     static let rereadingDelay = Duration.seconds(1)
     /// Lo que puede tardar el sistema en callarse.
-    static let silenceTime = Duration.seconds(1)
+    nonisolated static let silenceTime = Duration.seconds(1)
     /// Lo que tiene que durar una pausa a mitad de una orden para creérsela.
     static let leavingTime = 0.5
     /// Segundos sin los que no da tiempo a comprobar que una pista suena: se acaba antes.
@@ -217,6 +217,10 @@ public final class PlayerEngine {
     @ObservationIgnored private var stoppedAt: ContinuousClock.Instant?
     /// Cuándo se ha pausado el sistema desde aquí por última vez.
     @ObservationIgnored private var silencedAt: ContinuousClock.Instant?
+    /// Las órdenes que se le han dado al sistema y no han vuelto, también las canceladas: pueden sonar al acabar.
+    @ObservationIgnored private var ordersOut = 0
+    /// Se ha callado con alguna sin volver, y todavía no vale que el sistema diga que suena.
+    @ObservationIgnored private var pauseWatch: PauseWatch?
     @ObservationIgnored private var rng = SystemRandomNumberGenerator()
 
     /// Canción preparada, por si se pulsa. Vive en la ventana, nunca en `queue`.
@@ -746,6 +750,7 @@ public final class PlayerEngine {
         heldPosition = nil
         lastError = nil
         wantsToPlay = playing
+        if playing { pauseWatch = nil }
         isEnding = false
         skippedLast = nil
         status = playing ? .loading : .paused
@@ -763,10 +768,16 @@ public final class PlayerEngine {
                 guard self?.order?.id == order.id else { return }
                 self?.order?.isSent = true
                 let watch = playing && !isSeek && base == 0 ? self?.watchClock(of: order) : nil
-                defer { watch?.cancel() }
+                self?.ordersOut += 1
+                defer {
+                    watch?.cancel()
+                    self?.ordersOut -= 1
+                }
                 try await action(backend)
             } catch {
-                guard let self, self.order?.id == order.id else { return }
+                guard let self else { return }
+                // Que falle no quita que la canción siga cargando.
+                guard self.order?.id == order.id else { return self.silenceLeftover(isSounding: playing) }
                 // La ha interrumpido otra cola que no es de una orden posterior: se suelta, que si no
                 // se quedaría «cargando» para siempre, y se recoge lo que haya hecho el sistema.
                 if PlayerError.isInterruption(error) {
@@ -797,13 +808,7 @@ public final class PlayerEngine {
                 }
             }
             guard let self, self.order?.id == order.id else {
-                guard let self else { return }
-                // La han pausado mientras arrancaba: el sistema puede haber empezado igual. También si detrás espera
-                // otra orden en pausa (mover la barra, «siguiente»), que no lo callaría. Si esta no iba a sonar, a esa otra no
-                // se la toca: callar borra la noticia del servicio que está esperando.
-                if self.status == .paused, playing || self.order == nil { self.silence() }
-                // O se ha cerrado la sesión: no puede quedar sonando algo que ya no se ve.
-                if self.order == nil, self.status == .stopped { backend.stop() }
+                self?.silenceLeftover(isSounding: playing)
                 return
             }
             // Con fundido, la siguiente entra esos segundos antes.
@@ -821,6 +826,17 @@ public final class PlayerEngine {
                 self.finishOrder(order)
             }
         }
+    }
+
+    /// Ha vuelto una orden que ya no es la que está en marcha, y el sistema puede haber empezado a sonar por ella.
+    /// - Parameter isSounding: era de las que tienen que sonar.
+    private func silenceLeftover(isSounding: Bool) {
+        // La han pausado mientras arrancaba. También si detrás espera otra orden en pausa (mover la barra, «siguiente»), que
+        // no lo callaría. Si esta no iba a sonar, a esa otra no se la toca: callar borra la noticia del servicio que está
+        // esperando.
+        if status == .paused, isSounding || order == nil { silence() }
+        // O se ha cerrado la sesión: no puede quedar sonando algo que ya no se ve.
+        if order == nil, status == .stopped { backend.stop() }
     }
 
     /// Pasando varias canciones seguidas, la última orden puede tardar en volver una carga entera con la pedida ya sonando
@@ -1065,6 +1081,11 @@ public final class PlayerEngine {
 
     private func silence() {
         silencedAt = clock.now
+        // También al volver la orden: el sistema puede decir aún un momento que suena.
+        if ordersOut > 0 || pauseWatch != nil {
+            pauseWatch = PauseWatch(since: clock.now, isPlaying: backend.isPlaying)
+            scheduleRecheck(after: Self.silenceTime)
+        }
         backend.pause()
     }
 
@@ -1159,6 +1180,13 @@ public final class PlayerEngine {
     private func sync(reading: Reading?) {
         guard order == nil else { return }
         let isPlaying = backend.isPlaying
+        switch pauseWatch?.feed(isPlaying: isPlaying, isPending: ordersOut > 0, now: clock.now) {
+        case .wait(let time):
+            if let time { scheduleRecheck(after: time) }
+            return
+        case .believe where isPlaying || pauseWatch?.isOver(isPending: ordersOut > 0, now: clock.now) == true: pauseWatch = nil
+        case .believe, nil: break
+        }
         if isPreparedAlone || queue.current == nil || !isWindowSent || lastError != nil || heldPosition != nil {
             if isPlaying { adoptExternalPlay(reading) }
             return

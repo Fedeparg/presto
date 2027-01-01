@@ -635,6 +635,26 @@ struct PlayerEngineTests {
         #expect(engine.position >= place && engine.position < place + 4)
     }
 
+    /// Pausada mientras carga, y el sistema se queja después: ni se pide otra vez ni se avisa. Y si arranca sola, se calla.
+    @Test(arguments: [true, false]) func siSeQuejaDeUnaPausadaNoSePideOtraVez(starts: Bool) async {
+        engine.play(tracks("AB"))
+        await settle(3000)
+        engine.pause()
+        backend.crash()
+        await settle()
+        engine.seek(to: 60)
+        backend.clearLog()
+        backend.loadDelay = .milliseconds(1300)
+        backend.ignoresCancellation = true
+        backend.mismatches = 1
+        backend.startsAfterMismatch = starts
+        engine.resume()
+        await clock.advance(milliseconds: 100)
+        engine.pause()
+        await clock.advance(by: .seconds(20))
+        #expect(engine.status == .paused && engine.failureCount == 0 && !backend.isPlaying && queuesSent == 1 && engine.position == 60)
+    }
+
     /// Con la duda sin resolver, lo que diga el sistema puede ser de la canción de antes: ni se enseña que suena, ni que se
     /// calle es que alguien haya pausado, aunque la cuenta tarde en contestar.
     @Test func enLaEsperaLoDeAntesNoCuenta() async {
