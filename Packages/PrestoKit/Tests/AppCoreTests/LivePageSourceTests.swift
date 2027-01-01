@@ -510,6 +510,43 @@ final class FakeAppleMusic: Sendable {
         #expect(music.server.count(path: "/v1/me/library/albums/l.1") == 1)
     }
 
+    /// La petición de una página sale aunque el hilo principal esté ocupado, que es justo cuando se abre: pintándola.
+    @Test func theRequestDoesNotWaitForTheMainThread() throws {
+        let store = LocalStore.inMemory()
+        try store.state.set(testContext, for: .apiContext)
+        let server = StubServer { url, _ in .json(Sample.page([Sample.album(url.lastPathComponent)])) }
+        let access = makeAccess(server, store: store)
+        let source = LivePageSource(access: access, cache: store.responses, library: makeLibrary(store, access: access))
+        source.prefetch(.album(id: "1", library: false))
+        // Sin ceder el hilo principal en ningún momento.
+        let limit = ContinuousClock.now + .seconds(10)
+        while server.received.isEmpty, .now < limit { Thread.sleep(forTimeInterval: 0.002) }
+        #expect(server.count(path: "/v1/catalog/es/albums/1") == 1)
+    }
+
+    /// Al abrir la app se pide la primera página sin esperar a la ventana, pero solo si ya se sabe de quién es la cuenta.
+    @Test func theFirstPageIsAskedForOnlyWithASession() async throws {
+        let store = LocalStore.inMemory()
+        let server = StubServer { url, _ in .json(Sample.page([Sample.album(url.lastPathComponent)])) }
+        func source() -> LivePageSource {
+            let access = makeAccess(server, store: store)
+            return LivePageSource(access: access, cache: store.responses, library: makeLibrary(store, access: access))
+        }
+        let stranger = source()
+        stranger.prefetchFirst(.album(id: "1", library: false))
+        #expect(!stranger.isLoading)
+        await drain()
+        #expect(server.received.isEmpty)
+
+        try store.state.set(testContext, for: .apiContext)
+        let known = source()
+        known.prefetchFirst(.album(id: "1", library: false))
+        // La ventana llega después y comparte la descarga.
+        let states = await collect(known.states(for: .album(id: "1", library: false))) { $0.content != nil && !$0.isRefreshing }
+        #expect(states.last?.content != nil)
+        #expect(server.count(path: "/v1/catalog/es/albums/1") == 1)
+    }
+
     @Test func sectionsWithoutBackendShowAPlaceholderWithoutNetwork() async throws {
         let music = FakeAppleMusic()
         let store = LocalStore.inMemory()
