@@ -170,12 +170,15 @@ struct LibraryEditorTests {
     @Test func loQueSeHaceSeDiceAlConfirmarse() async throws {
         let fixture = try await Fixture()
         let notices = fixture.editor.notices(), name = try #require(try fixture.library.playlist(id: "p.1")?.name)
+        // Apple no contesta hasta después de «aún nada»: si no, con el Mac ocupado a veces contestaba antes.
+        fixture.writes.hold()
         await fixture.editor.add(catalogSong("500"))
         await fixture.editor.removeSong(.init(id: firstSong))
         await fixture.editor.addTracks([track("501")], toPlaylist: "p.1")
         await fixture.editor.removeTrack(track("501"), fromPlaylist: "p.1")
         await fixture.editor.renamePlaylist(id: "p.1", to: "Otra")
         fixture.editor.hub.send("aún nada")
+        fixture.writes.release()
         await fixture.editor.idle()
         fixture.editor.hub.send("fin")
         let heard = await collect(notices) { $0.message == "fin" }
