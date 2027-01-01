@@ -22,7 +22,7 @@ En uso normal no hay ningún 3062, ni siquiera con Música abierta a la vez: la 
 
 | Causa | ¿Falso? | Qué se hace ahora |
 | --- | --- | --- |
-| Código 6, «unexpected start item» | **Sí.** La canción está cargando | Si en 0,5 s no corre el reloj de la canción nueva, se pide otra vez, una sola, y mientras tanto sigue «cargando», aunque el sistema diga «suena» por la de antes. Si vuelve a fallar, se dice |
+| Código 6, «unexpected start item» | **Sí.** La canción está cargando | Con la orden de sonar ya dada, el servicio la cumple al cargar (visto 10 veces, entre 0,45 y 0,68 s después del error): si en 1,5 s no corre el reloj de la canción nueva, se pide otra vez, una sola. Sin esa orden, a los 0,5 s. Lo que se prepara con el ratón también sirve aunque salga este error. Mientras tanto sigue «cargando», aunque el sistema diga «suena» por la de antes. Si vuelve a fallar, se dice |
 | Lo mismo, pero la canción pedida ya suena, o empieza en ese medio segundo | **Sí** | Se deja sonar. Si la paran desde fuera en ese rato, parada se queda |
 | Al sonar, el sistema enseña una canción que no coincide ni en número ni en título | **Sí**, salvo que sea la de al lado: Apple cambia unas versiones por otras | Vale si el sistema tiene toda la ventana y va por su sitio. Si falta alguna, puede ser la pedida: es un fallo |
 | 12 s sin sonar, contando lo que tarda el sistema en aceptar la orden | **Sí** con la red lenta: fallaba justo al empezar | El plazo cuenta desde que la acepta y desde la última vez que el reloj avanzó, con un tope de 15 s: la que empieza justo al final tiene tiempo de confirmarse, y la que no acaba de arrancar no se queda «cargando». Si arranca mientras se pregunta por la cuenta, es una canción como cualquier otra |

@@ -168,9 +168,7 @@ final class MusicKitBackend: PositionedPlayer {
     private var stateObserver: AnyCancellable?
     private var queueObserver: AnyCancellable?
     private let decoder = JSONDecoder()
-    /// Las entradas que no son, o aún no son, del servicio: las de colas anteriores, las quitadas y las que ha hecho Presto,
-    /// que el servicio devuelve con otro identificador al aceptarlas.
-    private var unconfirmed: Set<String> = []
+    private var confirmation = QueueConfirmation()
 
     init(developerToken: @escaping @Sendable () async throws -> String) {
         ExternalTokenProvider.install(developerToken)
@@ -205,7 +203,7 @@ final class MusicKitBackend: PositionedPlayer {
         return player.queue.entries.firstIndex { $0.id == id }
     }
 
-    var hasConfirmedQueue: Bool { player.queue.entries.allSatisfy { !unconfirmed.contains($0.id) } }
+    var hasConfirmedQueue: Bool { confirmation.isConfirmed(player.queue.entries.map(\.id), at: .now) }
 
     var currentTitle: (title: String, subtitle: String?)? {
         player.queue.currentEntry.map { ($0.title, $0.subtitle) }
@@ -218,9 +216,7 @@ final class MusicKitBackend: PositionedPlayer {
 
     func sendQueue(_ tracks: [PlayableTrack], startingAt index: Int) throws {
         let entries = try tracks.map { try entry(for: $0) }
-        // Con la anterior confirmada, lo de antes de ella ya no puede volver.
-        if hasConfirmedQueue { unconfirmed = [] }
-        unconfirmed.formUnion(player.queue.entries.map(\.id) + entries.map(\.id))
+        confirmation.set(tracks, startingAt: index, old: player.queue.entries.map(\.id), new: entries.map(\.id), at: .now)
         player.queue = ApplicationMusicPlayer.Queue(entries, startingAt: entries[index])
         // `queue` es un objeto nuevo en cada cambio: hay que volver a suscribirse.
         queueObserver = player.queue.objectWillChange.sink { @Sendable [weak self] in self?.notify() }
@@ -231,7 +227,7 @@ final class MusicKitBackend: PositionedPlayer {
         var entries = player.queue.entries
         for edit in edits {
             let new = try edit.slots.map { try entry(for: $0.track) }
-            unconfirmed.formUnion(entries[edit.range].map(\.id) + new.map(\.id))
+            confirmation.edit(removed: entries[edit.range].map(\.id), added: new.map(\.id))
             entries.replaceSubrange(edit.range, with: new)
         }
         player.queue.entries = entries
