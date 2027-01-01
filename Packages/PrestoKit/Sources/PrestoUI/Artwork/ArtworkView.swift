@@ -14,6 +14,9 @@ struct ArtworkView: View {
     var placeholder = "music.note"
     /// La imagen que se pide, si no es justo la del tamaño al que se pinta. En las tarjetas, un escalón: ver `ArtworkStep`.
     var loadSize: CGSize?
+    /// La vista pasa de una carátula a otra, como en una lista que cambia con cada letra: la anterior no se queda mientras
+    /// llega la nueva, que sería la de otra cosa. Rehacer la vista con `id` también lo evita, pero cuesta varias veces más.
+    var isReused = false
     /// Algo que hay que hacer con la imagen recién llegada antes de enseñarla.
     var prepare: (@MainActor (NSImage) async -> Void)?
 
@@ -32,11 +35,11 @@ struct ArtworkView: View {
         var width: CGFloat = 0
     }
 
-    init(_ artwork: ArtworkSpec?, side: CGFloat, cornerRadius: CGFloat = Self.cornerRadius, isCircle: Bool = false, hasBorder: Bool = true, placeholder: String = "music.note", loadSize: CGSize? = nil, prepare: (@MainActor (NSImage) async -> Void)? = nil) {
-        self.init(artwork, size: CGSize(width: side, height: side), cornerRadius: cornerRadius, isCircle: isCircle, hasBorder: hasBorder, placeholder: placeholder, loadSize: loadSize, prepare: prepare)
+    init(_ artwork: ArtworkSpec?, side: CGFloat, cornerRadius: CGFloat = Self.cornerRadius, isCircle: Bool = false, hasBorder: Bool = true, placeholder: String = "music.note", loadSize: CGSize? = nil, isReused: Bool = false, prepare: (@MainActor (NSImage) async -> Void)? = nil) {
+        self.init(artwork, size: CGSize(width: side, height: side), cornerRadius: cornerRadius, isCircle: isCircle, hasBorder: hasBorder, placeholder: placeholder, loadSize: loadSize, isReused: isReused, prepare: prepare)
     }
 
-    init(_ artwork: ArtworkSpec?, size: CGSize, cornerRadius: CGFloat = Self.cornerRadius, isCircle: Bool = false, hasBorder: Bool = true, placeholder: String = "music.note", loadSize: CGSize? = nil, prepare: (@MainActor (NSImage) async -> Void)? = nil) {
+    init(_ artwork: ArtworkSpec?, size: CGSize, cornerRadius: CGFloat = Self.cornerRadius, isCircle: Bool = false, hasBorder: Bool = true, placeholder: String = "music.note", loadSize: CGSize? = nil, isReused: Bool = false, prepare: (@MainActor (NSImage) async -> Void)? = nil) {
         self.artwork = artwork
         self.size = size
         self.cornerRadius = cornerRadius
@@ -44,6 +47,7 @@ struct ArtworkView: View {
         self.hasBorder = hasBorder
         self.placeholder = placeholder
         self.loadSize = loadSize
+        self.isReused = isReused
         self.prepare = prepare
     }
 
@@ -86,6 +90,7 @@ struct ArtworkView: View {
     /// ni recibir otra URL para el mismo elemento produce un parpadeo.
     private func image(for request: ArtworkRequest?) -> NSImage? {
         guard let request else { return nil }
+        if isReused, holder.image != nil, holder.artwork != artwork { holder.image = nil }
         if holder.request != request, let cached = request.cachedImage { keep(cached, from: request) }
         // Una vista nueva tampoco parpadea si la misma carátula ya se ha visto a otro tamaño: al estrechar la ventana
         // cambian las columnas de una rejilla y con ellas las tarjetas. La suya se pide igual. Si hay que hacer algo con ella
