@@ -83,8 +83,15 @@ private func keys(_ store: LocalStore) async throws -> [String] {
 @Suite("Conciertos: Inicio, «Ver todo» y la ficha")
 struct ConcertPageTests {
     private func makeSource(_ music: ConcertServer, store: LocalStore) -> LivePageSource {
+        makeSource(music, store: store, library: nil)
+    }
+
+    private func makeSource(_ music: ConcertServer, store: LocalStore, library: LibraryService?) -> LivePageSource {
         let access = makeAccess(music.server, store: store)
-        return LivePageSource(access: access, cache: store.responses, library: makeLibrary(store, access: access))
+        let source = LivePageSource(access: access, cache: store.responses, library: library ?? makeLibrary(store, access: access))
+        // Nueve días antes de los conciertos inventados.
+        source.now = { Date(timeIntervalSince1970: 1_798_800_000) }
+        return source
     }
 
     private func settled(_ source: LivePageSource, _ route: Route = .home) async -> PageContent? {
@@ -223,6 +230,26 @@ struct ConcertPageTests {
         #expect(await settled(source, route) == .grid(title: "Concerts", shelves[1].items))
         source.searchConcerts(nil)
         #expect(source.cachedState(for: route)?.content == .grid(title: "Concerts", []))
+    }
+
+    /// Como al abrir Presto tras retirarle el permiso con la app cerrada, y sin ciudad.
+    @Test func sinSitioAlAbrirSeBorranLosGuardadosYSusFichas() async throws {
+        let music = ConcertServer(), store = try LocalStore.temporary(), search = ConcertSearch(zone: .here, id: "uno")
+        try store.state.set(testContext, for: .apiContext)
+        let first = makeSource(music, store: store)
+        first.searchConcerts(search)
+        _ = await settled(first)
+        _ = await settled(first, .concert(id: "ce.1"))
+        @Sendable func concerts() async -> Int { ((try? await keys(store)) ?? []).count { $0.contains("concerts") } }
+        #expect(await eventually { await concerts() == 2 })
+        // Con el mismo sitio no se borra nada.
+        let second = makeSource(music, store: store)
+        second.searchConcerts(search)
+        #expect(second.cachedState(for: .concert(id: "ce.1"))?.content != nil)
+        await drain()
+        #expect(await concerts() == 2)
+        makeSource(music, store: store).searchConcerts(nil)
+        #expect(await eventually { await concerts() == 0 }, "siguen en el disco")
     }
 
     // MARK: Lo que se enseña

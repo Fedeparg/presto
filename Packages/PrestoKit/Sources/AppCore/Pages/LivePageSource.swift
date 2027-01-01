@@ -19,6 +19,7 @@ public final class LivePageSource: PageSource {
     private let recipes: (Route) -> any PageRecipe<PageContent>
     private let motionVideos: MotionVideoRepository
     private let concerts: ConcertSearchBox
+    private var hasCheckedConcerts = false
     private var loaders: [Route: any RouteLoading] = [:]
     /// Rutas por orden de uso, la más reciente al final.
     private var recency: [Route] = []
@@ -119,17 +120,26 @@ public final class LivePageSource: PageSource {
 
     /// Dónde buscar conciertos. Al cambiar, los de antes dejan de verse ya, aunque los nuevos tarden o no lleguen.
     func searchConcerts(_ search: ConcertSearch?) {
-        guard search != concerts.current else { return }
+        let isChange = search != concerts.current
+        // La primera vez, al abrir, puede no cambiar nada aquí y sí en lo guardado: se retiró el permiso con Presto
+        // cerrado, y ya no se busca en ningún sitio.
+        let isFirst = !hasCheckedConcerts
+        guard isChange || isFirst else { return }
+        hasCheckedConcerts = true
         concerts.current = search
-        for (route, loader) in loaders where route == .home || ShelfSource.isConcerts(route) { loader.recipeChanged() }
-        Task { await forgetOtherConcerts() }
+        if isChange { for (route, loader) in loaders where route == .home || ShelfSource.isConcerts(route) { loader.recipeChanged() } }
+        Task { await forgetOtherConcerts(isOpening: isFirst) }
     }
 
-    /// Borra lo guardado de otros sitios, y las fichas, que también dicen dónde son.
-    func forgetOtherConcerts() async {
-        _ = try? await cache.removeAll(withPrefix: RawRequest.concertsPrefix, except: concerts.current.map(RawRequest.concertsPrefix))
-        if let storefront = access.context?.storefront { _ = try? await cache.removeAll(withPrefix: "/v1/catalog/\(storefront)/concerts/") }
+    /// Borra lo guardado de otros sitios, y las fichas, que también dicen dónde son. Al abrir, las fichas solo si había
+    /// algo de otro sitio o ya no se busca en ninguno: las del mismo siguen valiendo.
+    private func forgetOtherConcerts(isOpening: Bool) async {
+        let current = concerts.current
+        let removed = try? await cache.removeAll(withPrefix: RawRequest.concertsPrefix, except: current.map(RawRequest.concertsPrefix))
+        if !isOpening || current == nil || removed != 0, let prefix = concertDetailsPrefix { _ = try? await cache.removeAll(withPrefix: prefix) }
     }
+
+    private var concertDetailsPrefix: String? { access.context.map { "/v1/catalog/\($0.storefront)/concerts/" } }
 
     public func cachedSidebar() -> SidebarContents {
         SidebarContents(playlists: sidebar.cached(), pins: pins.current() ?? [], account: account.current() ?? (hasSession ? .unnamed : nil))
