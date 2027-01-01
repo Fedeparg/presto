@@ -13,13 +13,13 @@ Un proyecto independiente: ni hecho, ni patrocinado, ni aprobado por Apple. Hace
 ![macOS 26+](https://img.shields.io/badge/macOS-26%2B-555555)
 ![Swift 6](https://img.shields.io/badge/Swift-6-555555)
 [![Licencia MIT](https://img.shields.io/badge/Licencia-MIT-555555)](LICENSE)
-[![Versión 0.1.0](https://img.shields.io/badge/Versi%C3%B3n-0.1.0-555555)](CHANGELOG.md)
+[![Versión 0.1.0 beta](https://img.shields.io/badge/Versi%C3%B3n-0.1.0_beta-555555)](CHANGELOG.md)
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/capturas/es/home-dark.png"><img src="docs/assets/capturas/es/home-light.png" alt="La página de Inicio en Presto"></picture>
 
 </div>
 
-> **Presto 0.1 es la primera versión pública, en desarrollo temprano.** Tiene cosas por pulir.
+> **Presto 0.1 es una beta: la primera versión pública, en desarrollo temprano.** Tiene cosas por pulir.
 > El proyecto está abierto a sugerencias: [abre una incidencia](../../issues) con ideas, fallos o comparaciones con Música.
 
 ## Qué es
@@ -78,7 +78,7 @@ que enseña los videoclips, porque MusicKit no tiene vídeo en el Mac.
 Presto se ha probado en **un solo Mac, con una sola cuenta, en macOS 27.3**. Hay pruebas automáticas de todo lo anterior, pero casi todas usan datos inventados.
 
 - **Con una cuenta real:** la reproducción, la cola, el fundido, la letra con traducción, un videoclip, añadir y quitar un álbum, y crear, editar
-  y borrar playlists. Los favoritos y añadir canciones sueltas funcionaron con una compilación anterior. El sonido se ha comprobado por lo que dice el reproductor del sistema, **no de oído**.
+  y borrar playlists. Los favoritos y añadir canciones sueltas funcionaron con una compilación anterior y no se han repetido. El sonido se ha comprobado por lo que dice el reproductor del sistema, **no de oído**.
 - **Desde la app, solo con datos inventados o nada:** la reproducción automática, las emisoras creadas, los créditos, Sugerir menos, los fijados, las carpetas,
   arrastrar y soltar, reordenar playlists, cerrar la sesión y cambiar de cuenta, y VoiceOver de oído.
 - **Problema conocido:** la ventana puede quedarse parada hasta 1,7 segundos cuando una canción da paso a la siguiente, sobre todo si has abierto la cola. La música no se corta.
@@ -98,7 +98,7 @@ La lista completa de límites está en [docs/releases/0.1.0.md](docs/releases/0.
 Hace falta un Mac con **Apple silicon**, **macOS 26 o posterior** y una suscripción a Apple Music, con la sesión iniciada en la app Música de ese Mac.
 Solo se ha probado en macOS 27.3.
 
-1. Descarga `Presto-0.1.0.zip` de [Releases](../../releases) y ábrelo para descomprimirlo.
+1. Descarga `Presto-0.1.0.zip` de [Releases](../../releases), donde sale como versión preliminar («Pre-release»), y ábrelo para descomprimirlo.
 2. Mueve `Presto.app` a la carpeta Aplicaciones.
 3. Ábrela. macOS la bloqueará, porque la app **no está notarizada por Apple**: eso exige una cuenta de desarrollador de pago, que
    este proyecto no tiene. Cierra el aviso sin mover la app a la papelera.
@@ -134,21 +134,28 @@ Un certificado local gratuito lo evita: está en [docs/COMPILAR.md](docs/COMPILA
 
 ## Rendimiento
 
-<!-- CIFRAS-0.1: rellenar con la medida de la versión publicada / fill in with the released version's figures -->
+Medido el 31 de diciembre de 2026 contra la app Música, en un solo Mac: un MacBook Pro con M1 Pro y 32 GB, con macOS 27.3.1. Las dos
+abiertas en Inicio, con la ventana del mismo tamaño, la misma cuenta y nada sonando. Medianas; menos es mejor en todas las filas.
 
-**Cifras de la 0.1: pendientes.** Se medirán en la versión publicada. Esto es lo que habrá aquí:
+| | Música | Presto 0.1 |
+| --- | --- | --- |
+| Ventana en pantalla, con la app cerrada desde hace un rato | 1084 ms | **630 ms** |
+| Hasta que se calma el trabajo de abrirse, igual | 4635 ms | **772 ms** |
+| Ventana en pantalla, recién cerrada la app | 1073 ms | **620 ms** |
+| Memoria al cabo de un minuto, app y procesos propios | 312 MB | **66 MB** |
+| Memoria tras un rato delante en Inicio, igual | 295 MB | **108 MB** |
+| Procesador en reposo, detrás de otra app (% de un núcleo) | 0,17 | **0,02** |
+| Procesador en reposo, delante y en Inicio (% de un núcleo) | **12,2** | 22,3 |
+| Tamaño en disco | 62,8 MB | **28,6 MB** |
 
-| | |
-| --- | --- |
-| Ventana en pantalla desde que se abre | *pendiente* |
-| Inicio con su contenido desde que se abre, desde la caché local | *pendiente* |
-| Volver a una página ya visitada | *pendiente* |
-| Memoria de la app, antes de reproducir nada | *pendiente* |
-| Memoria con música sonando (app + servicio de audio del sistema) | *pendiente* |
+- **Presto pierde en una fila.** Con Inicio delante y sin tocar nada gasta casi el doble de procesador que Música, y macOS también trabaja más
+  para pintarlo. La causa probable es que mueve más ilustraciones dinámicas a la vez. Se apagan en Ajustes.
+- Las filas de arranque salen de 9 o 10 pasadas por app; las de memoria y reposo, de solo 4. «Ventana» no es lo mismo que «contenido».
+- Música hace cosas que Presto no, como archivos locales, dispositivos y compras, y parte de su código va dentro de macOS.
+- **Sin medir:** abrir un álbum, buscar o volver a una página comparado con Música, y la memoria con música sonando.
 
-**Comparación con Música: pendiente** también. Hasta que esté medida, esta página no dice que Presto sea más rápido.
-El método está en [docs/COMPARATIVA.md](docs/COMPARATIVA.md), y las mediciones hechas durante el desarrollo, todas anteriores a la interfaz
-actual, en [docs/MEDICIONES.md](docs/MEDICIONES.md).
+El método y las tablas completas están en [docs/COMPARATIVA.md](docs/COMPARATIVA.md), y las mediciones hechas durante el desarrollo, en
+[docs/MEDICIONES.md](docs/MEDICIONES.md).
 
 ## Cómo funciona por dentro
 
