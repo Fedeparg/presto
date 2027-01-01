@@ -3,6 +3,7 @@ import SwiftUI
 
 /// Los botones de una tarjeta, encima de su carátula: reproducir a la izquierda y «…» a la derecha, como en Música.
 /// Salen con el ratón encima o con el foco del teclado en la tarjeta: el tabulador pasa de la tarjeta a ellos.
+/// Con un menú abierto se quedan, aunque el ratón se vaya a él.
 /// VoiceOver no los ve, porque los tiene como acciones de la tarjeta. Van por fuera del enlace para que pulsarlos no
 /// la abra, y no existen mientras no se enseñan.
 struct CardButtons<Buttons: View>: ViewModifier {
@@ -12,13 +13,19 @@ struct CardButtons<Buttons: View>: ViewModifier {
 
     @Environment(RootModel.self) private var root
     @State private var isHovering = false
+    @State private var isMenuOpen = false
     @FocusState private var isFocused: Bool
 
     func body(content: Content) -> some View {
         if card.isPlayable || card.hasMenu {
             content
                 .overlay(alignment: .topLeading) {
-                    if isHovering || isFocused || UIAutomation.simulatesHover { buttons.accessibilityHidden(true) }
+                    if isHovering || isFocused || isMenuOpen || UIAutomation.simulatesHover {
+                        // Solo escucha la tarjeta que los enseña. El aviso es del sistema: SwiftUI no dice cuándo se abre un `Menu`.
+                        buttons.accessibilityHidden(true)
+                            .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in isMenuOpen = true }
+                            .onReceive(NotificationCenter.default.publisher(for: NSMenu.didEndTrackingNotification)) { _ in isMenuOpen = false }
+                    }
                 }
                 .focused($isFocused)
                 // El único sitio que sigue al ratón: de aquí sale todo lo que aparece encima de una tarjeta, también su menú.
