@@ -48,7 +48,6 @@ public struct RootView: View {
                 .toolbar { HistoryToolbar(root: root) }
                 .toolbar(removing: .title)
                 .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-                .toolbarFloatsOverPage(of: root)
         }
         .modifier(Covered(isCovered: root.isLyricsFullScreen))
         // Mide siempre lo que la ventana: al abrir un panel en una estrecha, las columnas se salen
@@ -151,7 +150,6 @@ private struct PlayerOverlay: View {
         let sidebar = root.sidebarVisibility == .detailOnly ? 0 : root.sidebarWidth
         let panel = hasPanel ? root.panelWidth(textScale: textScale) : 0
         PlayerBarOverlay(player: player, root: root, margin: PlayerBarOverlay.margin(pageWidth: root.windowWidth - sidebar - panel))
-            .floatsOverPage(of: root)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             .padding(.leading, sidebar)
             .padding(.trailing, panel)

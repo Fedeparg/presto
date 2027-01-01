@@ -9,28 +9,37 @@ struct CoverPaletteTests {
 
     @Test(arguments: covers)
     func siempreSeLee(_ hex: String) throws {
-        let cover = try #require(HexColor(hex)), palette = try #require(CoverPalette(cover))
-        #expect(CoverPalette.secondaryContrast(palette.scheme, over: palette.background) >= 4.5, "el texto secundario")
-        let text = palette.background.mixed(with: palette.scheme == .dark ? .white : .black, by: 0.85)
-        #expect(text.contrast(with: palette.background) >= 5, "el principal")
-        // Se sigue reconociendo: conserva la mayor parte de su color.
-        #expect(palette.background.chroma >= cover.chroma * 0.6, "\(palette)")
+        let cover = try #require(HexColor(hex))
+        for window in [ColorScheme.dark, .light] {
+            let palette = try #require(CoverPalette(cover, in: window))
+            #expect(CoverPalette.secondaryContrast(palette.scheme, over: palette.background) >= 4.5, "el texto secundario")
+            let text = palette.background.mixed(with: palette.scheme == .dark ? .white : .black, by: 0.85)
+            #expect(text.contrast(with: palette.background) >= 5, "el principal")
+            // Se sigue reconociendo: conserva la mayor parte de su color. En oscuro, un verde o un amarillo muy vivos
+            // no caben enteros en la pantalla.
+            #expect(palette.background.distanceFromGray >= cover.distanceFromGray * (window == .light ? 0.6 : 0.4), "\(palette)")
+        }
     }
 
-    @Test func elTextoVaConElColorYNoConElModo() throws {
-        func scheme(_ hex: String) throws -> ColorScheme { try #require(CoverPalette(HexColor(hex))).scheme }
+    /// Lo que da Apple con la carátula y lo que pinta Música en modo oscuro, medido en dos capturas suyas. La pantalla
+    /// de la captura puede mover cada canal un punto.
+    @Test(arguments: [("fba28e", "5a0c00"), ("3a3b55", "2a2b44")])
+    func enOscuroEsElDeMúsica(cover: String, music: String) throws {
+        let shown = try #require(CoverPalette(HexColor(cover), in: .dark)).background, wanted = try #require(HexColor(music))
+        for (one, other) in [(shown.red, wanted.red), (shown.green, wanted.green), (shown.blue, wanted.blue)] { #expect(abs(one - other) <= 1.6 / 255, "\(shown)") }
+    }
+
+    @Test func enOscuroLaPáginaSiempreEsOscura() throws {
+        for cover in Self.covers { #expect(CoverPalette(HexColor(cover), in: .dark)?.scheme == .dark) }
+        #expect(CoverPalette(HexColor("2f0d16"), in: .dark)?.background == HexColor("2f0d16"), "la que ya lo es no se aclara")
+        #expect(CoverPalette(HexColor("1b1123"), in: .dark) != nil, "un morado casi negro es un color")
+    }
+
+    @Test func enClaroElTextoVaConElColor() throws {
+        func scheme(_ hex: String) throws -> ColorScheme { try #require(CoverPalette(HexColor(hex), in: .light)).scheme }
         #expect(try scheme("2f0d16") == .dark && scheme("1a68c1") == .dark)
         #expect(try scheme("f16e70") == .light && scheme("ffe14d") == .light)
-        #expect(CoverPalette(HexColor("2f0d16"))?.background == HexColor("2f0d16"), "si ya se lee, no se toca")
-    }
-
-    /// El cristal claro se lee encima de todo; el oscuro, sobre un color claro, no.
-    @Test func loQueFlotaVaEnClaroSobreUnaPáginaClara() throws {
-        let light = try #require(CoverPalette(HexColor("f16e70"))), dark = try #require(CoverPalette(HexColor("2f0d16")))
-        #expect(FloatingScheme.over(light, window: .dark, contrast: .standard) == .light)
-        #expect(FloatingScheme.over(dark, window: .dark, contrast: .standard) == nil && FloatingScheme.over(nil, window: .dark, contrast: .standard) == nil)
-        #expect(FloatingScheme.over(light, window: .light, contrast: .standard) == nil && FloatingScheme.over(dark, window: .light, contrast: .standard) == nil)
-        #expect(FloatingScheme.over(light, window: .dark, contrast: .increased) == nil, "la página no lleva color")
+        #expect(CoverPalette(HexColor("2f0d16"), in: .light)?.background == HexColor("2f0d16"), "si ya se lee, no se toca")
     }
 
     /// Los colores de énfasis del sistema, y el amarillo de la estrella.
@@ -38,8 +47,10 @@ struct CoverPaletteTests {
     func lasMarcasSeVenSobreCualquierColor(_ hex: String) throws {
         let mark = try #require(HexColor(hex))
         for cover in Self.covers {
-            let palette = try #require(CoverPalette(HexColor(cover)))
-            #expect(palette.mark(mark).contrast(with: palette.background) >= 3, "\(hex) sobre \(cover)")
+            for window in [ColorScheme.dark, .light] {
+                let palette = try #require(CoverPalette(HexColor(cover), in: window))
+                #expect(palette.mark(mark).contrast(with: palette.background) >= 3, "\(hex) sobre \(cover)")
+            }
         }
     }
 
@@ -47,16 +58,16 @@ struct CoverPaletteTests {
         var environment = EnvironmentValues()
         environment.colorScheme = .dark
         #expect(PageMark.favorite.color(in: environment) == .yellow && PageMark.playing.color(in: environment) == .accentColor)
-        environment.coverPalette = CoverPalette(HexColor("2f0d16"))
+        environment.coverPalette = CoverPalette(HexColor("2f0d16"), in: .dark)
         #expect(PageMark.favorite.color(in: environment) == .yellow)
-        environment.coverPalette = CoverPalette(HexColor("f16e70"))
+        environment.coverPalette = CoverPalette(HexColor("f16e70"), in: .light)
         #expect(PageMark.favorite.color(in: environment) == HexColor.black.color && PageMark.playing.color(in: environment) == HexColor.black.color)
     }
 
     @Test(arguments: ["000000", "ffffff", "808080", "31332d", "484e4e", "242630", "928f84", "c8b3b1"])
-    func enBlancoYNegroNoSeTiñe(_ hex: String) { #expect(CoverPalette(HexColor(hex)) == nil) }
+    func enBlancoYNegroNoSeTiñe(_ hex: String) { #expect(CoverPalette(HexColor(hex), in: .dark) == nil && CoverPalette(HexColor(hex), in: .light) == nil) }
 
-    @Test func sinColorNoHayPágina() { #expect(CoverPalette(HexColor(nil)) == nil && CoverPalette(HexColor("nada")) == nil) }
+    @Test func sinColorNoHayPágina() { #expect(CoverPalette(HexColor(nil), in: .dark) == nil && CoverPalette(HexColor("nada"), in: .dark) == nil) }
 
     @Test func elContrasteEsElDeLaWCAG() {
         #expect(HexColor.white.contrast(with: .black) == 21)
