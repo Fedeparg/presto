@@ -81,7 +81,7 @@ struct JumpCheckTests {
 
     @Test("Ve que suena otra canción")
     func anotherSong() async {
-        #expect(await run(breaking: { $0.startsAtNext = true }, atCase: 16).contains { $0.problems.contains { $0.contains("sistema: canción") } })
+        #expect(await run(breaking: { $0.startsAtNext = true }, atCase: 0).contains { $0.problems.contains { $0.contains("sistema: canción") } })
     }
 
     @Test("Ve que un salto en pausa se queda esperando a un servicio callado")

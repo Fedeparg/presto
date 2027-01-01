@@ -3,9 +3,9 @@
 ///
 /// La orden se calla al volver, así que hay que distinguir lo que suena por ella de lo que se pide con las teclas, los
 /// auriculares o el Centro de Control: la orden vuelve a la vez que empieza a sonar, y lo de fuera sigue ahí después.
-struct PauseWatch {
+public struct PauseWatch {
     /// Lo que puede haber entre que el sistema dice que suena y que vuelve la orden, o surte efecto callarla.
-    static let ownTime = Duration.milliseconds(300)
+    public static let ownTime = Duration.milliseconds(300)
 
     /// Cuándo se ha callado por última vez.
     let since: ContinuousClock.Instant

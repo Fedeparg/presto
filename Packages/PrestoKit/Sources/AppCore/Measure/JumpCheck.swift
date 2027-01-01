@@ -300,14 +300,17 @@ final class JumpCheck {
         return "se esperaba la canción \(song) \(playing ? "sonando" : "en pausa") en \(String(format: "%.1f", position)). \(what)"
     }
 
-    /// Recién pausada, ni la barra dice que suena ni, pasado el segundo que puede tardar en callarse la de antes, suena.
+    /// Recién pausada, ni la barra dice que suena ni, pasado el segundo que puede tardar en callarse la de antes, se queda
+    /// sonando. Al acabar de cargar sí puede oírse un instante: la orden de sonar surte efecto, y se calla al volver.
     private func staysSilent(for seconds: Double) async {
         let start = world.now(), count = problems.count
+        var soundsSince: ContinuousClock.Instant?
         while world.now() - start < .milliseconds(Int(seconds * 1000)), problems.count == count, !world.mustStop() {
             await wait(20)
-            let at = world.now() - start
-            if bar.nowPlaying?.isPlaying == true { problems.append("la barra dice que suena, \(at) después de pausar") }
-            if at > .seconds(1), world.system().isPlaying { problems.append("el sistema suena, \(at) después de pausar") }
+            let now = world.now()
+            if bar.nowPlaying?.isPlaying == true { problems.append("la barra dice que suena, \(now - start) después de pausar") }
+            soundsSince = now - start > .seconds(1) && world.system().isPlaying ? soundsSince ?? now : nil
+            if let soundsSince, now - soundsSince > PauseWatch.ownTime { problems.append("sigue sonando \(now - start) después de pausar") }
         }
     }
 
