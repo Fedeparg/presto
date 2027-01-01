@@ -127,8 +127,9 @@ private struct MiniPlayerArtwork: View {
     @FocusState private var focus: MiniPlayerControl?
     /// Los controles no existen hasta que se ven: el tabulador llega antes a la ilustración, y ella los saca.
     @FocusState private var isArtworkFocused: Bool
-    /// Se está usando el tabulador: los controles siguen a la vista hasta que el ratón pase por la ventana y se vaya.
-    /// No basta con mirar `focus`: entre la ilustración y la cápsula de arriba hay paradas que no son de ninguno.
+    /// Se está usando el tabulador. No basta con mirar `focus`: entre la ilustración y la cápsula de arriba hay paradas que
+    /// no son de ningún control, y ahí se esconderían. Se apaga cuando el ratón pasa por la ventana y se va; los controles,
+    /// entonces, solo se esconden si el foco no está en uno de ellos.
     @State private var isTabbing = false
     @Environment(\.accessibilityVoiceOverEnabled) private var usesVoiceOver
     @Environment(\.accessibilitySwitchControlEnabled) private var usesSwitchControl
