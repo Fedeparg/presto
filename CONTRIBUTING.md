@@ -2,7 +2,8 @@
 
 Presto is at 0.1 and **open to suggestions**. You do not need to write code to help.
 
-Issues and pull requests are welcome in **English or Spanish**. The internal documentation, code comments and commit messages are in Spanish.
+Issues are welcome in **English or Spanish**. Code comments, commit messages and new documentation are in English. Until January 2027 they were in
+Spanish, so you will find both: there is no need to translate what you are not changing.
 
 ## Ideas
 
@@ -43,15 +44,13 @@ Good to know:
 
 ### Commits
 
-Small, in Spanish, one change each. The title says what changes for whoever uses or reads it; the body says **why**:
+Small, in English, one change each. The title says what changes for whoever uses or reads it; the body says **why**:
 
 ```text
-La cola no pierde el sitio al borrar una canción
+The queue keeps its place when you remove a song
 
-Al quitar una fila, la lista volvía al principio porque cambiaba su identidad.
-Ahora se conserva y solo se mueve lo que hay debajo.
+Removing a row sent the list back to the top, because its identity changed.
+Now it is kept, and only what is below moves.
 ```
-
-If you do not write Spanish, use English: it is not a reason to reject a contribution.
 
 By contributing, you agree that your work is published under the [MIT license](LICENSE).
