@@ -85,6 +85,20 @@ writes is the zip, in `Caches/app.presto.Presto/Updates`, until it is installed,
   deletes it and reads the library again from Apple Music: nothing is lost from the account, only the saved pages and lyrics, recent
   searches, the volume and whether autoplay was on.
 
+## Cost
+
+Measured on January 2, 2027, on an M1 Pro, against the commit before the updater.
+
+| | Before | With the updater |
+| --- | --- | --- |
+| Published app | 29,192 KB | 29,740 KB |
+| Zip | 9,523 KB | 9,672 KB |
+| From opening to window, median of 10 launches | 328 ms (312–419) | 315 ms (291–425) |
+| Of that, creating everything the app needs | 12.1 ms | 12.5 ms |
+
+The difference in launch is within the noise. Measured with a development build that had no access to Apple Music, so up to the window and not to the first page; the updater does nothing between one
+and the other. Afterwards there is one timer, and one request a day of a few kilobytes, off the main thread.
+
 ## The key
 
 There is **one** pair of Ed25519 keys. The public half goes in `project.yml`. The private one never goes in the repository, in GitHub or in
@@ -144,6 +158,9 @@ Presto 0.1 has no updater. Its users install 0.2 by hand, once.
 
 `Packages/PrestoKit/Tests/UpdatesTests` publishes made-up versions of a small app on a server on this Mac, and that app updates itself from there, in a temporary folder and with a key made for
 each test. They are real processes, a real network connection and a real swap. `UpdateCoordinatorTests` covers when it checks and what the user is asked, and `UpdateTests`, the window, the menu and the sidebar.
+
+The whole app was also updated this way by hand on January 2, 2027, from a copy with another identifier: checking, downloading, quitting and swapping took under three seconds with the launch included, and its database was
+still there when the new version opened.
 
 To see the window: `PRESTO_UPDATES=available swift run UIPreview` (the other states are in `UIPreview/PreviewUpdates.swift`). To try it in the whole app, in development builds, `PRESTO_UPDATE_CHECK=<port>` updates from a server on this
 Mac and quits. Only with a copy of the app and with `PRESTO_DATA_DIR`.
