@@ -22,7 +22,7 @@ struct CardGrid<Value: Identifiable, Cell: View>: View where Value.ID == String 
                     ForEach(row.items) { cell($0) }
                 }
                 // Solo avisa cuando la fila entra o sale, no en cada paso.
-                .onGeometryChange(for: Bool.self) { GridPlace.isSeen($0) } action: { place.set(row.id, isSeen: $0) }
+                .onGeometryChange(for: GridPlace.Sight.self) { GridPlace.sight(of: $0) } action: { place.set(row.id, sight: $0) }
                 .onAppear { place.set(row.id, isMounted: true) }
                 .onDisappear { place.set(row.id, isMounted: false) }
             }
@@ -36,9 +36,12 @@ struct CardGrid<Value: Identifiable, Cell: View>: View where Value.ID == String 
 /// No se observa: solo se mira al cambiar las columnas.
 @MainActor
 final class GridPlace {
+    /// Cómo se ve una fila. Lo que le falte por debajo no cuenta.
+    enum Sight { case none, cutAbove, whole }
+
     /// Lo último que ha dicho cada fila, y las que están. Van aparte porque el sistema guarda un rato las que quita: si
     /// vuelve a poner una donde estaba, avisa de que está pero no de que se ve.
-    private var seen: Set<CardRowID> = [], mounted: Set<CardRowID> = []
+    private var sights: [CardRowID: Sight] = [:], mounted: Set<CardRowID> = []
     private var card: String?
     /// La tarjeta que tiene el teclado, y con qué columnas lo cogió.
     private(set) var focused: String?
@@ -47,17 +50,18 @@ final class GridPlace {
     private(set) var isReturning = false
     private var task: Task<Void, Never>?
 
-    /// Algo de ella está a la vista y, si se va por arriba, al menos la mitad. Las que el sistema monta por adelantado
-    /// no cuentan: si se salta a otro sitio, de esas no avisa.
-    nonisolated static func isSeen(_ row: GeometryProxy) -> Bool {
-        guard let seen = row.bounds(of: .scrollView) else { return false }
-        return seen.minY < row.size.height / 2 && seen.maxY > 0
+    /// Las que el sistema monta por adelantado no se ven: si se salta a otro sitio, de esas no avisa.
+    nonisolated static func sight(of row: GeometryProxy) -> Sight {
+        guard let seen = row.bounds(of: .scrollView), seen.minY < row.size.height, seen.maxY > 0 else { return .none }
+        // Colocada justo arriba puede quedar a una fracción de punto.
+        return seen.minY > 1 ? .cutAbove : .whole
     }
 
-    func set(_ row: CardRowID, isSeen: Bool) { if isSeen { seen.insert(row) } else { seen.remove(row) } }
+    func set(_ row: CardRowID, sight: Sight) { sights[row] = sight == .none ? nil : sight }
     func set(_ row: CardRowID, isMounted: Bool) { if isMounted { mounted.insert(row) } else { mounted.remove(row) } }
     func isMounted(_ row: CardRowID) -> Bool { mounted.contains(row) }
-    func isSeen(_ row: CardRowID) -> Bool { isMounted(row) && seen.contains(row) }
+    func isSeen(_ row: CardRowID) -> Bool { sight(of: row) != .none }
+    private func sight(of row: CardRowID) -> Sight { isMounted(row) ? sights[row] ?? .none : .none }
 
     /// El teclado ha pasado a una tarjeta o se ha ido de todas. Si han cambiado las columnas no se ha ido nadie: es que
     /// su tarjeta ya no está. Eso puede saberse antes o después que el cambio de columnas.
@@ -82,10 +86,14 @@ final class GridPlace {
         }
     }
 
-    /// La primera a la vista, con las columnas que había. Mientras siga en la primera fila es la misma, aunque esta
-    /// empiece ahora por otra: así abrir y cerrar un panel muchas veces no va subiendo la página.
+    /// La primera que se ve entera, con las columnas que había; o la cortada, si no cabe ninguna más. Su fila va a quedar
+    /// arriba del todo: con una cortada, la primera entera podía acabar dos filas más abajo.
+    ///
+    /// Mientras siga en la primera fila es la misma, aunque esta empiece ahora por otra: así abrir y cerrar un panel
+    /// muchas veces no va subiendo la página.
     func first<Value: Identifiable>(of items: [UniqueItem<Value>], columns: Int) -> Int? {
-        guard let first = items.firstIndex(where: { isSeen(CardRowID(columns: columns, first: $0.id)) }) else { return nil }
+        func first(_ sight: Sight) -> Int? { items.firstIndex { self.sight(of: CardRowID(columns: columns, first: $0.id)) == sight } }
+        guard let first = first(.whole) ?? first(.cutAbove) else { return nil }
         if let card, let index = items.firstIndex(where: { $0.id == card }), (first..<first + max(1, columns)).contains(index) { return index }
         card = items[first].id
         return first
