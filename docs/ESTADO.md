@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-Versión 0.1.0, en desarrollo temprano. Aquí está qué funciona, qué no y qué viene. El porqué de cada cosa está en los diarios de [fases/](fases/README.md); cómo compilarla, en [COMPILAR.md](COMPILAR.md).
+Versión 0.1.0 beta, en desarrollo temprano. Aquí está qué funciona, qué no y qué viene. El porqué de cada cosa está en los diarios de [fases/](fases/README.md); cómo compilarla, en [COMPILAR.md](COMPILAR.md).
 
 ## Qué funciona
 
@@ -42,25 +42,22 @@ Que esté en la tabla no quiere decir que se haya probado con una cuenta: ver [S
 
 ## Rendimiento
 
-<!-- CIFRAS-0.1: rellenar con la medida de la versión publicada -->
+Medido el 31-12-2026 en un MacBook Pro M1 Pro con macOS 27.3.1, con las dos apps en Inicio y nada sonando. Las tablas completas y el método están en [COMPARATIVA.md](COMPARATIVA.md).
 
-**Cifras de la 0.1: pendientes.** Se medirán sobre la versión final. Las de [MEDICIONES.md](MEDICIONES.md) son todas anteriores a la interfaz actual y no describen esta versión.
-
-| Medida | Objetivo | 0.1 |
+| Medida (medianas) | Música | Presto 0.1 |
 | --- | --- | --- |
-| Arranque con caché hasta Inicio pintado | < 400 ms | *pendiente* |
-| Volver a una sección ya visitada | < 50 ms | *pendiente* |
-| Primera visita a una sección | | *pendiente* |
-| Abrir un álbum | | *pendiente* |
-| Del clic a que suena, canción sin preparar | | *pendiente* |
-| Del clic a que suena, tras un rato con el ratón encima | < 250 ms | *pendiente* |
-| Pausa / reanudar | | *pendiente* |
-| Memoria en reposo | | *pendiente* |
-| Memoria con una canción sonando (app + servicio de audio) | 150 MB, como referencia | *pendiente* |
+| Arranque en frío: ventana | 1084 ms | 630 ms |
+| Arranque en frío: procesador asentado | 4635 ms | 772 ms |
+| Memoria tras un minuto, app y procesos propios | 312 MB | 66 MB |
+| Memoria tras un rato delante, igual | 295 MB | 108 MB |
+| Procesador en reposo, detrás (% de un núcleo) | 0,17 | 0,02 |
+| Procesador en reposo, delante (% de un núcleo) | 12,2 | **22,3** |
+
+**Presto pierde en reposo con Inicio delante:** casi el doble de procesador, y WindowServer también trabaja más. La causa probable son las ilustraciones dinámicas que se mueven a la vez.
+
+Sin medir en esta versión: el objetivo de enseñar Inicio pintado en menos de 400 ms y el de volver a una sección en menos de 50 ms, abrir un álbum, del clic a que suena, y la memoria con una canción sonando.
 
 Los 150 MB fueron un tope hasta la fase 8. Las ilustraciones dinámicas gastan más y se decidió medir la memoria sin que bloquee ([detalle](fases/fase-8-caratulas-animadas.md)). Se apagan en Ajustes.
-
-La comparación con la app Música también está pendiente: el método y las tablas vacías están en [COMPARATIVA.md](COMPARATIVA.md).
 
 ## Sin comprobar
 
