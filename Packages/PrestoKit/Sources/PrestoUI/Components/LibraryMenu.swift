@@ -227,24 +227,16 @@ struct MenuAccessibility: ViewModifier {
     @Environment(\.offersEveryMenuAction) private var offersAll
 
     func body(content: Content) -> some View {
-        let offersAll = usesVoiceOver || offersAll, isFavorite = offersAll ? nil : favorite
-        content.accessibilityActions {
-            if offersAll, let target {
-                MenuActions(target: target, root: root, isPinRow: isPinRow)
-            } else {
-                // Las del menú, de la última a la primera (ver `MenuActions`). Escritas a mano: ordenarlas aquí sería
-                // trabajo por cada tarjeta que aparece.
-                if let isFavorite { button(.favorite(!isFavorite)) }
-                if target?.isQueueable == true {
-                    button(.addToQueue)
-                    button(.playNext)
-                }
-            }
+        if usesVoiceOver || offersAll, let target {
+            content.modifier(MenuActions(target: target, root: root, isPinRow: isPinRow))
+        } else {
+            // Written by hand, in the order of the menu: sorting them here would be work for every card that appears.
+            content.accessibilityActions((target?.isQueueable == true ? [action(.playNext), action(.addToQueue)] : []) + (favorite.map { [action(.favorite(!$0))] } ?? []))
         }
     }
 
-    private func button(_ command: MenuCommand) -> some View {
-        Button(command.title.text) { if let target { root.perform(command, on: target) } }
+    private func action(_ command: MenuCommand) -> NamedAction {
+        NamedAction(command.title.text) { if let target { root.perform(command, on: target) } }
     }
 
     /// `nil` si no se puede marcar.

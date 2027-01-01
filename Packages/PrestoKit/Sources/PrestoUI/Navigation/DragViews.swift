@@ -108,11 +108,8 @@ struct TrackDropTarget: ViewModifier {
             }
             // Lo mismo que arrastrar, sin buscarlo en el menú.
             .modifier(DragActions {
-                if root.source.canEditLibrary {
-                    // De la última a la primera (ver `MenuActions`).
-                    if row < (page.state.content?.tracks.count ?? 0) - 1 { button(.down) }
-                    if row > 0 { button(.up) }
-                }
+                guard root.source.canEditLibrary else { return [] }
+                return (row > 0 ? [action(.up)] : []) + (row < (page.state.content?.tracks.count ?? 0) - 1 ? [action(.down)] : [])
             })
     }
 
@@ -120,9 +117,9 @@ struct TrackDropTarget: ViewModifier {
 
     private func spot(_ session: DropSession) -> DropSpot { .track(row, TrackPlace(track), isBelow: isInLowerHalf(session), route: page.route) }
 
-    private func button(_ direction: LibraryMoves) -> some View {
+    private func action(_ direction: LibraryMoves) -> NamedAction {
         let command = MenuCommand.moveTrack(direction)
-        return Button(command.title.text) { root.perform(command, on: .track(track, route: page.route)) }
+        return NamedAction(command.title.text) { root.perform(command, on: .track(track, route: page.route)) }
     }
 }
 
