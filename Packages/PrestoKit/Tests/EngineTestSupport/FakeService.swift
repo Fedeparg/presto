@@ -14,7 +14,8 @@ final class FakeService: PositionedPlayer {
 
     /// Las órdenes que le llegan.
     private(set) var log: [String] = []
-    /// Lo que habría parado el hilo principal esperando al servicio. Tiene que estar siempre vacío.
+    /// Lo que habría parado el hilo principal esperando al servicio, que ni callado ni mientras carga una cola contesta.
+    /// Tiene que estar siempre vacío.
     private(set) var hangs: [String] = []
 
     /// El servicio recibe y no contesta. Lo que manda sin que se le pida tampoco llega.
@@ -99,7 +100,12 @@ final class FakeService: PositionedPlayer {
         let queue = queueCount
         await Task { try? await clock.sleep(for: isSilent ? .seconds(9) : loadTime) }.value
         if isSilent { throw NSError(domain: PlayerError.playerDomain, code: 6) }
-        if queue == queueCount { isLoaded = true }
+        guard queue == queueCount else { return }
+        isLoaded = true
+        // La de antes ya no suena, y lo dice (visto: a los 80 ms de poner la cola nueva, sin esperar a que cargue).
+        guard isPlaying != isSounding else { return }
+        isPlaying = isSounding
+        onChange?()
     }
 
     private func go(to index: Int) {
@@ -168,12 +174,12 @@ final class FakeService: PositionedPlayer {
     }
     func sendEntry(_ index: Int) {
         log.append("elegir \(entries[index].id)")
-        if isSilent { hangs.append("elegir") }
+        if isSilent || !isLoaded { hangs.append("elegir") }
         go(to: index)
     }
     func sendPosition(_ seconds: TimeInterval) {
         log.append("mover \(currentTitle?.title ?? "-") \(Int(seconds))")
-        if isSilent { hangs.append("mover") }
+        if isSilent || !isLoaded { hangs.append("mover") }
         snapshot = nil
         if !ignoresSeeks, isLoaded || !ignoresSeeksWhileLoading { set(seconds, playing: isSounding) }
         if staleTime > .zero { snapshot = (0, clock.now, false) }
