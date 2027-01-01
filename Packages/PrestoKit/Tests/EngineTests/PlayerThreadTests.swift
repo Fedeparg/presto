@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import Engine
 @testable import EngineTestSupport
@@ -80,6 +81,24 @@ struct PlayerThreadTests {
         await settle()
         leaves("anterior") { engine.skipToPrevious() }
         await settle()
+    }
+
+    /// El permiso de Apple Music lo sabe otro proceso, que puede no contestar nunca.
+    @Test("Por qué no suena se pregunta sin parar el hilo principal, aunque el sistema no conteste")
+    func thePermissionIsAskedElsewhere() async {
+        let reply = DispatchSemaphore(value: 0), onMain = Mutex<[Bool]>([])
+        let problem = Task {
+            await MusicKitBackend.accountProblem {
+                onMain.withLock { $0.append(Self.isMain()) }
+                // En el hilo principal no espera: la prueba tiene que fallar, no quedarse colgada.
+                if !Self.isMain() { reply.wait() }
+                return .denied
+            }
+        }
+        while onMain.withLock(\.isEmpty) { await Task.yield() }
+        #expect(onMain.withLock { $0 } == [false])
+        reply.signal()
+        #expect(await problem.value == .notAuthorized)
     }
 
     /// El compilador ya impide sacar el reproductor del hilo principal, pero solo mientras se importe MusicKit sin

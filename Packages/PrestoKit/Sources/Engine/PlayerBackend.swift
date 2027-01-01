@@ -289,8 +289,13 @@ final class MusicKitBackend: PositionedPlayer {
     var isCrossfadeAvailable: Bool { crossfadeControl.isAvailable }
     func setCrossfade(_ seconds: Double?) { crossfadeControl.set(seconds) }
 
-    func accountProblem() async -> PlayerError? {
-        guard MusicSession().access == .authorized else { return .notAuthorized }
+    func accountProblem() async -> PlayerError? { await Self.accountProblem { MusicSession().access } }
+
+    /// Fuera del hilo principal: el permiso lo sabe otro proceso, que puede tardar o no contestar. Y con el principal
+    /// esperándolo tampoco contaba el plazo de `AccountInquiry`.
+    @concurrent
+    nonisolated static func accountProblem(access: @Sendable () -> MusicAccess) async -> PlayerError? {
+        guard access() == .authorized else { return .notAuthorized }
         // La red, antes: se sabe en el acto, y sin ella preguntar por la suscripción puede tardar mucho.
         if await NetworkPath.isOffline() { return .offline }
         guard let subscription = try? await MusicSubscription.current else { return nil }
