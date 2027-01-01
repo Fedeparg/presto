@@ -110,4 +110,8 @@ Rama `trabajo/fase-10-arranque-sin-ubicacion`.
 
 **Comprobado en macOS 27.3.1** con un programa aparte que no pide nada: con el gestor en otro hilo y el principal parado a propósito, el aviso llega. En el registro del sistema, todas sus llamadas a Core Location, también la síncrona, salen de ese otro hilo o de los de la propia biblioteca, y ninguna del principal.
 
+**Pruebas.** `LocationReaderTests` pone un `locationd` de mentira que no contesta hasta que la prueba se lo dice, y se lo dice con `ConcertLocation` ya creada y en uso. No mira el reloj. `ConcertLocationTests` cubre lo demás: lo guardado hasta el aviso, el permiso retirado, encender, apagar sin respuesta y lo que dice Ajustes. Contra el código de antes, con el mismo punto de prueba, fallan. `AppCoreTests`, 884 en verde. `PrestoUITests`, 1120 con un fallo, `theSidebarCanBeHiddenAsSoonAsItIsBack`, que también falla sin estos cambios.
+
+**Por comprobar en el Mac del dueño:** abrir Presto con la ubicación encendida, y apagarla y volverla a encender en Ajustes. La pregunta de macOS, pedida desde el otro hilo, no se ha visto salir.
+
 **Cómo deshacerlo:** revertir los commits de la rama. No cambia nada de lo guardado.
