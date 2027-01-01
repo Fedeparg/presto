@@ -82,7 +82,7 @@ public enum PlayerTrace {
             let block: @convention(block) (AnyObject) -> Unmanaged<AnyObject>? = { player in measure("nowPlayingItem") { call(player, selector) } }
             return block
         }
-        for (type, name) in [(base, "setQueueWithDescriptor:"), (base, "_onQueue_applyServerStateUpdateRecord:"), (base, "prepareToPlayWithCompletionHandler:"), (base, "setNowPlayingItem:"), (base, "_setNowPlayingItemWithIdentifier:")] {
+        for (type, name) in [(base, "setQueueWithDescriptor:"), (base, "_onQueue_applyServerStateUpdateRecord:"), (base, "prepareToPlayWithCompletionHandler:"), (base, "onServer:"), (base, "setNowPlayingItem:"), (base, "_setNowPlayingItemWithIdentifier:")] {
             wrap(type, name) { original, selector in
                 let call = unsafeBitCast(original, to: (@convention(c) (AnyObject, Selector, AnyObject?) -> Void).self)
                 let block: @convention(block) (AnyObject, AnyObject?) -> Void = { player, value in measure(name) { call(player, selector, value) } }

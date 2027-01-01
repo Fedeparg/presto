@@ -44,6 +44,13 @@ public final class PlayerEngine {
 
     public var isVolumeControlAvailable: Bool { backend.isVolumeControlAvailable }
 
+    /// Deja hecho lo que solo pasa una vez por sesión, para que no lo espere la primera canción: conectar con el servicio de
+    /// audio y cargar la biblioteca del sistema. No suena nada. Para el hilo principal mientras conecta.
+    public func warmUp() {
+        backend.setVolume(volume)
+        backend.loadLibrary()
+    }
+
     /// Segundos de fundido entre una canción y la siguiente, de 1 a 12. `nil`, sin fundido, que es
     /// como nace. No hace nada si el reproductor del sistema no tiene la función.
     ///
@@ -124,6 +131,8 @@ public final class PlayerEngine {
         let retries: Retries
         /// Mueve la posición dentro de la canción cargada.
         let isSeek: Bool
+        /// Por dónde iba la canción antes de moverla, y antes de los saltos anteriores que no se sabe si han llegado.
+        let origins: [Reading]
         /// Cuándo se ha pedido.
         let at: ContinuousClock.Instant
         /// Ya se le ha dicho al sistema.
@@ -220,6 +229,12 @@ public final class PlayerEngine {
     @ObservationIgnored private var sentOrder: Int?
     /// Segundos desde que se pulsó hasta ahora, si se sabe. Solo para las medidas.
     @ObservationIgnored public var inputDelay: (@MainActor () -> Double)?
+    /// Esa carga, mientras dura. Quien quiera sonar después espera a la misma: pedir otra haría empezar de nuevo al servicio.
+    @ObservationIgnored private var loadTask: (id: Int, task: Task<Void, any Error>)?
+    @ObservationIgnored private var loadCount = 0
+    @ObservationIgnored private var endedLoad = 0
+    /// El servicio tiene ya la orden de sonar y la cumplirá al acabar de cargar. Para que no suene hay que pausar.
+    @ObservationIgnored private var isPlayQueued = false
     @ObservationIgnored private var askedPlace: AskedPlace?
     /// El último salto a otra canción mandado al sistema, aunque su orden ya se haya cancelado, y cuándo ha vuelto.
     @ObservationIgnored private var landing: (order: Int, returnedAt: ContinuousClock.Instant?)?
@@ -339,11 +354,12 @@ public final class PlayerEngine {
         } else if let order {
             askedPlace = AskedPlace(position: orderPosition, slack: (clock.now - order.at).seconds, at: clock.now)
         }
+        let isMidOrder = order != nil || landing != nil
         cancelOrder()
         wantsToPlay = false
         isEnding = false
         reading = nil
-        silence()
+        silence(isMidOrder: isMidOrder)
         status = .paused
         Metrics.event("player.pause")
         if let target { move(to: target, "salto", playing: false) } else { scheduleReconcile() }
@@ -387,11 +403,12 @@ public final class PlayerEngine {
         forgetPreparation()
         backend.stop()
         silencedAt = clock.now
+        isPlayQueued = false
         queue.clear()
         window = QueueWindow()
         isWindowSent = false
         heldPosition = nil
-        (askedPlace, landing) = (nil, nil)
+        (askedPlace, landing, loadingOrder) = (nil, nil, nil)
         lastError = nil
         wantsToPlay = false
         status = .stopped
@@ -478,6 +495,11 @@ public final class PlayerEngine {
         if loadingOrder != nil {
             if playing {
                 guard order?.isLoading == true else { return finishLoadingAndPlay(name, at: window.index, from: target) }
+                // Arrancaría por el principio. Va detrás de la orden de sonar, así que la canción no llega a oírse.
+                if isPlayQueued, target > 0 {
+                    isPlayQueued = false
+                    backend.pause()
+                }
                 order?.base = target
                 orderPosition = target
                 skippedLast = nil
@@ -603,7 +625,8 @@ public final class PlayerEngine {
             prepared = track
             isPreparedAlone = true
             backend.setVolume(volume)
-            try await backend.prepare()
+            loadTask = nil
+            try await waitForLoad(backend, playing: false)
             interval.end()
         } catch {
             interval.end("no se pudo")
@@ -736,8 +759,14 @@ public final class PlayerEngine {
         let tracks = window.slots.map(\.track)
         let seconds = isStation ? 0 : seconds
         begin(name, at: index, base: seconds, retries: retries, isFresh: true, isLoading: playing && !isStation, playing: playing) { [weak self] backend in
+            // La de antes tenía ya la orden de sonar, y se oiría un momento mientras carga esta.
+            if self?.isPlayQueued == true {
+                self?.isPlayQueued = false
+                backend.pause()
+            }
             self?.sendCrossfade()
             try backend.setQueue(tracks, startingAt: index)
+            self?.loadTask = nil
             self?.lastEdit = self?.clock.now
             self?.isWindowSent = true
             let id = self?.order?.id
@@ -748,8 +777,8 @@ public final class PlayerEngine {
                 backend.repeatsCurrent = queue.repeatMode == .one
             }
             // Una emisora no tiene dónde moverse, así que no hace falta cargarla aparte.
-            if self?.isStation == true {
-                if playing { try await backend.play() } else { try await backend.prepare() }
+            if self?.isStation == true, playing, !backend.canPlayWhileLoading {
+                try await backend.play()
                 self?.finishLoading(id)
             } else {
                 try await self?.load(backend, playing: playing)
@@ -764,21 +793,61 @@ public final class PlayerEngine {
         begin(name, at: index, base: seconds, isFresh: true, isLoading: true) { [weak self] in try await self?.load($0, playing: true) }
     }
 
-    /// Carga la cola, la lleva al sitio pedido y la pone a sonar, por ese orden. MusicKit también la prepara antes de sonar
-    /// si no lo está, así que pedirlo aparte no añade espera, y hasta que acabe se puede cambiar de sitio o pausar sin que
-    /// haya ninguna orden de sonar de camino.
+    /// Carga la cola, la lleva al sitio pedido y la pone a sonar. Desde el principio, la orden de sonar se da ya: el servicio
+    /// la cumple en cuanto carga, sin esperar a que Presto se entere. Con un sitio, después de moverla, que si no se oiría
+    /// el principio.
     private func load(_ backend: any PlayerBackend, playing: Bool) async throws {
         // Ha podido acabar entre que se ha pedido y que se manda.
         if let id = loadingOrder {
-            try await backend.prepare()
+            try await waitForLoad(backend, playing: playing && order?.base == 0)
             finishLoading(id)
         }
         // Cargar acaba aunque entretanto se haya pedido otra cosa.
         try Task.checkCancellation()
         order?.isLoading = false
+        if isPlayQueued {
+            isPlayQueued = false
+            // Si el servicio se ha reiniciado por el camino, MediaPlayer vuelve a mandar la cola, pero no esto.
+            return backend.playLoaded()
+        }
         // El sitio, el último que se haya pedido. Y sin `waitForService()`: ha contestado.
-        if let base = order?.base, base > 0 { backend.seek(to: base) }
+        if let order, order.base > 0 {
+            if let now = systemIndex, now != order.index {
+                // Han pasado a otra desde fuera mientras cargaba, y se movería esa. Una sola vez: a la segunda, manda el sistema.
+                if order.retries.service {
+                    return startFresh(order.name + " (rehecha)", playing: playing, retries: Retries(service: false, preparation: order.retries.preparation), from: order.base)
+                }
+                // La que suena empieza por el principio.
+                self.order?.base = 0
+                orderPosition = 0
+            } else {
+                backend.seek(to: order.base)
+            }
+        }
         if playing { try await backend.play() }
+    }
+
+    /// Espera a que cargue la cola que tiene el sistema: la pide, o se une a quien ya la haya pedido.
+    /// - Parameter playing: con la orden de sonar dada desde ya, si el sistema lo admite.
+    private func waitForLoad(_ backend: any PlayerBackend, playing: Bool) async throws {
+        if playing, backend.canPlayWhileLoading { isPlayQueued = true }
+        if let loadTask {
+            if isPlayQueued { backend.playLoaded() }
+            return try await loadTask.task.value
+        }
+        loadCount += 1
+        let id = loadCount
+        // En el acto: la cola tiene que salir con el clic.
+        let task = Task.immediate { [weak self] in
+            defer {
+                self?.endedLoad = id
+                if self?.loadTask?.id == id { self?.loadTask = nil }
+            }
+            // Mirado ahora: han podido pausar entre que se ha pedido y que se manda.
+            if self?.isPlayQueued == true { try await backend.prepareAndPlay() } else { try await backend.prepare() }
+        }
+        if endedLoad != id { loadTask = (id, task) }
+        try await task.value
     }
 
     /// Ha cargado la cola que puso esa orden. Si entretanto se ha puesto otra, no dice nada de ella.
@@ -811,11 +880,14 @@ public final class PlayerEngine {
         isJump: Bool = false, isSeek: Bool = false, waitsForService: @escaping @MainActor () -> Bool = { false },
         retries: Retries = Retries(), isFresh: Bool = false, isLoading: Bool = false, playing: Bool = true, _ action: @escaping @MainActor (any PlayerBackend) async throws -> Void
     ) {
+        // Una cola nueva empieza por el principio.
+        let now = isSeek ? max(backend.time, 0) : 0
+        let origins = (isSeek && order?.isSeek == true ? order!.origins.suffix(4) : []) + [Reading(position: now, at: clock.now, isRunning: true)]
         cancelOrder()
         reconcileTask?.cancel()
         orderCount += 1
         let start = clock.now
-        var order = Order(id: orderCount, name: name, index: index, base: base, isJump: isJump, isFresh: isFresh, retries: retries, isSeek: isSeek, at: start)
+        var order = Order(id: orderCount, name: name, index: index, base: base, isJump: isJump, isFresh: isFresh, retries: retries, isSeek: isSeek, origins: origins, at: start)
         order.isLoading = isLoading
         self.order = order
         orderPosition = base
@@ -933,7 +1005,8 @@ public final class PlayerEngine {
             var song = OwnClock()
             while (try? await clock.sleep(for: .milliseconds(30))) != nil {
                 guard let self, self.order?.id == order.id, status == .loading else { return }
-                guard backend.isPlaying, systemIndex == order.index else {
+                // Hasta que cargue, lo que diga es de la canción de antes.
+                guard self.order?.isLoading != true, backend.isPlaying, systemIndex == order.index else {
                     song.stop()
                     continue
                 }
@@ -1014,15 +1087,19 @@ public final class PlayerEngine {
                         PlayerLog.recovery("otra · al reanudar sonaba otra de la cola, se rehace", cause: nil)
                         return startFresh(order.name + " (rehecha)", retries: Retries(service: false, preparation: order.retries.preparation), from: order.base)
                     }
+                    // Están todas, así que Apple no ha quitado ninguna: han pasado a otra desde fuera mientras cargaba.
+                    if systemIndex == index, index != order.index { return release(order, at: sample.position, wasHeard: false) }
                     if isNeighbor(at: index) || lastEdit.map({ clock.now - $0 > Self.rejectionTime }) ?? true {
                         return fail(.notPlayable(title: title), step: "suena otra")
                     }
                 }
                 let isAway = sample.position - order.base <= -0.25 || sample.position - order.base >= elapsed + 0.5
                 if let sound = elsewhere?.feed(elapsed: elapsed, position: sample.position, isPlaying: backend.isPlaying), isAway, index == order.index, isOurs {
-                    if hasMovedAgain {
+                    // Si no va por donde iba, no se ha perdido: la han movido desde fuera después.
+                    let isLost = order.origins.contains { sample.position - $0.position > -0.5 && sample.position - $0.position(at: sample.at) < 0.5 }
+                    if hasMovedAgain || !isLost {
                         // Dos veces perdido: la música suena, y vale más por donde va que callarla con un error.
-                        PlayerLog.recovery("lost · el sistema no ha movido la canción, se sigue por donde va", cause: nil)
+                        if isLost { PlayerLog.recovery("lost · el sistema no ha movido la canción, se sigue por donde va", cause: nil) }
                         reading = Reading(position: sample.position, at: sample.at, isRunning: true)
                         return finish(order, metric, sound, after: doubt)
                     }
@@ -1115,12 +1192,13 @@ public final class PlayerEngine {
 
     /// La orden se cumplió, pero antes de darla por buena alguien ha pausado o cambiado de pista
     /// desde fuera. No es un error: se recoge como cualquier otro cambio.
-    private func release(_ order: Order, at position: TimeInterval) {
+    /// - Parameter wasHeard: la pedida ha llegado a sonar.
+    private func release(_ order: Order, at position: TimeInterval, wasHeard: Bool = true) {
         trustWindow(after: order)
         Metrics.event("player.released", order.name)
         // De vuelta al segundo 0 y en pausa: la última pista, muy corta, ha acabado.
         let hasEnded = !backend.isPlaying && orderPosition - position > 0.3 && queue.next(1).isEmpty
-        queue.markCurrentHeard()
+        if wasHeard { queue.markCurrentHeard() }
         cancelOrder()
         status = .playing
         if hasEnded { return finishQueue() }
@@ -1135,7 +1213,7 @@ public final class PlayerEngine {
     /// Ha sonado lo pedido: la cola del sistema es la nuestra, aunque se hubiera quejado de ella y aunque esa duda se dejara
     /// al vencer el plazo. Sin esto, lo que hiciera después el sistema no se recogería.
     private func trustWindow(after order: Order) {
-        isWindowSent = true
+        (isWindowSent, isPlayQueued) = (true, false)
         finishLoading(order.id)
     }
 
@@ -1185,10 +1263,13 @@ public final class PlayerEngine {
         return parts.joined(separator: " · ")
     }
 
-    private func silence() {
+    /// - Parameter isMidOrder: acaba de cambiar de canción, y aunque la orden haya vuelto, el sistema puede decir que suena
+    ///   por la de antes, ya en la nueva (visto: 200 ms).
+    private func silence(isMidOrder: Bool = false) {
         silencedAt = clock.now
+        isPlayQueued = false
         // También al volver la orden: el sistema puede decir aún un momento que suena.
-        if ordersOut > 0 || pauseWatch != nil {
+        if ordersOut > 0 || pauseWatch != nil || isMidOrder && backend.isPlaying {
             pauseWatch = PauseWatch(since: clock.now, isPlaying: backend.isPlaying)
             scheduleRecheck(after: Self.silenceTime)
         }

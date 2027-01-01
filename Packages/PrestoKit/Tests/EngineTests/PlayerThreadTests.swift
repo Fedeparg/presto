@@ -90,7 +90,7 @@ struct PlayerThreadTests {
         let files = try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)).compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
         // `EngineProbe` es una herramienta de desarrollo que no va en la app.
         let users = try files.filter { try !$0.path.contains("/EngineProbe/") && String(contentsOf: $0, encoding: .utf8).contains("ApplicationMusicPlayer.shared") }
-        #expect(Set(users.map(\.lastPathComponent)) == ["PlayerBackend.swift", "PlayerProbe.swift", "SavedPosition.swift"])
+        #expect(Set(users.map(\.lastPathComponent)) == ["PlayerBackend.swift", "PlayerProbe.swift", "SavedPosition.swift", "LoadingOrders.swift"])
         for file in users {
             let text = try String(contentsOf: file, encoding: .utf8)
             #expect(!text.contains("@preconcurrency import MusicKit") && !text.contains("nonisolated(unsafe)") && !text.contains("Task.detached"), "\(file.lastPathComponent)")
@@ -131,11 +131,11 @@ struct PlayerThreadTests {
         let backend = try lines("PlayerBackend.swift"), engine = try lines("PlayerEngine.swift")
         let position = backend.filter { $0.contains("player.playbackTime") }
         #expect(position.count == 2 && position[1] == "func sendPosition(_ seconds: TimeInterval) { player.playbackTime = seconds }")
-        #expect(position[0].contains("PositionReader(isSaved: { saved.isKnown }, isPlaying: { [player] in player.state.playbackStatus == .playing }, read: { [player] in player.playbackTime })"))
+        #expect(position[0].contains("PositionReader(isSaved: { saved.isKnown }, isPlaying: { [player] in player.state.playbackStatus == .playing }, read: { [player] in player.playbackTime }, mark: { saved.value })"))
         #expect(!engine.contains { $0.contains("backend.send") || $0.contains("position.") && $0.contains("backend") })
         // Una propia taparía la de `PositionedPlayer`.
         let own = try #require(backend.firstIndex { $0.hasPrefix("final class MusicKitBackend") })
-        for order in ["setQueue", "prepare", "play", "pause", "stop", "skipToNext", "skipToPrevious", "select", "seek", "sampleTime", "waitForService"] {
+        for order in ["setQueue", "prepare", "prepareAndPlay", "playLoaded", "play", "pause", "stop", "skipToNext", "skipToPrevious", "select", "seek", "sampleTime", "waitForService"] {
             #expect(!backend[own...].contains { $0.hasPrefix("func \(order)(") }, "\(order)")
         }
     }

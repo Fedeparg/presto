@@ -710,6 +710,7 @@ struct PlayerEngineTests {
         backend.clearLog()
         engine.skip(to: engine.queue.upcoming[5].id)
         engine.pause()
+        await clock.advance(milliseconds: 100)
         backend.clearLog()
         backend.mismatches = 1
         engine.skipToNext()

@@ -47,6 +47,24 @@ struct PositionReaderTests {
         return result
     }
 
+    /// La orden de sonar que se deja dada no borra la posición, y la que hay guardada puede ser aún la de la canción de antes.
+    @Test("Al cargar una cola con la orden de sonar ya dada, no vale la posición de antes hasta que llega otra")
+    func theOldPositionDoesNotCount() {
+        let marks = Box(NSObject())
+        let service = service
+        let reader = PositionReader(isSaved: { service.isSaved }, isPlaying: { true }, read: { service.position }, mark: { marks.value }, clock: clock.engineClock)
+        #expect(reader.time == 10)
+        reader.willChangeQueue()
+        reader.didLoad(reader.queueCount, isPlaying: true)
+        #expect(reader.time == 0)
+        (marks.value, service.position) = (NSObject(), 0.2)
+        #expect(reader.time == 0.2)
+        // Con una orden que sí la borra no hace falta mirarlo.
+        reader.willChangeQueue()
+        reader.didLoad(reader.queueCount)
+        #expect(reader.time == 0.2)
+    }
+
     @Test("Con la posición guardada se lee; sin ella se da la última, y no se pregunta")
     func timeNeverAsks() {
         #expect(reader.time == 10)

@@ -2,7 +2,7 @@ import AppKit
 
 /// Pruebas del reproductor contra el Apple Music real.
 ///
-/// Uso: `open -n EngineProbe.app --args <registro> <token de app .json> [principal] [formatos] [volumen] [emisora]`
+/// Uso: `open -n EngineProbe.app --args <registro> <token de app .json> [principal] [formatos] [volumen] [emisora] [arranque]`
 ///
 /// Tiene que ir dentro de un `.app` firmado con el identificador de Presto: el permiso de
 /// Apple Music es de la app. Solo suena con el Mac en silencio, con el volumen propio a cero y

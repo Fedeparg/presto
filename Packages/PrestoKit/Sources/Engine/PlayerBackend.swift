@@ -35,6 +35,12 @@ protocol PlayerBackend: AnyObject {
     /// Aplica todos los cambios de una vez, en orden, sin interrumpir lo que suena.
     func apply(_ edits: [QueueWindow.Edit]) throws
     func prepare() async throws
+    /// La orden de sonar se puede dejar dada mientras carga la cola, y se cumple en cuanto está lista.
+    var canPlayWhileLoading: Bool { get }
+    /// Manda preparar la cola y, detrás, sonar. Vuelve cuando ha cargado. Solo con `canPlayWhileLoading`.
+    func prepareAndPlay() async throws
+    /// Manda sonar lo que está cargando, o lo que acaba de cargar. No hace nada si ya suena. Solo con `canPlayWhileLoading`.
+    func playLoaded()
     func play() async throws
     func pause()
     func stop()
@@ -44,7 +50,11 @@ protocol PlayerBackend: AnyObject {
     func select(_ index: Int)
 
     var isVolumeControlAvailable: Bool { get }
+    /// La primera orden abre la conexión con el servicio de audio y para el hilo principal mientras tanto (medido: de 153 a
+    /// 185 ms). Suele ser esta.
     func setVolume(_ volume: Double)
+    /// Carga la biblioteca del sistema en su propio hilo, para que no haya que esperarla (`SystemLibrary`).
+    func loadLibrary()
 
     /// El reproductor del sistema sabe fundir una canción con la siguiente.
     var isCrossfadeAvailable: Bool { get }
@@ -56,6 +66,10 @@ protocol PlayerBackend: AnyObject {
     func accountProblem() async -> PlayerError?
 }
 
+extension PlayerBackend {
+    func loadLibrary() {}
+}
+
 /// Un reproductor del que solo se sabe la posición cuando el servicio de audio la manda. Pone alrededor de cada orden lo
 /// que `PositionReader` necesita saber de ella; las `send…` son las órdenes tal cual, y no las llama nadie más.
 /// Está aparte de `MusicKitBackend`, que no se puede crear en una prueba porque arranca el servicio.
@@ -64,6 +78,8 @@ protocol PositionedPlayer: PlayerBackend {
     var position: PositionReader { get }
     func sendQueue(_ tracks: [PlayableTrack], startingAt index: Int) throws
     func sendPrepare() async throws
+    func sendPrepareAndPlay() async throws
+    func sendPlayLoaded()
     func sendPlay() async throws
     func sendPause()
     func sendStop()
@@ -87,6 +103,13 @@ extension PositionedPlayer {
         try await sendPrepare()
         position.didLoad(queue)
     }
+    func prepareAndPlay() async throws {
+        let queue = position.queueCount
+        try await sendPrepareAndPlay()
+        position.didLoad(queue, isPlaying: true)
+    }
+    // No borra la posición guardada, así que no hay nada que esperar.
+    func playLoaded() { sendPlayLoaded() }
     func play() async throws {
         position.willOrder()
         try await sendPlay()
@@ -137,6 +160,7 @@ final class MusicKitBackend: PositionedPlayer {
     let position: PositionReader
     private let volumeControl = RelativeVolumeControl()
     private let crossfadeControl = CrossfadeControl()
+    private let loadingOrders: LoadingOrders
     private var stateObserver: AnyCancellable?
     private var queueObserver: AnyCancellable?
     private let decoder = JSONDecoder()
@@ -145,7 +169,8 @@ final class MusicKitBackend: PositionedPlayer {
         ExternalTokenProvider.install(developerToken)
         // `player` ya existe: es el valor inicial de su propiedad.
         let saved = SavedPosition()
-        position = PositionReader(isSaved: { saved.isKnown }, isPlaying: { [player] in player.state.playbackStatus == .playing }, read: { [player] in player.playbackTime })
+        loadingOrders = LoadingOrders()
+        position = PositionReader(isSaved: { saved.isKnown }, isPlaying: { [player] in player.state.playbackStatus == .playing }, read: { [player] in player.playbackTime }, mark: { saved.value })
         stateObserver = player.state.objectWillChange.sink { @Sendable [weak self] in self?.notify() }
     }
 
@@ -199,6 +224,15 @@ final class MusicKitBackend: PositionedPlayer {
     }
 
     func sendPrepare() async throws { try await player.onMainThread { try await $0.prepareToPlay() } }
+    #if PRESTO_PUBLICA
+    var canPlayWhileLoading: Bool { loadingOrders.isAvailable }
+    #else
+    /// Con `PRESTO_PLAY_WAITS=1` se espera a que cargue, como sin esa función: para comparar las dos maneras.
+    var canPlayWhileLoading: Bool { loadingOrders.isAvailable && !Self.waits }
+    private static let waits = ProcessInfo.processInfo.environment["PRESTO_PLAY_WAITS"] == "1"
+    #endif
+    func sendPrepareAndPlay() async throws { try await loadingOrders.prepareAndPlay() }
+    func sendPlayLoaded() { loadingOrders.sendPlay() }
     func sendPlay() async throws { try await player.onMainThread { try await $0.play() } }
     func sendPause() { player.pause() }
     func sendStop() { player.stop() }
@@ -212,6 +246,7 @@ final class MusicKitBackend: PositionedPlayer {
 
     var isVolumeControlAvailable: Bool { volumeControl.isAvailable }
     func setVolume(_ volume: Double) { volumeControl.set(volume) }
+    func loadLibrary() { SystemLibrary.load() }
 
     var isCrossfadeAvailable: Bool { crossfadeControl.isAvailable }
     func setCrossfade(_ seconds: Double?) { crossfadeControl.set(seconds) }

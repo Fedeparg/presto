@@ -82,9 +82,12 @@ final class ManualClock {
         }
     }
 
-    /// Deja correr lo que ya está listo. Todo pasa en el hilo principal, que atiende por turnos:
-    /// cada cesión deja dar un paso a cada tarea.
+    /// Deja correr lo que ya está listo. Todo pasa en el hilo principal, que atiende por turnos: cada vuelta a su cola deja
+    /// dar un paso a cada tarea. `Task.yield()` no vale: vuelve por los hilos de todos, y con el Mac cargado puede adelantar
+    /// a una cadena larga de tareas, que aún no habría apuntado su espera cuando el reloj salta.
     func settle() async {
-        for _ in 0..<12 { await Task.yield() }
+        for _ in 0..<20 {
+            await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
+        }
     }
 }

@@ -41,6 +41,30 @@ final class FakeService: PositionedPlayer {
     var ignoresSeeksWhileLoading = false
     /// Al ponerle una cola, arranca con la siguiente a la pedida (con la de antes, si es la última).
     var startsAtNext = false
+    /// Otra preparación de la misma cola acaba cuando la primera.
+    var sharesLoad = false
+    /// A los cuánto de ponerle una cola dice que ya no suena la de antes (visto: 80 ms). Sin valor, al acabar de cargar.
+    var oldStopsAfter: Duration? = .milliseconds(80)
+    /// Lo que tarda una cola puesta con otra a medio cargar.
+    var slowLoad: Duration?
+    /// La preparación de una cola que se ha cambiado da el código 2, en el acto.
+    var interrupts = false
+    /// Cuántas preparaciones dan el código 6, «unexpected start item», a los 37 ms; la canción sigue cargando.
+    var mismatches = 0
+    /// Lo que tarda «suena» en cambiar después de llegar la posición (visto al pausar justo después de un salto: 200 ms).
+    var playingLag = Duration.zero
+    private var playingChange = 0
+    /// Lo que tarda en volver «preparar» después de haber cargado: con el hilo principal ocupado, de 32 a 414 ms.
+    var prepareReturnTime = Duration.zero
+    /// Admite la orden de sonar mientras carga. El servicio las cumple de una en una, así que espera a que la cola esté.
+    var canPlayWhileLoading = true
+    /// Las colas que tienen esa orden esperando.
+    private var playsOnLoad: [Int: String] = [:]
+    private var loadingUntil: ContinuousClock.Instant?
+    private var isLoadingSlow = false
+    /// Las veces que le han pedido sonar o callar: lo que esté arrancando solo cuenta si sigue siendo lo último.
+    private var startCount = 0
+    private(set) var soundedAt: [(title: String, at: TimeInterval)] = []
 
     private(set) var entries: [PlayableTrack] = []
     private(set) var currentIndex: Int?
@@ -81,6 +105,7 @@ final class FakeService: PositionedPlayer {
     private func set(_ seconds: TimeInterval, playing: Bool) {
         (offset, startedAt) = (seconds, playing ? clock.now : nil)
         if playing, let title = currentTitle?.title, heard.last != title { heard.append(title) }
+        if playing, let title = currentTitle?.title { soundedAt.append((title, seconds)) }
     }
 
     private func push(after delay: Duration) {
@@ -90,6 +115,13 @@ final class FakeService: PositionedPlayer {
             try? await clock.sleep(for: delay)
             guard !isSilent, !entries.isEmpty else { return }
             snapshot = (elapsed, clock.now, isSounding)
+            playingChange += 1
+            let change = playingChange
+            if playingLag > .zero, isPlaying != isSounding {
+                onChange?()
+                try? await clock.sleep(for: playingLag)
+                guard change == playingChange else { return }
+            }
             isPlaying = isSounding
             onChange?()
         }
@@ -98,11 +130,51 @@ final class FakeService: PositionedPlayer {
     /// Lo empezado acaba aunque se cancele la orden.
     private func load() async throws {
         let queue = queueCount
-        await Task { try? await clock.sleep(for: isSilent ? .seconds(9) : loadTime) }.value
+        if mismatches > 0 {
+            mismatches -= 1
+            Task { try? await self.load() }
+            await Task { try? await clock.sleep(for: .milliseconds(37)) }.value
+            throw FakeBackend.mismatch
+        }
+        let time = isSilent ? .seconds(9) : isLoadingSlow ? slowLoad ?? loadTime : loadTime
+        let end = sharesLoad ? loadingUntil ?? clock.now + time : clock.now + time
+        loadingUntil = end
+        if interrupts {
+            while clock.now < end, queue == queueCount { await Task { try? await clock.sleep(for: min(.milliseconds(5), end - clock.now)) }.value }
+            if queue != queueCount { throw NSError(domain: PlayerError.playerDomain, code: 2) }
+        } else {
+            await Task { try? await clock.sleep(for: max(end - clock.now, .zero)) }.value
+        }
         if isSilent { throw NSError(domain: PlayerError.playerDomain, code: 6) }
-        guard queue == queueCount else { return }
+        let title = playsOnLoad.removeValue(forKey: queue)
+        guard queue == queueCount else {
+            // Le han puesto otra cola sin pausarla antes: se cumple igual, y se oye un momento.
+            if let title { heard.append(title) }
+            return
+        }
+        let isFirst = !isLoaded
         isLoaded = true
-        // La de antes ya no suena, y lo dice (visto: a los 80 ms de poner la cola nueva, sin esperar a que cargue).
+        sayOldStopped()
+        if title != nil { start() } else if isFirst, !isSounding { push(after: pushTime) }
+    }
+
+    private func start() {
+        guard !isSilent, !isSounding else { return }
+        let queue = queueCount
+        func sound() {
+            set(offset, playing: true)
+            push(after: pushTime)
+        }
+        guard playTime > .zero else { return sound() }
+        startCount += 1
+        let count = startCount
+        Task {
+            try? await clock.sleep(for: playTime)
+            if queue == queueCount, count == startCount, !isSounding { sound() }
+        }
+    }
+
+    private func sayOldStopped() {
         guard isPlaying != isSounding else { return }
         isPlaying = isSounding
         onChange?()
@@ -122,8 +194,14 @@ final class FakeService: PositionedPlayer {
     func sendQueue(_ tracks: [PlayableTrack], startingAt index: Int) throws {
         log.append("cola " + tracks.map(\.id).joined())
         let index = startsAtNext ? (index + 1 < tracks.count ? index + 1 : index - 1) : index
+        isLoadingSlow = slowLoad != nil && entryCount > 0 && !isLoaded
+        loadingUntil = nil
         (entries, currentIndex, isLoaded, hasLostQueue) = (tracks, index, false, false)
         queueCount += 1
+        if let oldStopsAfter {
+            let queue = queueCount
+            Task { try? await clock.sleep(for: oldStopsAfter); if queue == queueCount { sayOldStopped() } }
+        }
         set(0, playing: false)
         onChange?()
     }
@@ -136,6 +214,23 @@ final class FakeService: PositionedPlayer {
     func sendPrepare() async throws {
         log.append("preparar")
         try await load()
+        if prepareReturnTime > .zero { await Task { try? await clock.sleep(for: prepareReturnTime) }.value }
+    }
+    func sendPrepareAndPlay() async throws {
+        log.append("preparar y sonar")
+        let queue = queueCount
+        if !isSilent { playsOnLoad[queue] = currentTitle?.title }
+        try await load()
+        if prepareReturnTime > .zero { await Task { try? await clock.sleep(for: prepareReturnTime) }.value }
+    }
+    func sendPlayLoaded() {
+        guard !isSilent else { return }
+        if isLoaded {
+            if !isSounding { log.append("sonar ya"); start() }
+        } else {
+            log.append("sonar al cargar")
+            playsOnLoad[queueCount] = currentTitle?.title
+        }
     }
     func sendPlay() async throws {
         log.append("sonar")
@@ -151,6 +246,8 @@ final class FakeService: PositionedPlayer {
         log.append("pausa")
         snapshot = nil
         guard !ignoresPauses, !isSilent else { return push(after: pushTime) }
+        playsOnLoad[queueCount] = nil
+        startCount += 1
         // Pausar lo pausado no cambia nada, y no avisa.
         guard isSounding else { return }
         set(elapsed, playing: false)
@@ -205,8 +302,18 @@ final class FakeService: PositionedPlayer {
     /// Si ha llegado al final, pasa a la siguiente.
     func endSongIfDue() {
         guard isSounding, let currentIndex, elapsed >= entries[currentIndex].duration ?? .infinity else { return }
-        if currentIndex + 1 < entries.count { endSong() }
+        if repeatsCurrent { return changeOutside(by: 0) }
+        if currentIndex + 1 < entries.count { endSong() } else { finishList() }
     }
+    func finishList() {
+        currentIndex = 0
+        set(0, playing: false)
+        snapshot = (0, clock.now, false)
+        isPlaying = false
+        onChange?()
+    }
+    /// Se reinicia mientras carga: MediaPlayer le vuelve a mandar la cola, pero no la orden de sonar.
+    func forgetPlay() { playsOnLoad = [:] }
     /// El servicio se cierra y pierde la cola.
     func crash() {
         (entries, currentIndex, snapshot, isPlaying, hasLostQueue) = ([], nil, nil, false, true)
