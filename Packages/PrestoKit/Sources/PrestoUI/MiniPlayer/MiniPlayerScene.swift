@@ -50,6 +50,6 @@ private struct MiniPlayerWindow: View {
         .onAppear {
             MiniPlayerPresence.shared.open(player: player) { [openWindow] in openWindow(id: MiniPlayerScene.mainWindowID) }
         }
-        .onDisappear { MiniPlayerPresence.shared.close() }
+        .onDisappear { MiniPlayerPresence.shared.windowClosed(main: UIAutomation.root) }
     }
 }

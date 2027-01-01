@@ -182,7 +182,7 @@ private struct MiniPlayerArtwork: View {
             }
             .overlay(alignment: .top) {
                 ZStack {
-                    if isRevealed { MiniPlayerTopShade().transition(Motion.fade) }
+                    if isRevealed { MiniPlayerTopShade(model: model).transition(Motion.fade) }
                 }
             }
             .modifier(HoverReader(isHovering: $isHovering))
@@ -304,6 +304,7 @@ private struct MiniPlayerCompact: View {
     private func controls(_ now: NowPlaying?) -> some View {
         HStack(spacing: 0) {
             MiniPlayerTransport(player: model.player, isPlaying: now?.isPlaying == true, focus: $focus)
+            MiniPlayerReturnButton(focus: $focus)
             MiniPlayerMore(model: model, layout: .compact, focus: $focus)
         }
     }
