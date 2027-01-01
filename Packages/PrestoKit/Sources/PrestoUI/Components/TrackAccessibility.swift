@@ -27,7 +27,7 @@ enum TrackSpeech {
 
     /// Leído tal cual, «4:07» parece una hora.
     static func spoken(milliseconds: Int) -> String {
-        Duration.seconds(milliseconds / 1000).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide).locale(L10n.locale))
+        Duration.seconds(DurationText.seconds(milliseconds)).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide).locale(L10n.locale))
     }
 }
 

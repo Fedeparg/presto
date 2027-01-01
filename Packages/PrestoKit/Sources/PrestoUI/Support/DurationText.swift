@@ -1,8 +1,9 @@
 /// Duraciones como las escribe Music.app: `4:07`, `1:02:09`.
 enum DurationText {
-    static func format(milliseconds: Int) -> String {
-        format(seconds: milliseconds / 1000)
-    }
+    static func format(milliseconds: Int) -> String { format(seconds: seconds(milliseconds)) }
+
+    /// Lo que dura una canción, al segundo más cercano, como en Música. El tiempo que corre no pasa por aquí: se corta.
+    static func seconds(_ milliseconds: Int) -> Int { (max(0, milliseconds) + 500) / 1000 }
 
     static func format(seconds total: Int) -> String {
         let total = max(0, total)
