@@ -49,13 +49,13 @@ private struct AnimatedArtwork: ViewModifier {
                 if let player = motion.player {
                     let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     let isOnTop = motion.isSquare && size.height > size.width && reflection != nil
-                    PlayerLayer(player: player) { motion.becameReady() }
+                    // El vídeo se funde en el servidor. Lo de encima, no: el borde es igual que el de la carátula fija.
+                    PlayerLayer(player: player, isShowing: motion.isShowing) { motion.becameReady() }
                         .frame(height: isOnTop ? size.width : nil)
                         .frame(maxHeight: .infinity, alignment: .top)
-                        .overlay(alignment: .bottom) { if isOnTop, let reflection { CardReflection(image: reflection, size: size) } }
+                        .overlay(alignment: .bottom) { if isOnTop, motion.isShowing, let reflection { CardReflection(image: reflection, size: size) } }
                         .clipShape(shape)
-                        .overlay { if hasBorder { ArtworkBorder(shape: shape) } }
-                        .opacity(motion.isShowing ? 1 : 0)
+                        .overlay { if hasBorder, motion.isShowing { ArtworkBorder(shape: shape) } }
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
@@ -107,11 +107,13 @@ private struct AnimatedArtwork: ViewModifier {
 /// tiene dónde ponerla. Solo pinta: cuándo, con qué fundido y durante cuánto lo decide lo de arriba.
 struct PlayerLayer: NSViewRepresentable {
     let player: AVPlayer
+    var isShowing = true
     let onReady: @MainActor () -> Void
 
     func makeNSView(context: Context) -> NSView {
         let layer = AVPlayerLayer(player: player)
         layer.videoGravity = .resizeAspectFill
+        layer.opacity = isShowing ? 1 : 0
         let view = NSView()
         view.layer = layer
         view.wantsLayer = true
@@ -124,8 +126,20 @@ struct PlayerLayer: NSViewRepresentable {
 
     /// Si se suelta uno y llega otro antes de repintar, la vista es la misma.
     func updateNSView(_ view: NSView, context: Context) {
-        guard let layer = view.layer as? AVPlayerLayer, layer.player !== player else { return }
-        layer.player = player
+        guard let layer = view.layer as? AVPlayerLayer else { return }
+        if layer.player !== player { layer.player = player }
+        let opacity: Float = isShowing ? 1 : 0
+        guard layer.opacity != opacity else { return }
+        // Con una animación de SwiftUI la app pintaba la ventana entera durante un segundo por cada vídeo que entra.
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = layer.presentation()?.opacity ?? layer.opacity
+        fade.duration = MotionPlayer.fadeDuration
+        fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.opacity = opacity
+        CATransaction.commit()
+        layer.add(fade, forKey: "opacity")
     }
 
     static func dismantleNSView(_ view: NSView, coordinator: Coordinator) {

@@ -144,7 +144,6 @@ private struct ArtistPlayButton: View {
                 .labelStyle(.iconOnly)
                 .font(.system(size: Self.symbol * scale))
                 .foregroundStyle(.background)
-                .symbolReplaceTransition()
                 .frame(width: side, height: side)
                 .contentShape(.circle)
         }
@@ -152,7 +151,6 @@ private struct ArtistPlayButton: View {
         // `glassEffect(.tint)`) pierde el color si la ventana no está activa y el icono no se ve.
         .buttonStyle(.plain)
         .background(.primary, in: .circle)
-        .animation(.snappy, value: isPlaying)
         .help((isPlaying ? L10n.pause : .play).text)
         .accessibilityLabel(isPlaying ? L10n.pause.text : L10n.playNamed.text(name))
         // Control por voz: también con lo que dice la ayuda.

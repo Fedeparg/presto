@@ -241,33 +241,31 @@ struct TrackLeadingCell: View {
         case .number:
             ZStack {
                 if showsButton {
-                    playButton(mark).transition(.opacity)
+                    playButton(mark)
                 } else if let mark {
-                    NumberEqualizer(mark: mark).transition(.opacity)
+                    NumberEqualizer(mark: mark)
                 } else {
                     Text(verbatim: "\(track.number ?? index + 1)").monospacedDigit()
                         .foregroundStyle(RowInk.detail)
-                        .transition(.opacity)
                 }
             }
+            // De golpe, también al pasar el ratón: un fundido son unos 65 pintados por cada fila que cruza, y un clic que
+            // llegue mientras tanto los espera.
             .frame(width: width)
-            // Solo al pasar el ratón: la canción que suena cambia de golpe en toda la ventana.
-            .animation(.snappy, value: showsButton)
         case .artwork:
             ArtworkView(track.artwork, side: width, cornerRadius: 4)
                 .allowsHitTesting(false)
                 .overlay {
                     ZStack {
                         if showsButton || mark != nil {
-                            RoundedRectangle(cornerRadius: 4, style: .continuous).fill(.black.opacity(0.45)).transition(.opacity)
+                            RoundedRectangle(cornerRadius: 4, style: .continuous).fill(.black.opacity(0.45))
                         }
                         if showsButton {
-                            playButton(mark).foregroundStyle(.white).transition(.opacity)
+                            playButton(mark).foregroundStyle(.white)
                         } else if let mark {
-                            EqualizerIcon(mark: mark, color: .white).transition(.opacity)
+                            EqualizerIcon(mark: mark, color: .white)
                         }
                     }
-                    .animation(.snappy, value: showsButton)
                 }
         }
     }
