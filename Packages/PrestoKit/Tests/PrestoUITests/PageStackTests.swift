@@ -36,9 +36,14 @@ struct PageStackTests {
         #expect(routes.map(\.kindName) == ["library-album", "playlist", "artist", "shelf", "station", "concert", "home"])
         let page = model(album)
         page.activate(paint: nil)
-        #expect(page.paintLabel("por montar") == "album nueva, por montar, waited")
+        // Other tests may have turned it on.
+        PageModel.isRead = false
+        #expect(page.paintLabel("built") == "album new, built, waited")
         page.activate(paint: nil, isReturn: true)
-        #expect(page.paintLabel("montada") == "album vuelta, montada, waited")
+        #expect(page.paintLabel("held") == "album return, held, waited")
+        PageModel.isRead = true
+        defer { PageModel.isRead = false }
+        #expect(page.paintLabel("held") == "album return, held, waited, read by accessibility")
     }
 
     @Test func cambiandoSinPararNoSeJuntan() {

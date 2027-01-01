@@ -11,6 +11,9 @@ struct PageStack: View {
     let layout: PageLayout
     let breakpoints: PageBreakpoints
 
+    /// A screen reader, or any other app that reads the window the way one does.
+    @Environment(\.accessibilityEnabled) private var isRead
+
     @State private var held = HeldPages()
     /// Sube al desmontar las que sobran.
     @State private var trims = 0
@@ -32,6 +35,7 @@ struct PageStack: View {
                     .zIndex(isShown ? 1 : 0)
             }
         }
+        .onChange(of: isRead, initial: true) { PageModel.isRead = isRead }
         .background { PageName(page: root.page(for: entry)) }
         .onChange(of: entry.id, initial: true) { bringToolbar() }
         .task(id: entry.id) {
