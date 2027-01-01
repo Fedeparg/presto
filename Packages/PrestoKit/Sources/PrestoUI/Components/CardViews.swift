@@ -364,7 +364,7 @@ struct CardPlayButton: ViewModifier {
                     }
                 }
                 .focused($isFocused)
-                .onHover { isHovering = $0 }
+                .onRestingHover { isHovering = $0 }
                 .accessibilityAction(named: Text(verbatim: L10n.play.text)) { root.source.play(card) }
         } else {
             content
