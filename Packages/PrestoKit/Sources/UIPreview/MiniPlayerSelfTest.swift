@@ -292,19 +292,71 @@ enum MiniPlayerSelfTest {
     private static func sizes() async {
         UIAutomation.miniPlayerHidesArtwork = true
         await SelfTest.pause(500)
-        func isDark() -> Bool { mini?.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
-        let appearance = NSApp.appearance
-        NSApp.appearance = NSAppearance(named: .aqua)
-        await SelfTest.pause(200)
-        check("la fila pequeña sigue la apariencia del sistema", !isDark())
         check("sin la ilustración grande queda la fila pequeña (\(size))", size.width == 320 && size.height < 110)
         check("con el transporte a la vista", transportButtons().count == 3)
         SelfTest.shot("mini-pequeno", of: mini)
         UIAutomation.miniPlayerHidesArtwork = false
         await SelfTest.pause(500)
         check("y vuelve a crecer (\(size))", size == CGSize(width: 320, height: 320))
-        check("y a ser oscura, aunque el sistema sea claro", isDark())
-        NSApp.appearance = appearance
+        await colors()
+    }
+
+    /// Sobre lo que se ve: la ventana puede decir que es clara y tener el texto en blanco. Pasando de un tamaño a otro en
+    /// los dos sentidos, y cambiando la apariencia del sistema con cada uno puesto.
+    private static func colors() async {
+        let appearance = NSApp.appearance
+        defer { NSApp.appearance = appearance }
+        // Otra canción sería otra carátula detrás de la cápsula.
+        model.actions.togglePlayPause?()
+        var capsules: [Double] = []
+        func name(_ isDark: Bool) -> String { isDark ? "oscuro" : "claro" }
+        var step = 0
+        for system in [false, true] {
+            for (isCompact, isDark) in [(false, system), (true, system), (true, !system), (true, system), (false, system), (false, !system), (true, !system)] {
+                NSApp.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
+                UIAutomation.miniPlayerHidesArtwork = isCompact
+                await SelfTest.pause(700)
+                let what = "\(isCompact ? "pequeña" : "grande") con el sistema en \(name(isDark))"
+                // Pequeña, el título y los botones; grande, los símbolos de la cápsula, que toman el color de la ventana.
+                let region = isCompact ? CGRect(x: 84, y: 8, width: 200, height: 76) : CGRect(x: 214, y: 14, width: 92, height: 24)
+                let seen = lights(in: region)
+                guard let darkest = seen.first, let lightest = seen.last else {
+                    check("hay captura de la \(what)", false)
+                    continue
+                }
+                let middle = seen[seen.count / 2]
+                let isRight: Bool
+                if !isCompact {
+                    isRight = lightest > 0.85
+                    capsules.append(middle)
+                } else if isDark {
+                    isRight = lightest > 0.7 && middle < 0.3
+                } else {
+                    isRight = darkest < 0.3 && middle > 0.8
+                }
+                check("\(what), se lee (\(String(format: "de %.2f a %.2f, sobre %.2f", darkest, lightest, middle)))", isRight)
+                step += 1
+                SelfTest.shot("mini-colores-\(step)-\(isCompact ? "pequena" : "grande")-\(name(isDark))", of: mini)
+            }
+        }
+        // Con la ventana a medias, los símbolos salen blancos igual y el cristal se queda en claro: casi no se leen.
+        check("el cristal de la cápsula es el mismo en claro que en oscuro (\(capsules.map { $0.formatted(.number.precision(.fractionLength(2))) }))", capsules.max()! - capsules.min()! < 0.05)
+        model.actions.togglePlayPause?()
+        UIAutomation.miniPlayerHidesArtwork = false
+        await SelfTest.pause(500)
+    }
+
+    /// Lo claro que es cada punto de la ventana en esa zona, de menos a más.
+    private static func lights(in region: CGRect) -> [Double] {
+        guard let mini, let data = try? WindowSnapshot.png(of: mini), let bitmap = NSBitmapImageRep(data: data) else { return [] }
+        let scale = CGFloat(bitmap.pixelsWide) / mini.frame.width
+        var found: [Double] = []
+        for y in stride(from: region.minY, to: region.maxY, by: 0.5) {
+            for x in stride(from: region.minX, to: region.maxX, by: 0.5) {
+                if let color = bitmap.colorAt(x: Int(x * scale), y: Int(y * scale))?.usingColorSpace(.sRGB) { found.append(color.greenComponent) }
+            }
+        }
+        return found.sorted()
     }
 
     private static func onTop() async {

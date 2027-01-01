@@ -3,6 +3,7 @@ import SwiftUI
 /// El contenido de la ventana: arriba, la ilustración o la fila pequeña; debajo, la cola o la letra.
 struct MiniPlayerView: View {
     let model: MiniPlayerModel
+    var system = SystemAppearance.shared
 
     @AppStorage(MiniPlayerSettings.hidesArtworkKey) private var hidesArtwork = false
     @AppStorage(MiniPlayerSettings.staysOnTopKey) private var staysOnTop = false
@@ -27,8 +28,9 @@ struct MiniPlayerView: View {
         .frame(width: metrics.width)
         // Con la ilustración grande toda la ventana es oscura, sea cual sea la apariencia, como en Música: sobre la
         // carátula los controles son siempre claros. Es la ventana, y no solo lo de dentro, para que lo sean también el
-        // cristal de la barra de herramientas y los menús.
-        .preferredColorScheme(MiniPlayerLayout(hidesArtwork: hidesArtwork) == .artwork ? .dark : nil)
+        // cristal de la barra de herramientas y los menús. La pequeña dice la del sistema, y no `nil`: de `.dark` a `nil`, con
+        // el sistema en claro, el fondo se aclara y el texto se queda en blanco (comprobado en macOS 27.3).
+        .preferredColorScheme(MiniPlayerLayout(hidesArtwork: hidesArtwork) == .artwork ? .dark : system.scheme)
         .task { await model.followNotices() }
         .modifier(UnderTitleBar())
         // La ventana crece hacia abajo: la ilustración no se mueve de donde está.
