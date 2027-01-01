@@ -24,33 +24,10 @@ struct MediaCardView: View {
         CardSurface(card: card, spoken: card.spoken) {
             VStack(alignment: card.shape == .circle ? .center : .leading, spacing: Self.textGap) {
                 artwork(size: artworkSize)
-                VStack(alignment: card.shape == .circle ? .center : .leading, spacing: 0) {
-                    title
-                    if let subtitle = card.subtitle {
-                        Text(verbatim: subtitle).foregroundStyle(PageInk.secondary)
-                    }
-                }
-                .prestoFont(.callout)
-                .lineLimit(Self.lines(textScale: textScale))
-                .multilineTextAlignment(card.shape == .circle ? .center : .leading)
-                // Fijo: con un mínimo, los textos de todas las tarjetas a la vista se medían otra vez en cada cambio de la página.
-                .frame(width: side, height: Self.textHeight(textScale: textScale), alignment: card.shape == .circle ? .top : .topLeading)
+                CardCaption(card: card, size: CGSize(width: side, height: Self.textHeight(textScale: textScale)))
             }
         } buttons: {
             CardCornerButtons(card: card, size: artworkSize)
-        }
-    }
-
-    /// Si no cabe todo, lo que se acorta es el subtítulo.
-    @ViewBuilder private var title: some View {
-        if card.isExplicit {
-            HStack(spacing: 5) {
-                Text(verbatim: card.title)
-                ExplicitBadge()
-            }
-            .layoutPriority(1)
-        } else {
-            Text(verbatim: card.title).layoutPriority(1)
         }
     }
 

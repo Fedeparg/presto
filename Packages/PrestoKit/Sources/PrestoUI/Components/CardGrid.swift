@@ -13,6 +13,8 @@ struct CardGrid<Value: Identifiable, Cell: View>: View where Value.ID == String 
     let spacing: CGFloat
     var rowSpacing: CGFloat = 22
     let place: GridPlace
+    /// Lo de las dos filas siguientes a la que entra.
+    var upcoming: ([Value]) -> Void = { _ in }
     @ViewBuilder let cell: (UniqueItem<Value>) -> Cell
 
     var body: some View {
@@ -23,7 +25,10 @@ struct CardGrid<Value: Identifiable, Cell: View>: View where Value.ID == String 
                 }
                 // Solo avisa cuando la fila entra o sale, no en cada paso.
                 .onGeometryChange(for: GridPlace.Sight.self) { GridPlace.sight(of: $0) } action: { place.set(row.id, sight: $0) }
-                .onAppear { place.set(row.id, isMounted: true) }
+                .onAppear {
+                    place.set(row.id, isMounted: true)
+                    upcoming(items[min(row.items.endIndex, items.endIndex)..<min(row.items.endIndex + 2 * columns, items.endIndex)].map(\.value))
+                }
                 .onDisappear { place.set(row.id, isMounted: false) }
             }
         }

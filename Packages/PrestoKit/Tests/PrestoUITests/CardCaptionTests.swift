@@ -1,0 +1,40 @@
+import AppKit
+import SwiftUI
+import Testing
+@testable import PrestoUI
+
+extension MountedTests {
+    @MainActor
+    @Suite("Textos de tarjeta ya pintados")
+    struct CardCaptionTests {
+        private let ink = CaptionInk(isDark: false, isContrasted: false, isOnCover: false)
+
+        private func image(_ title: String, _ subtitle: String? = "Ana", isExplicit: Bool = false, width: CGFloat = 180) -> CGImage? {
+            CaptionPainter().image(of: MediaCard(id: "1", title: title, subtitle: subtitle, isExplicit: isExplicit, route: .album(id: "1", library: false)), width: width, scale: 2, ink: ink)
+        }
+
+        /// Su línea puede ser más alta, o ir al revés: las coloca `Text`.
+        @Test("Otra escritura, un emoji, un salto de línea o un explícito van con «Text»", arguments: ["夜に駆ける", "שלום", "مرحبا", "Verano 🏖️", "Uno\nDos"])
+        func others(_ title: String) {
+            #expect(image(title) == nil)
+            #expect(image("Azotea", title) == nil)
+        }
+
+        @Test func lasDelSistemaSePintan() throws {
+            #expect(image("Azotea", isExplicit: true) == nil)
+            let one = try #require(image("Azotea", nil)), two = try #require(image("Canción de otoño", "Ñandú"))
+            #expect(two.height == one.height * 2)
+            // Solo lo que ocupa el texto, y cortado al ancho de la tarjeta.
+            let long = try #require(image(String(repeating: "Larguísimo ", count: 20)))
+            #expect(one.width < 120 && long.width <= 360 && long.width > 320)
+        }
+
+        @Test func seGuardaYSeAdelanta() async throws {
+            let painter = CaptionPainter(), cards = (0..<3).map { MediaCard(id: "\($0)", title: "Disco \($0)", route: .album(id: "\($0)", library: false)) }
+            let first = try #require(painter.image(of: cards[0], width: 180, scale: 2, ink: ink))
+            #expect(painter.image(of: cards[0], width: 180, scale: 2, ink: ink) === first)
+            painter.prepare(cards)
+            #expect(await eventually { painter.isReady(cards[2], width: 180, scale: 2, ink: ink) })
+        }
+    }
+}
