@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import Testing
 @testable import PrestoUI
@@ -18,4 +19,103 @@ struct MarqueeRunTests {
     func steadySpeed() {
         #expect(run(300).duration == Double((300 + MarqueeRun.gap) / MarqueeRun.speed) && run(150).duration == 0)
     }
+}
+
+/// Montadas, y con las esperas en manos de la prueba.
+@MainActor
+@Suite("Una línea que se desplaza")
+struct MarqueeTextTests {
+    @MainActor private final class Gate {
+        private var waiting: [CheckedContinuation<Void, Never>] = []
+        private(set) var asked: [Duration] = []
+        var pace: MarqueePace {
+            MarqueePace { time in
+                self.asked.append(time)
+                await withCheckedContinuation { self.waiting.append($0) }
+            }
+        }
+
+        func open() {
+            let all = waiting
+            waiting = []
+            for one in all { one.resume() }
+        }
+    }
+
+    private static let long = "Una canción con un título que no cabe de ninguna manera"
+
+    /// Lo que se le ha pedido: en una ventana que no se enseña, Core Animation no guarda la animación. Que la haya lo mira
+    /// la autoprueba, en una de verdad.
+    private func isMoving(_ mounted: Mounted) -> Bool { mounted.views(MarqueeTrack.self).contains(where: \.isMoving) }
+
+    @Test("Espera, se mueve, da dos vueltas y se para")
+    func twoLaps() async throws {
+        let gate = Gate()
+        let mounted = Mounted(MarqueeText(text: Self.long).environment(\.marqueePace, gate.pace), size: CGSize(width: 120, height: 20))
+        defer {
+            gate.open()
+            mounted.close()
+        }
+        #expect(await mounted.until { gate.asked == [MarqueeRun.rest] })
+        await mounted.settle()
+        let still = try mounted.pixels()
+        #expect(Set(still.map { "\($0)" }).count > 1 && !isMoving(mounted), "quieta al salir, y se ve")
+        #expect(mounted.views(MarqueeTrack.self).allSatisfy { $0.frame.width <= 120 && $0.host.frame.width > 240 }, "mide lo que se ve, y el resto asoma")
+        for lap in 1...MarqueeRun.laps {
+            gate.open()
+            #expect(await mounted.until { gate.asked.count == lap * 2 && isMoving(mounted) })
+            #expect(try #require(gate.asked.last) > .seconds(5))
+            gate.open()
+            if lap < MarqueeRun.laps { #expect(await mounted.until { gate.asked.count == lap * 2 + 1 }) }
+        }
+        #expect(await mounted.until { (try? mounted.pixels()) == still }, "acaba como empezó")
+        await mounted.settle(20)
+        #expect(gate.asked.count == MarqueeRun.laps * 2, "y no vuelve a empezar")
+    }
+
+    /// En la fila pequeña del minirreproductor el título está arriba del todo, debajo de la barra de título.
+    @Test("Debajo de la barra de título se ve en su sitio")
+    func underTheTitleBar() async throws {
+        let gate = Gate()
+        func lines(_ text: String) async throws -> Set<Int> {
+            let view = VStack(spacing: 0) { MarqueeText(text: text); Spacer(minLength: 0) }.ignoresSafeArea().environment(\.marqueePace, gate.pace)
+            let mounted = Mounted(view, size: CGSize(width: 120, height: 90), styleMask: [.titled, .fullSizeContentView])
+            defer { mounted.close() }
+            await mounted.settle(10)
+            #expect(mounted.views(MarqueeTrack.self).isEmpty == (text == "Uno"))
+            return try mounted.inkedRows(in: CGRect(x: 0, y: 0, width: 24, height: 60))
+        }
+        // «U» sale en los dos: la misma letra, a la misma altura.
+        let still = try await lines("Uno"), moving = try await lines("Uno " + Self.long)
+        #expect(!still.isEmpty && still == moving, "\(still.sorted()) \(moving.sorted())")
+        gate.open()
+    }
+
+    private struct Line: View {
+        let window: RootModel
+        var body: some View { MarqueeText(text: MarqueeTextTests.long).environment(\.isWindowShown, window.isWindowVisible) }
+    }
+
+    @Test("Con la ventana tapada no se mueve, y al volver a verse empieza otra vez")
+    func onlyWhileItIsSeen() async {
+        let gate = Gate(), root = RootModel(source: EmptySource(), initialRoute: .home, isDebugPanelVisible: false)
+        let mounted = Mounted(Line(window: root).environment(\.marqueePace, gate.pace), size: CGSize(width: 120, height: 20))
+        defer {
+            gate.open()
+            mounted.close()
+        }
+        #expect(await mounted.until { gate.asked.count == 1 })
+        gate.open()
+        #expect(await mounted.until { isMoving(mounted) })
+        root.isWindowVisible = false
+        #expect(await mounted.until { mounted.views(MarqueeTrack.self).isEmpty })
+        gate.open()
+        await mounted.settle(20)
+        #expect(gate.asked.count == 2, "tapada no espera a nada")
+        root.isWindowVisible = true
+        #expect(await mounted.until { gate.asked.count == 3 && !mounted.views(MarqueeTrack.self).isEmpty })
+        gate.open()
+        #expect(await mounted.until { isMoving(mounted) })
+    }
+
 }

@@ -180,7 +180,7 @@ private struct MiniPlayerArtwork: View {
         let ink = MiniPlayerInk(contrast)
         return VStack(spacing: 0) {
             HStack(spacing: 6) {
-                MiniPlayerText(now: now, isLarge: true)
+                MiniPlayerSong(model: model, now: now, isLarge: true)
                 HStack(spacing: 8) {
                     if let now, controls.contains(.favorite) { MiniPlayerStar(model: model, now: now, focus: $focus) }
                     MiniPlayerMore(model: model, layout: .artwork, focus: $focus)
@@ -219,6 +219,18 @@ private struct MiniPlayerArtwork: View {
     }
 }
 
+/// Lo mismo que `MiniPlayerPosition` para el título y el artista, que solo se mueven si se ven.
+private struct MiniPlayerSong: View {
+    let model: MiniPlayerModel
+    let now: NowPlaying?
+    var isLarge = false
+    var reservesHeight = false
+
+    var body: some View {
+        MiniPlayerText(now: now, isLarge: isLarge, reservesHeight: reservesHeight).environment(\.isWindowShown, model.host.isWindowVisible)
+    }
+}
+
 /// Mira si la ventana se ve, para que al taparla o destaparla solo se repinte el progreso.
 private struct MiniPlayerPosition: View {
     let model: MiniPlayerModel
@@ -251,7 +263,7 @@ private struct MiniPlayerCompact: View {
             HStack(spacing: 8) {
                 ArtworkView(now?.artwork, side: metrics.thumbnailSide, cornerRadius: 6)
                 VStack(alignment: .leading, spacing: 4) {
-                    MiniPlayerText(now: now, reservesHeight: true)
+                    MiniPlayerSong(model: model, now: now, reservesHeight: true)
                     if !metrics.stacksControls { controls(now) }
                 }
             }

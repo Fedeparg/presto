@@ -41,6 +41,7 @@ enum MiniPlayerSelfTest {
         await onTop()
         await sharedLyrics()
         await lyricsCost()
+        await longTitle()
         await repaints()
         await textSizes()
         await withoutMainWindow()
@@ -334,6 +335,33 @@ enum MiniPlayerSelfTest {
         check("sin nadie que la enseñe, se suelta", model.lyrics.entryID == nil)
     }
 
+    /// Lo que cuesta un título que no cabe mientras se mueve, con la ventana a la vista y sin que se vea.
+    private static func longTitle() async {
+        let song = now
+        for (name, isVisible) in [("a la vista", true), ("con la ventana tapada", false)] {
+            UIAutomation.isWindowVisible = false
+            UIAutomation.isMiniPlayerVisible = isVisible
+            model.nowPlaying?.title = "Una canción con un título que no cabe de ninguna manera, \(name)"
+            model.nowPlaying?.artist = "Alguien y sus amigos de toda la vida"
+            // Los dos segundos que espera antes de moverse.
+            await SelfTest.pause(3000)
+            BodyCount.reset()
+            let start = SelfTest.cpuSeconds()
+            await SelfTest.pause(5000)
+            let cost = (SelfTest.cpuSeconds() - start) / 5 * 1000
+            print("  procesador con un título que no cabe, \(name): \(cost.formatted(.number.precision(.fractionLength(1)))) ms por segundo, repintados \(BodyCount.counts)")
+            check("el título \(isVisible ? "se mueve, y lo mueve el sistema" : "no se mueve")", isMarqueeMoving == isVisible)
+            SelfTest.shot("mini-titulo-largo-\(isVisible ? "visto" : "tapado")", of: mini)
+        }
+        UIAutomation.isMiniPlayerVisible = true
+        model.nowPlaying = song
+    }
+
+    private static var isMarqueeMoving: Bool {
+        func all(_ layer: CALayer) -> [CALayer] { [layer] + (layer.sublayers ?? []).flatMap(all) }
+        return mini?.contentView?.layer.map(all)?.contains { $0.animation(forKey: "marquee") != nil } == true
+    }
+
     private static func repaints() async {
         // Las ventanas de otras apps pueden tapar o destapar esta a media medida, y entonces el
         // progreso se repinta con razón: esa medida no vale y se repite.
@@ -373,7 +401,8 @@ enum MiniPlayerSelfTest {
                 await SelfTest.pause(600)
                 let bounds = CGRect(origin: .zero, size: size)
                 let inside = elements().filter { [kAXButtonRole, kAXSliderRole, kAXStaticTextRole].contains($0.role) && !$0.label.isEmpty }
-                check("al \(percent) %\(isCompact ? ", pequeño," : "") cabe todo en la ventana (\(Int(size.width))×\(Int(size.height)))", inside.count >= 4 && inside.allSatisfy { bounds.insetBy(dx: -1, dy: -1).contains($0.frame) })
+                let outside = inside.filter { !bounds.insetBy(dx: -1, dy: -1).contains($0.frame) }.map { "\($0.label) \($0.frame)" }
+                check("al \(percent) %\(isCompact ? ", pequeño," : "") cabe todo en la ventana (\(Int(size.width))×\(Int(size.height)))\(outside.isEmpty ? "" : ", menos \(outside)")", inside.count >= 4 && outside.isEmpty)
                 SelfTest.shot("mini-\(percent)\(isCompact ? "-pequeno" : "")", of: mini)
             }
         }
