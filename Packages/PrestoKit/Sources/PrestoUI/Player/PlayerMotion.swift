@@ -13,10 +13,6 @@ enum PlayerMotion {
     static var control: Animation? { system(.snappy) }
     /// El deslizador de volumen que se abre.
     static var volume: Animation? { system(.snappy(duration: 0.3)) }
-    /// El botón que se pulsa. Una curva y no un muelle: los del sistema siguen pintando otro tanto cuando ya no se nota.
-    static var press: Animation? { system(.easeOut(duration: 0.3)) }
-    /// Cambiar un símbolo por otro dura lo que diga el efecto del sistema, y no la animación: 0,75 s, el doble que en Música.
-    static let symbolSpeed = 2.0
 
     private static func system(_ animation: Animation) -> Animation? { UIAutomation.disablesAnimations ? nil : animation }
 

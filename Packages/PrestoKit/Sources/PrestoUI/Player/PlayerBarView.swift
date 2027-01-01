@@ -68,6 +68,8 @@ struct PlayerButton: View {
     let size: CGFloat
     var isOn = false
     var isDimmed = false
+    /// Uno de los tres de reproducir, que se mueven al pulsarlos.
+    var isTransport = false
     /// Hacia dónde avanzan las flechas al pulsarlo: «siguiente» y «anterior».
     var slide: SkipDirection?
     /// Se queda encendido o apagado, y `value` dice cómo está.
@@ -78,39 +80,23 @@ struct PlayerButton: View {
 
     static let width: CGFloat = 30
 
-    /// Las veces que se ha pulsado, para las flechas.
     @State private var presses = 0
-    /// Lo que cambie ahora es por haberlo pulsado.
-    @State private var isAnswering = false
-    @State private var answer: Task<Void, Never>?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.isOnTintedGlass) private var isOnTintedGlass
 
     var body: some View {
-        let isStill = reduceMotion || UIAutomation.disablesAnimations
         Button {
-            if slide != nil {
-                if !isStill { presses += 1 }
-            } else {
-                isAnswering = true
-                answer?.cancel()
-                answer = Task {
-                    try? await Task.sleep(for: .milliseconds(400))
-                    if !Task.isCancelled { isAnswering = false }
-                }
-            }
+            if isTransport { presses += 1 }
             action?()
         } label: {
-            Image(systemName: symbol)
-                // Sin `symbolEffectsRemoved`: con él, el icono se queda a veces en el anterior.
-                // Con él puesto, el símbolo se anima aunque nadie haya pedido una animación.
-                .contentTransition(!isAnswering ? .identity : isStill ? .opacity : .symbolEffect(.replace, options: .speed(PlayerMotion.symbolSpeed)))
-                .animation(isAnswering ? PlayerMotion.press : nil, value: symbol)
-                .modifier(SkipSlide(direction: slide, presses: presses))
-                .animation(PlayerMotion.press, value: presses)
-                .font(.system(size: size, weight: .medium))
+            ZStack {
+                if isTransport {
+                    TransportSymbol(name: symbol, size: size, slide: slide, presses: presses)
+                } else {
+                    Image(systemName: symbol).font(.system(size: size, weight: .medium))
+                }
+            }
                 .foregroundStyle(isOn && !isOnTintedGlass ? AnyShapeStyle(Color.accentColor) : !isOn && isDimmed && contrast == .standard ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
                 .frame(width: Self.width, height: 34)
                 .background {
@@ -145,9 +131,9 @@ struct TransportControls: View {
         let _ = BodyCount.add("TransportControls")
         HStack(spacing: spacing) {
             PlayerButton(label: .shuffle, symbol: "shuffle", size: 12, isOn: isShuffled, isDimmed: true, isToggle: true, value: PlayerSpeech.toggle(isShuffled), action: player.canToggleShuffle ? player.toggleShuffle : nil)
-            PlayerButton(label: .previous, symbol: "backward.fill", size: 16, slide: .backward, action: player.canGoPrevious ? player.previous : nil)
-            PlayerButton(label: isPlaying ? .pause : .play, symbol: isPlaying ? "pause.fill" : "play.fill", size: 20, action: player.canTogglePlayPause ? player.togglePlayPause : nil)
-            PlayerButton(label: .next, symbol: "forward.fill", size: 16, slide: .forward, action: player.canGoNext ? player.next : nil)
+            PlayerButton(label: .previous, symbol: "backward.fill", size: 16, isTransport: true, slide: .backward, action: player.canGoPrevious ? player.previous : nil)
+            PlayerButton(label: isPlaying ? .pause : .play, symbol: isPlaying ? "pause.fill" : "play.fill", size: 20, isTransport: true, action: player.canTogglePlayPause ? player.togglePlayPause : nil)
+            PlayerButton(label: .next, symbol: "forward.fill", size: 16, isTransport: true, slide: .forward, action: player.canGoNext ? player.next : nil)
             PlayerButton(label: .repeatMode, symbol: repeatMode == .one ? "repeat.1" : "repeat", size: 12, isOn: repeatMode != .off, isDimmed: true, isToggle: true, value: PlayerSpeech.repeatMode(repeatMode), action: player.canCycleRepeat ? player.cycleRepeat : nil)
         }
     }
