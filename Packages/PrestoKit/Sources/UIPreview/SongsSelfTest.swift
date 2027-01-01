@@ -55,11 +55,40 @@ enum SongsSelfTest {
         await SelfTest.pause(500)
         SelfTest.check("Inicio vuelve a la primera (\(Int(SelfTest.pageOffset)))", UIAutomation.selectedRows == [0] && abs(SelfTest.pageOffset) < 1)
 
+        await widths()
         await headers(source)
         await accessibility(top)
         UIAutomation.deselectTrack()
         UIAutomation.sortPage("")
         UIAutomation.forgetSorts()
+    }
+
+    /// Arrastrar la raya de un título cambia su columna y no las demás, no ordena, y se recuerda al volver a entrar.
+    private static func widths() async {
+        func frames() -> [CGRect] { ["Title", "Time", "Artist", "Album"].map { name in SelfTest.accessibleElements().first { $0.label == "Sort By \(name)" }?.frame ?? .zero } }
+        guard !PreviewText.isSpanish, case let before = frames(), before[2].width > 100 else { return SelfTest.skip("los anchos", "la prueba busca los títulos en inglés") }
+        let sort = UIAutomation.pageSort, x = before[2].maxX, y = before[2].midY
+        SelfTest.mouse(.leftMouseDown, x, y)
+        for step in 1...6 {
+            SelfTest.mouse(.leftMouseDragged, x - CGFloat(step) * 10, y)
+            await SelfTest.pause(20)
+        }
+        SelfTest.mouse(.leftMouseUp, x - 60, y)
+        await SelfTest.pause(400)
+        let after = frames()
+        SelfTest.check("arrastrar la raya estrecha la columna (\(before[2].width) → \(after[2].width))", abs(before[2].width - 60 - after[2].width) <= 2)
+        SelfTest.check("y las demás miden lo mismo", before[0] == after[0] && before[1] == after[1] && abs(before[3].width - after[3].width) <= 1 && UIAutomation.pageSort == sort)
+        SelfTest.shot("tabla-anchos")
+        UIAutomation.select(section: .home)
+        await SelfTest.pause(400)
+        UIAutomation.select(section: .librarySongs)
+        await SelfTest.pause(900)
+        SelfTest.check("al volver a entrar sigue igual", frames() == after)
+        let edge = after[2].maxX
+        SelfTest.click(x: edge, y: y)
+        SelfTest.click(x: edge, y: y, count: 2)
+        await SelfTest.pause(500)
+        SelfTest.check("con doble clic, como al principio", frames() == before)
     }
 
     /// Cada título ordena por lo suyo y, pulsado otra vez, al revés.

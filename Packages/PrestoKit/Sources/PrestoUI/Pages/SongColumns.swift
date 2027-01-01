@@ -2,7 +2,8 @@ import SwiftUI
 
 /// Las columnas de Canciones y dónde cae cada una.
 ///
-/// Llenan la página. Si no caben, encogen las de texto y, si ni así, se van quitando las que menos falta hacen.
+/// Mientras nadie las toca llenan la página. En cuanto se cambia el ancho de una se quedan como estén, como en Música: lo que
+/// sobre queda a la derecha y, si no caben, encogen las de texto. Si ni así, se van quitando las que menos falta hacen.
 struct SongColumns: Equatable {
     struct Column: Equatable {
         let field: ListSort.Field
@@ -37,12 +38,14 @@ struct SongColumns: Equatable {
 
     subscript(field: ListSort.Field) -> Column? { columns.first { $0.field == field } }
 
-    /// - Parameter width: lo que mide la página.
-    init(width: CGFloat, scale: CGFloat, showsPlays: Bool) {
+    /// - Parameters:
+    ///   - width: lo que mide la página.
+    ///   - chosen: lo que ha elegido el usuario, a tamaño de texto normal. Vacío: nada.
+    init(width: CGFloat, scale: CGFloat, showsPlays: Bool, chosen: [ListSort.Field: CGFloat] = [:]) {
         let room = max(0, width - Self.mark - Self.trailing)
         var fields = Self.order.filter { showsPlays || $0 != .plays }
         for field in Self.expendable where fields.reduce(0, { $0 + Self.minimum($1, scale) }) > room { fields.removeAll { $0 == field } }
-        var widths = fields.map { max(Self.minimum($0, scale), Self.ideal($0) * scale) }
+        var widths = fields.map { max(Self.minimum($0, scale), (chosen[$0] ?? Self.ideal($0)) * scale) }
         let total = widths.reduce(0, +), texts = fields.indices.filter { Self.isText(fields[$0]) }
         if total > room {
             // Encogen lo que tienen de más sobre su mínimo, todas en la misma proporción. Las de números, si no basta con las de texto.
@@ -52,7 +55,7 @@ struct SongColumns: Equatable {
                 for index in group { widths[index] -= (widths[index] - Self.minimum(fields[index], scale)) * part }
                 excess -= spare * part
             }
-        } else {
+        } else if chosen.isEmpty {
             let sum = texts.reduce(0) { $0 + widths[$1] }
             for index in texts { widths[index] += (room - total) * widths[index] / sum }
         }
@@ -66,6 +69,13 @@ struct SongColumns: Equatable {
 
     static func isText(_ field: ListSort.Field) -> Bool { switch field { case .title, .artist, .album, .genre: true; case .time, .favorite, .plays: false } }
     static func isTrailing(_ field: ListSort.Field) -> Bool { field == .time || field == .plays }
+
+    /// Todas como están y esa tanto más ancha, a tamaño de texto normal.
+    func resized(_ field: ListSort.Field, by change: CGFloat) -> [ListSort.Field: CGFloat] {
+        columns.reduce(into: [:]) { widths, column in
+            widths[column.field] = (column.field == field ? max(Self.minimum(field, scale), column.width + change) : column.width) / scale
+        }
+    }
 
     private static func ideal(_ field: ListSort.Field) -> CGFloat {
         switch field {
@@ -88,5 +98,22 @@ struct SongColumns: Equatable {
         case .favorite: 30
         }
         return (width * scale).rounded()
+    }
+}
+
+/// Los anchos elegidos, de una vez para otra.
+struct SongWidths {
+    /// `nil`: no se recuerdan.
+    let defaults: UserDefaults?
+
+    private static let key = "songColumns"
+
+    func load() -> [ListSort.Field: CGFloat] {
+        let saved = defaults?.dictionary(forKey: Self.key) as? [String: Double] ?? [:]
+        return saved.reduce(into: [:]) { widths, one in if let field = ListSort.Field(rawValue: one.key) { widths[field] = one.value } }
+    }
+
+    func save(_ widths: [ListSort.Field: CGFloat]) {
+        defaults?.set(Dictionary(uniqueKeysWithValues: widths.map { ($0.rawValue, Double($1)) }), forKey: Self.key)
     }
 }

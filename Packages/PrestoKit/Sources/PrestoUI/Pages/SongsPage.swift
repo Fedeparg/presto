@@ -17,15 +17,18 @@ struct SongsPage: View {
     @PlayerClearance private var playerClearance
     @State private var place = SongPlace()
     @State private var position: ScrollPosition
+    /// Los anchos que se han cambiado. Vacío: llenan la página.
+    @State private var chosen: [ListSort.Field: CGFloat]
 
     init(title: String, tracks: [TrackRow], page: PageModel) {
         (self.title, self.tracks, self.page) = (title, tracks, page)
         _position = State(initialValue: page.scrollOffset > 0 ? ScrollPosition(y: page.scrollOffset) : ScrollPosition())
+        _chosen = State(initialValue: SongWidths(defaults: page.memory.defaults).load())
     }
 
     var body: some View {
         let _ = BodyCount.add("SongsPage")
-        let columns = SongColumns(width: layout.width, scale: textScale, showsPlays: page.songPlays?.isKnown == true)
+        let columns = SongColumns(width: layout.width, scale: textScale, showsPlays: page.songPlays?.isKnown == true, chosen: chosen)
         ScrollView(.vertical) {
             LazyVStack(spacing: 0) {
                 ForEach(0..<SongBlock.count(tracks.count), id: \.self) { block in
@@ -48,7 +51,7 @@ struct SongsPage: View {
         }
         .onContinuousHover(coordinateSpace: .global) { place.hover($0) }
         .background { WindowAnchor(place: place) }
-        .safeAreaInset(edge: .top, spacing: 0) { if !tracks.isEmpty { SongHeader(columns: columns, page: page) } }
+        .safeAreaInset(edge: .top, spacing: 0) { if !tracks.isEmpty { SongHeader(columns: columns, page: page, resize: resize) } }
         // Las columnas van de izquierda a derecha, que es como se dibujan.
         .environment(\.layoutDirection, .leftToRight)
         .overlay { if tracks.isEmpty { EmptyListNotice(page: page).centeredAbovePlayer() } }
@@ -66,6 +69,13 @@ struct SongsPage: View {
             AfterCommit.run { place.isTracking = true }
         }
         .onDisappear { place.disappear() }
+    }
+
+    /// - Parameter isDone: se ha soltado. Hasta entonces no se guarda.
+    private func resize(_ widths: [ListSort.Field: CGFloat], isDone: Bool) {
+        // Las que ahora no caben conservan el suyo.
+        chosen = widths.isEmpty ? [:] : chosen.merging(widths) { $1 }
+        if isDone { SongWidths(defaults: page.memory.defaults).save(chosen) }
     }
 
     private func reveal(_ row: Int, centered: Bool = false) {
@@ -544,6 +554,10 @@ struct SongHeader: View {
     let columns: SongColumns
     /// La página que se ordena. Sin ella (el esqueleto), solo son los títulos.
     var page: PageModel?
+    var resize: (_ widths: [ListSort.Field: CGFloat], _ isDone: Bool) -> Void = { _, _ in }
+
+    /// Cómo estaban al empezar a arrastrar: cada paso se cuenta desde ahí.
+    @State private var before: SongColumns?
 
     var body: some View {
         let height = SongColumns.headerHeight(columns.scale)
@@ -555,6 +569,7 @@ struct SongHeader: View {
             }
             ForEach(columns.columns, id: \.field) { column in divider.frame(height: height).offset(x: column.x) }
             if let last = columns.columns.last { divider.frame(height: height).offset(x: last.x + last.width) }
+            if page != nil { ForEach(columns.columns, id: \.field) { column in handle(column).frame(width: Self.grip, height: height).offset(x: column.x + column.width - Self.grip / 2) } }
         }
         .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .topLeading)
         .overlay(alignment: .bottom) { Rectangle().fill(.separator).frame(height: 1) }
@@ -565,6 +580,28 @@ struct SongHeader: View {
 
     private var divider: some View { Rectangle().fill(.separator).frame(width: 1).padding(.vertical, 5).allowsHitTesting(false) }
 
+    private static let grip: CGFloat = 9
+
+    /// La raya de la derecha de una columna, que se arrastra para cambiarle el ancho. Con doble clic, todas como al principio.
+    private func handle(_ column: SongColumns.Column) -> some View {
+        Color.clear
+            .contentShape(Rectangle())
+            .pointerStyle(.columnResize)
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { drag in
+                        if before == nil { before = columns }
+                        if let before { resize(before.resized(column.field, by: drag.translation.width), false) }
+                    }
+                    .onEnded { drag in
+                        if let before { resize(before.resized(column.field, by: drag.translation.width), true) }
+                        before = nil
+                    }
+            )
+            .simultaneousGesture(TapGesture(count: 2).onEnded { resize([:], true) })
+            .accessibilityHidden(true)
+    }
+
     @ViewBuilder private func title(_ column: SongColumns.Column) -> some View {
         let sort = page?.shownSort.flatMap { $0.field == column.field ? $0 : nil }
         if let page {
@@ -574,6 +611,14 @@ struct SongHeader: View {
                 .accessibilityLabel("\(L10n.sortBy.text) \(column.field.title.text)")
                 .accessibilityInputLabels([Text(verbatim: column.field.title.text)])
                 .accessibilityValue(sort?.direction.text ?? "")
+                // El ancho, sin el ratón.
+                .accessibilityAdjustableAction { direction in
+                    switch direction {
+                    case .increment: resize(columns.resized(column.field, by: 20 * columns.scale), true)
+                    case .decrement: resize(columns.resized(column.field, by: -20 * columns.scale), true)
+                    default: break
+                    }
+                }
         } else {
             label(column, nil)
         }
