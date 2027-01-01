@@ -108,7 +108,7 @@ enum PlayableMapper {
     /// veces en la cola: por eso no vale el identificador de la canción.
     static func entryID(_ id: QueueItem.ID) -> String { String(id.rawValue) }
 
-    static func entry(_ item: QueueItem, explicit: Set<String>) -> QueueEntry {
+    static func entry(_ item: QueueItem, explicit: Set<String>, isAutoplay: Bool = false) -> QueueEntry {
         QueueEntry(
             id: entryID(item.id),
             title: item.track.title,
@@ -116,7 +116,8 @@ enum PlayableMapper {
             album: item.track.album.isEmpty ? nil : item.track.album,
             artwork: item.track.artworkTemplate.map { ArtworkSpec(urlTemplate: $0) },
             durationMs: item.track.duration.map { Int(($0 * 1000).rounded()) },
-            isExplicit: explicit.contains(item.track.id)
+            isExplicit: explicit.contains(item.track.id),
+            isAutoplay: isAutoplay
         )
     }
 
@@ -130,7 +131,7 @@ enum PlayableMapper {
         return QueueDisplay(
             history: shown.previous.map { entry($0, explicit: explicit) },
             current: shown.current.map { entry($0, explicit: explicit) },
-            upcoming: shown.upcoming.map { entry($0, explicit: explicit) },
+            upcoming: shown.upcoming.map { entry($0, explicit: explicit, isAutoplay: queue.isAutoplay($0.id)) },
             sourceTitle: sourceTitle
         )
     }

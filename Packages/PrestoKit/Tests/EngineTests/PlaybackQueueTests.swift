@@ -346,48 +346,49 @@ struct PlaybackQueueTests {
         #expect(q.text == "AB|-|X")
     }
 
-    // MARK: Seguir con una emisora
+    // MARK: Reproducción automática
 
     private static let station = PlayableTrack(id: "∞", kind: .station, playParams: .init(id: "∞", kind: "radioStation"), title: "Emisora")
 
-    /// La lista queda por detrás, y la emisora se va al dejarla: no puede quedar entre canciones.
-    @Test(arguments: [false, true]) func seguirConUnaEmisora(isShuffled: Bool) throws {
+    @Test(arguments: [false, true]) func loAutomaticoVaSiempreDetras(isShuffled: Bool) throws {
         var rng = SeededRNG(state: 3)
         var q = PlaybackQueue()
+        q.setShuffled(isShuffled, using: &rng)
         q.load(tracks("ABC"), startingAt: 0, using: &rng)
-        q.setShuffled(isShuffled, using: &rng)
-        q.jump(to: try #require(q.upcoming.last).id)
-        q.markCurrentHeard()
-        let order = (q.previous + [q.current].compactMap(\.self)).ids
-        q.follow(with: Self.station)
-        #expect(q.text == "\(order)|∞|" && q.history.ids == String(order.suffix(1)))
-        let listed = q
-
-        #expect(q.goBack() == true)
-        #expect(q.text == "\(order.prefix(2))|\(order.suffix(1))|")
-
-        q = listed
-        #expect(q.jump(to: q.previous[0].id) == true)
-        #expect(q.text == "|\(order.prefix(1))|\(order.suffix(2))")
-
-        q = listed
+        q.appendAutoplay(tracks("XYZ"))
         q.append(tracks("D"))
-        #expect(q.advance() == true)
-        #expect(q.text == "\(order)|D|")
-        q.setShuffled(false, using: &rng)
-        #expect(!(q.previous + q.upcoming).ids.contains("∞") && q.current?.track.id == "D")
-
-        q = listed
-        q.repeatMode = .all
-        #expect(q.advance() == true)
-        #expect(q.text == "|\(order.prefix(1))|\(order.suffix(2))")
-
-        // Con el aleatorio puesto y quitado encima de la emisora tampoco vuelve.
-        q = listed
+        q.playNext(tracks("E"))
+        #expect(q.upcoming.ids.hasSuffix("DXYZ") && q.upcoming.ids.hasPrefix("E") && q.autoplayCount == 3)
         q.setShuffled(!isShuffled, using: &rng)
-        q.goBack()
+        #expect(q.upcoming.ids.hasSuffix("XYZ") && q.autoplayCount == 3)
+        q.setShuffled(false, using: &rng)
+        #expect(q.text == "|A|EBCDXYZ")
+
+        // Sonando la primera, lo que se añade sigue yendo delante de las demás, y nada se pierde al quitar el aleatorio.
         q.setShuffled(isShuffled, using: &rng)
-        #expect((q.previous + [q.current].compactMap(\.self) + q.upcoming).count == 3)
+        q.jump(to: q.upcoming[q.upcoming.count - 3].id)
+        q.append(tracks("F"))
+        q.setShuffled(false, using: &rng)
+        #expect(q.current?.track.id == "X" && q.upcoming.ids == "FYZ" && q.autoplayCount == 2)
+        #expect(q.removeAutoplay().map(\.id) == ["Y", "Z"])
+        #expect(q.upcoming.ids == "F" && q.autoplayCount == 0)
+    }
+
+    @Test func loQueElUsuarioDejaDelanteDeUnaSuyaYaNoEsAutomatico() throws {
+        var rng = SeededRNG(state: 3)
+        var q = PlaybackQueue()
+        q.load(tracks("AB"), startingAt: 0, using: &rng)
+        q.appendAutoplay(tracks("XYZ"))
+        q.moveUpcoming(try #require(q.upcoming.last).id, to: 0)
+        #expect(q.upcoming.ids == "ZBXY" && q.autoplayCount == 2)
+        var cleared = q
+        cleared.clearUpcoming()
+        #expect(cleared.upcoming.ids == "XY" && cleared.autoplayCount == 2)
+        q.removeAutoplay()
+        #expect(q.upcoming.ids == "ZB")
+        q.appendAutoplay(tracks("W"))
+        q.load(tracks("CD"), startingAt: 0, using: &rng)
+        #expect(q.autoplayCount == 0)
     }
 
     @Test func unaEmisoraSolaSeRepite() {
