@@ -36,7 +36,8 @@ struct LargeCardView: View {
         let isLive = card.isLive()
         let ink = ink(over: backdrop?.tone ?? CardTone(plain: ground), isLive: isLive)
         let shape = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
-        CardLink(card: card) {
+        // El título puede no estar escrito, y se dice igual.
+        CardSurface(card: card, spoken: spoken(isLive: isLive), focusShape: shape) {
             artwork(reflection: backdrop?.reflection)
                 .frame(width: size.width, height: size.height)
                 .overlay(alignment: .bottomLeading) {
@@ -51,21 +52,14 @@ struct LargeCardView: View {
                 // La da una forma quieta puesta detrás, y no la tarjeta: con un vídeo encima habría que rehacerla en
                 // cada fotograma. Cabe en lo que la fila deja sobresalir.
                 .background { shape.fill(ground.color).shadow(color: .black.opacity(0.18), radius: 5, y: 2) }
-                .contentShape(Rectangle())
-                .contentShape(.focusEffect, shape)
-        }
-        // El título puede no estar escrito, y se dice igual.
-        .accessibilityLabel(spoken(isLive: isLive))
-        .modifier(CardButtons(card: card) {
+        } buttons: {
             // Justo encima del texto, ocupe lo que ocupe: el texto se coloca otra vez, sin pintarse.
             VStack(spacing: 0) {
                 CardButtonRow(card: card).padding(.horizontal, Self.margin - CardButtonMetrics.margin)
                 text(ink, isLive: isLive).hidden().frame(maxHeight: size.height * Self.textRoom, alignment: .bottom).fixedSize(horizontal: false, vertical: true)
             }
             .frame(width: size.width, height: size.height, alignment: .bottom)
-        })
-        .modifier(LibraryCardMenu(card: card))
-        .modifier(CardHelp(card: card))
+        }
         // La imagen ya estaba en memoria, pero de ella no se sabía nada: a la que llega le pregunta `ArtworkView`.
         .task(id: card.artwork) {
             guard let artwork = card.artwork, CardBackdrops.backdrop(of: artwork) == nil, let image = ArtworkRequest(artwork, size: loadSize, scale: displayScale)?.cachedImage else { return }

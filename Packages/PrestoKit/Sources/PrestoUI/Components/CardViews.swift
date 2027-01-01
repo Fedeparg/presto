@@ -21,7 +21,7 @@ struct MediaCardView: View {
     var body: some View {
         let _ = BodyCount.add("MediaCardView")
         let artworkSize = card.shape.size(width: side)
-        CardLink(card: card) {
+        CardSurface(card: card, spoken: card.spoken) {
             VStack(alignment: card.shape == .circle ? .center : .leading, spacing: Self.textGap) {
                 artwork(size: artworkSize)
                 VStack(alignment: card.shape == .circle ? .center : .leading, spacing: 0) {
@@ -41,11 +41,9 @@ struct MediaCardView: View {
                 .frame(width: side, alignment: card.shape == .circle ? .top : .topLeading)
                 .frame(minHeight: Self.textHeight(textScale: textScale), alignment: .top)
             }
-            .contentShape(Rectangle())
+        } buttons: {
+            CardCornerButtons(card: card, size: artworkSize)
         }
-        .modifier(CardButtons(card: card, artworkSize: artworkSize))
-        .modifier(LibraryCardMenu(card: card))
-        .modifier(CardHelp(card: card))
     }
 
     @ViewBuilder private func artwork(size: CGSize) -> some View {
@@ -125,7 +123,7 @@ struct TileCardView: View {
 
     var body: some View {
         let _ = BodyCount.add("TileCardView")
-        CardLink(card: card) {
+        CardSurface(card: card, spoken: card.spoken) {
             image
                 .frame(width: size.width, height: size.height)
                 .overlay(alignment: .bottomLeading) {
@@ -140,14 +138,10 @@ struct TileCardView: View {
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
-                .contentShape(Rectangle())
-        }
-        .modifier(CardButtons(card: card) {
+        } buttons: {
             // Arriba: abajo está el nombre.
             CardButtonRow(card: card).frame(width: size.width, height: size.height, alignment: .top)
-        })
-        .modifier(LibraryCardMenu(card: card))
-        .modifier(CardHelp(card: card))
+        }
     }
 
     private var hasImage: Bool { card.artwork?.urlTemplate.isEmpty == false }
@@ -173,7 +167,7 @@ struct CompactCardView: View {
 
     var body: some View {
         let _ = BodyCount.add("CompactCardView")
-        CardLink(card: card) {
+        CardSurface(card: card, spoken: card.spoken) {
             HStack(spacing: 10) {
                 ArtworkView(card.artwork, side: Self.artworkSide, cornerRadius: 5, isCircle: card.shape == .circle, placeholder: card.shape.placeholder)
                 VStack(alignment: .leading, spacing: 1) {
@@ -189,9 +183,7 @@ struct CompactCardView: View {
             .padding(.horizontal, Self.inset)
             .frame(width: size.width, height: size.height)
             .background(.quaternary.opacity(0.6), in: .rect(cornerRadius: 10, style: .continuous))
-            .contentShape(Rectangle())
-        }
-        .modifier(CardButtons(card: card) {
+        } buttons: {
             // Es baja: el de reproducir tapa la imagen, y «…» va al final, donde acaba el texto.
             HStack {
                 CardPlayButton(card: card).padding(.leading, Self.inset + (Self.artworkSide - CardButtonMetrics.side) / 2)
@@ -199,9 +191,7 @@ struct CompactCardView: View {
                 CardMoreButton(card: card).padding(.trailing, Self.inset)
             }
             .frame(width: size.width, height: size.height)
-        })
-        .modifier(LibraryCardMenu(card: card))
-        .modifier(CardHelp(card: card))
+        }
     }
 }
 
@@ -209,6 +199,8 @@ struct CompactCardView: View {
 /// (una canción, una emisora) se reproducen al pulsarlas.
 struct CardLink<Label: View>: View {
     let card: MediaCard
+    /// Para quien pinta la tarjeta aparte y tiene que oscurecerla y seguir al ratón (`CardSurface`). `nil`: lo hace él.
+    var isPressed: Binding<Bool>?
     @ViewBuilder let label: Label
 
     @Environment(RootModel.self) private var root
@@ -216,17 +208,12 @@ struct CardLink<Label: View>: View {
     var body: some View {
         if card.playsOnClick {
             Button { root.source.play(card) } label: { label }
-                .buttonStyle(CardButtonStyle())
-                // Una canción suelta se deja lista con el ratón encima, como las filas.
-                .onHover { inside in
-                    guard case .track(let track) = card.playable else { return }
-                    let route = root.navigation.current.route
-                    if inside { root.source.prepare(track, in: route) } else { root.source.cancelPreparation(of: track) }
-                }
+                .buttonStyle(CardButtonStyle(isPressed: isPressed))
+                .modifier(CardLinkPointer(card: card, isOn: isPressed == nil))
         } else if let route = card.route {
             Button { root.open(route) } label: { label }
-                .buttonStyle(CardButtonStyle())
-                .onHover { root.prefetcher.hover(route, isInside: $0) }
+                .buttonStyle(CardButtonStyle(isPressed: isPressed))
+                .modifier(CardLinkPointer(card: card, isOn: isPressed == nil))
         } else {
             // Sin nada que hacer al pulsarla, pero se lee de una vez, como las demás.
             label.accessibilityElement(children: .combine)
@@ -234,9 +221,37 @@ struct CardLink<Label: View>: View {
     }
 }
 
+/// Lo que se adelanta con el ratón encima: la página de la tarjeta o, si es una canción suelta, dejarla lista como las filas.
+struct CardLinkPointer: ViewModifier {
+    let card: MediaCard
+    let isOn: Bool
+
+    @Environment(RootModel.self) private var root
+
+    func body(content: Content) -> some View {
+        if isOn { content.onHover { Self.moved($0, over: card, root) } } else { content }
+    }
+
+    static func moved(_ isInside: Bool, over card: MediaCard, _ root: RootModel) {
+        if card.playsOnClick {
+            guard case .track(let track) = card.playable else { return }
+            if isInside { root.source.prepare(track, in: root.navigation.current.route) } else { root.source.cancelPreparation(of: track) }
+        } else if let route = card.route {
+            root.prefetcher.hover(route, isInside: isInside)
+        }
+    }
+}
+
 /// Sin adornos: solo se oscurece un poco mientras se pulsa.
-private struct CardButtonStyle: ButtonStyle {
+struct CardButtonStyle: ButtonStyle {
+    var isPressed: Binding<Bool>?
+    static let pressed = -0.12
+
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.brightness(configuration.isPressed ? -0.12 : 0)
+        if let isPressed {
+            configuration.label.onChange(of: configuration.isPressed) { isPressed.wrappedValue = $1 }
+        } else {
+            configuration.label.brightness(configuration.isPressed ? Self.pressed : 0)
+        }
     }
 }
