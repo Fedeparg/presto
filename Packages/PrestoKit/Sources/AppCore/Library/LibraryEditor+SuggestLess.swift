@@ -10,13 +10,13 @@ import Store
 /// comprobado, así que se quita antes el que hubiera: son dos órdenes seguidas, de las que se dice una sola cosa.
 /// Si Apple acepta quitarlo pero no lo que venía detrás, se vuelve a poner: nadie había pedido perderlo.
 extension LibraryEditor {
-    func suggestLess(_ kind: LibraryFavoriteKind, _ item: LibraryItemKey, _ isLess: Bool) {
+    func suggestLess(_ kind: LibraryFavoriteKind, _ item: LibraryItemKey, _ isLess: Bool) async {
         guard isEnabled, item.catalogID != nil, (try? store.isSuggestedLess(kind, item)) != isLess else { return }
         let rated = Favorite(kind: kind, item: item)
-        let batch = current?.batch ?? UUID()
-        let first = isLess && (try? store.isFavorite(kind, item)) == true ? clearFavorite(rated, batch: batch) : nil
+        let batch = EditBatch.current?.id ?? UUID()
+        let first = isLess && (try? store.isFavorite(kind, item)) == true ? await clearFavorite(rated, batch: batch) : nil
         let earlier = isLess && first == nil ? clearing(rated, isLess: false) : nil
-        rate(rated, isLess, after: first, behind: earlier, spoken: .suggestLessChanged(isLess), batch: batch, failure: "edit.suggestLess")
+        await rate(rated, isLess, after: first, behind: earlier, spoken: .suggestLessChanged(isLess), batch: batch, failure: "edit.suggestLess")
     }
 
     /// Lo primero de dos órdenes. Si Apple no lo acepta, la segunda ni se envía.
@@ -40,11 +40,11 @@ extension LibraryEditor {
         /// - Parameters:
         ///   - isInDoubt: puede que Apple sí hiciera la segunda. Se deshace antes: las dos no pueden estar a la vez.
         ///   - notice: lo que se dice de la segunda. Va cuando se sabe cómo ha quedado, para decirlo todo junto.
-        func putBack(in editor: LibraryEditor, isInDoubt: Bool, saying notice: LibraryNotice, batch: UUID?) {
+        func putBack(in editor: LibraryEditor, isInDoubt: Bool, saying notice: LibraryNotice, batch: UUID?) async {
             guard let catalogID = rated.item.catalogID else { return }
             let (kind, item, type) = (rated.kind, rated.item, rated.kind.itemType)
             let failure = isLess ? "edit.suggestLessLost" : "edit.favoriteLost"
-            editor.enqueue(
+            await editor.enqueue(
                 [isLess ? .suggestLess(kind, item, true) : .setFavorite(kind, item, true)], subject: rated.subject, changes: [], failure: failure, unconfirmed: failure,
                 favorite: rated, spoken: notice, batch: batch
             ) { [isLess] editor in
@@ -61,17 +61,17 @@ extension LibraryEditor {
     }
 
     /// Lo quita, si lo tiene, porque se va a marcar como favorito.
-    func clearSuggestLess(_ kind: LibraryFavoriteKind, _ item: LibraryItemKey, batch: UUID, failure: String) -> FirstHalf? {
+    func clearSuggestLess(_ kind: LibraryFavoriteKind, _ item: LibraryItemKey, batch: UUID, failure: String) async -> FirstHalf? {
         guard item.catalogID != nil, (try? store.isSuggestedLess(kind, item)) == true else { return nil }
-        return rate(Favorite(kind: kind, item: item), false, spoken: nil, batch: batch, failure: failure)
+        return await rate(Favorite(kind: kind, item: item), false, spoken: nil, batch: batch, failure: failure)
     }
 
-    private func clearFavorite(_ rated: Favorite, batch: UUID) -> FirstHalf? {
+    private func clearFavorite(_ rated: Favorite, batch: UUID) async -> FirstHalf? {
         guard let catalogID = rated.item.catalogID else { return nil }
         let half = FirstHalf(rated, isLess: false), type = rated.kind.itemType
         var rated = rated
         rated.clears = half
-        enqueue(
+        await enqueue(
             [.setFavorite(rated.kind, rated.item, false)], subject: rated.subject, changes: [], failure: "edit.suggestLess", favorite: rated, batch: batch
         ) { editor in
             try await editor.write(.removeFavorite(type, id: catalogID, isLibraryID: false))
@@ -85,12 +85,12 @@ extension LibraryEditor {
     ///   - first: la orden que va delante por esta, y que se deshace si esta no sale.
     ///   - earlier: la que ya se había pedido por su cuenta. Sin ella, esta no sale, pero no se deshace.
     @discardableResult
-    private func rate(_ rated: Favorite, _ isLess: Bool, after first: FirstHalf? = nil, behind earlier: FirstHalf? = nil, spoken: LibraryNotice?, batch: UUID, failure: String) -> FirstHalf? {
+    private func rate(_ rated: Favorite, _ isLess: Bool, after first: FirstHalf? = nil, behind earlier: FirstHalf? = nil, spoken: LibraryNotice?, batch: UUID, failure: String) async -> FirstHalf? {
         guard let catalogID = rated.item.catalogID else { return nil }
         let half = FirstHalf(rated, isLess: true), type = rated.kind.itemType
         var rated = rated
         if !isLess { rated.clears = half }
-        enqueue(
+        await enqueue(
             [.suggestLess(rated.kind, rated.item, isLess)], subject: rated.subject, changes: [], failure: failure, favorite: rated, after: first, spoken: spoken,
             batch: batch
         ) { editor in

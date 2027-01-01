@@ -144,6 +144,17 @@ public final class PrestoAppDelegate: NSObject, NSApplicationDelegate {
     }
 #endif
 
+    /// Lo que se acaba de marcar, añadir o quitar se guarda y se envía sin esperarlo: si aún no ha salido, se espera antes de
+    /// cerrar. Poco, que sin red no va a salir.
+    public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let editor = AppEnvironment.shared.pages.editor, editor.isBusy else { return .terminateNow }
+        Task {
+            await editor.idle(atMost: .seconds(3))
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
     public func applicationWillTerminate(_ notification: Notification) {
         AppEnvironment.shared.library.stop()
         // Lo último que se cambió (ancho de la barra lateral, tienda) aún puede estar solo en memoria.

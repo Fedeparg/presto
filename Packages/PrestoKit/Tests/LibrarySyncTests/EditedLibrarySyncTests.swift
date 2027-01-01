@@ -101,8 +101,8 @@ import Testing
         let song = Fake.song(500, album: 2_000, artist: 2_000, prefix: "n")
         try await add(song, to: fixture)
         let album = LibraryAlbumRecord(id: "l.a3000", title: "Disco", artist: "Artista 1", dateAdded: Date(), catalogID: "93000")
-        try library.confirmEdit(library.applyEdit(.addAlbum(album, songs: [])))
-        for id in ["i.s1000000", "i.s1000200"] { try library.confirmEdit(library.applyEdit(.removeSong(.init(id: id)))) }
+        try await library.confirmEdit(library.applyEdit(.addAlbum(album, songs: [])))
+        for id in ["i.s1000000", "i.s1000200"] { try await library.confirmEdit(library.applyEdit(.removeSong(.init(id: id)))) }
         for _ in 0..<2 {
             #expect(try await fixture.sync.sync().changes.isEmpty)
             #expect(fixture.server.takeRequests().count == 4)
