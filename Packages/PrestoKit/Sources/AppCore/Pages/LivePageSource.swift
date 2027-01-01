@@ -67,6 +67,8 @@ public final class LivePageSource: PageSource {
     var now: () -> Date = Date.init
     /// Borra las imágenes guardadas. Lo pone la app: así ninguna prueba toca las del usuario.
     var forgetArtwork: @MainActor () async -> Void = {}
+    /// La biblioteca ha quedado al día: el momento de bajar las carátulas que le falten.
+    var keepArtwork: @MainActor () -> Void = {}
     /// A quién avisar de que lo que hay en pantalla ya no vale.
     private let resets = Broadcast<Void>()
     /// Lo que hay montado es de cuando no había sesión: errores, sobre todo.
@@ -93,7 +95,10 @@ public final class LivePageSource: PageSource {
         pins.onResponse = { [pinPresenter] in pinPresenter.received(requestedAt: $0) }
         access.onContextChange = { [weak self] in self?.reset() }
         library.onChange = { [weak self] in self?.libraryChanged($0) }
-        library.onSettled = { [weak self] in self?.loaders.values.forEach { $0.librarySettled() } }
+        library.onSettled = { [weak self] in
+            self?.loaders.values.forEach { $0.librarySettled() }
+            self?.keepArtwork()
+        }
         library.willForgetAccount = { [weak self] in await self?.willForgetAccount($0) }
         library.didForgetAccount = { [weak self] in await self?.didForgetAccount($0) }
         library.onRound = { [weak self] in self?.roundStarted() }

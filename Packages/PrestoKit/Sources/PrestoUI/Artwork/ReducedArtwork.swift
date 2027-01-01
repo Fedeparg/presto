@@ -38,7 +38,7 @@ final class ReducedArtworkStore: Sendable {
     /// Los estados que quieren decir que esa dirección ya no vale. El resto (500, 503, 429…) son pasajeros.
     private static let expiredStatuses: Set<Int> = [400, 401, 403, 404, 410]
 
-    private let disk: DataCache?
+    private let disk: (any DataCaching)?
     private let download: ArtworkDownload
     private let renew: ArtworkRenewal?
     private let state = Mutex(State())
@@ -48,7 +48,7 @@ final class ReducedArtworkStore: Sendable {
     /// De una en una: descomprimir una imagen grande ocupa decenas de megabytes.
     private let reducer = Reducer()
 
-    init(disk: DataCache?, download: @escaping ArtworkDownload, renew: ArtworkRenewal?) {
+    init(disk: (any DataCaching)?, download: @escaping ArtworkDownload, renew: ArtworkRenewal?) {
         self.disk = disk
         self.download = download
         self.renew = renew
@@ -99,10 +99,11 @@ final class ReducedArtworkStore: Sendable {
         disk?.containsData(for: Self.key(resource, side: side)) == true
     }
 
-    private static func key(_ resource: String, side: Int) -> String { "reducida|\(side)|\(resource)" }
+    static func key(_ resource: String, side: Int) -> String { "reducida|\(side)|\(resource)" }
 
     /// La copia reducida: del disco o, si no está, bajada de `url`.
-    func data(for resource: String, side: Int, from url: URL, generation: Int) async throws -> Data {
+    /// - Parameter download: otra forma de bajarla, para lo que no corre prisa.
+    func data(for resource: String, side: Int, from url: URL, generation: Int, download: ArtworkDownload? = nil) async throws -> Data {
         // Se pidió antes de cerrar la sesión y le ha tocado el turno después.
         guard generation == self.generation else { throw CancellationError() }
         let key = Self.key(resource, side: side)
@@ -111,7 +112,7 @@ final class ReducedArtworkStore: Sendable {
             // Se quedó a medio escribir: fuera, y como si no estuviera.
             disk?.removeData(for: key)
         }
-        let original = try await fetch(url)
+        let original = try await fetch(url, with: download ?? self.download)
         guard let small = await reducer.reduce(original, side: side) else { throw URLError(.cannotDecodeContentData) }
         try state.withLock { state in
             // La sesión se ha cerrado mientras se bajaba: es de la cuenta anterior.
@@ -180,7 +181,7 @@ final class ReducedArtworkStore: Sendable {
         state.withLock { if $0.generation == generation { _ = $0.givenUp.insert(url) } }
     }
 
-    private func fetch(_ url: URL) async throws -> Data {
+    private func fetch(_ url: URL, with download: ArtworkDownload) async throws -> Data {
         let (data, status) = try await download(url)
         guard (200..<300).contains(status) else { throw Failure(status: status) }
         return data
