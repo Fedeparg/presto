@@ -29,6 +29,8 @@ Cambiarlo es tocar tres textos en cada idioma: `action.libraryMix` y su `.help` 
 
 La mezcla va en la cola de siempre, con «De Mezcla de tu biblioteca» arriba: se puede reordenar, quitar canciones y volver atrás.
 
+**Sustituye lo que hubiera en la cola y apaga el aleatorio.** Lo primero es lo mismo que al poner un álbum: suena en el acto y lo que estaba a continuación se pierde, sin preguntar. Lo que ya ha sonado sigue en el historial. Lo segundo, no: un álbum respeta el aleatorio si está encendido, y la mezcla lo apaga. Se queda apagado para lo que se ponga después, hasta que se vuelva a encender.
+
 ## Con qué se decide
 
 Lo que hay de verdad en la base local, y lo que no:
