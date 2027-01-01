@@ -76,8 +76,11 @@ struct ArtworkView: View {
         if holder.request != request, let cached = request.cachedImage {
             holder.request = request
             holder.image = cached
+            LastArtwork.shared.keep(cached, of: artwork)
         }
-        return holder.image
+        // Una vista nueva tampoco parpadea si la misma carátula ya se ha visto a otro tamaño: al estrechar la ventana
+        // cambian las columnas de una rejilla y con ellas las tarjetas. La suya se pide igual.
+        return holder.image ?? LastArtwork.shared.image(of: artwork)
     }
 
     private func load(_ request: ArtworkRequest?) async {
@@ -96,8 +99,23 @@ struct ArtworkView: View {
         guard let image = try? await request.load(), !Task.isCancelled else { return }
         holder.request = request
         holder.image = image
+        LastArtwork.shared.keep(image, of: artwork)
         revision += 1
     }
+}
+
+/// La última imagen que se ha enseñado de cada carátula, sea del tamaño que sea. No la retiene: dura lo que la tenga
+/// una vista o la caché de memoria.
+@MainActor
+final class LastArtwork {
+    static let shared = LastArtwork()
+    private let images = NSMapTable<NSString, NSImage>.strongToWeakObjects()
+
+    func keep(_ image: NSImage, of artwork: ArtworkSpec?) {
+        if let artwork { images.setObject(image, forKey: artwork.urlTemplate as NSString) }
+    }
+
+    func image(of artwork: ArtworkSpec?) -> NSImage? { artwork.flatMap { images.object(forKey: $0.urlTemplate as NSString) } }
 }
 
 /// El filo que separa una carátula de un fondo de su mismo color.

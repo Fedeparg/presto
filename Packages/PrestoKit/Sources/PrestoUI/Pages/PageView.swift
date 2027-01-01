@@ -173,12 +173,10 @@ struct GridPage: View {
             PageScrollView(page: page) {
                 VStack(alignment: .leading, spacing: 18) {
                     PageTitle(title: title).id(ListTop.id)
-                    LazyVGrid(columns: layout.gridColumns, alignment: .leading, spacing: 22) {
-                        ForEach(items) { item in
-                            MediaCardView(card: item.value, side: layout.cardSide)
-                                .focused($focusedItem, equals: item.id)
-                                .modifier(CardFavoriteLoad(card: item.value, index: item.index, cards: cards))
-                        }
+                    CardGrid(items: items, columns: layout.columns, spacing: layout.gridSpacing) { item in
+                        MediaCardView(card: item.value, side: layout.cardSide)
+                            .focused($focusedItem, equals: item.id)
+                            .modifier(CardFavoriteLoad(card: item.value, index: item.index, cards: cards))
                     }
                     .padding(.horizontal, PageLayout.margin)
                     if cards.isEmpty { EmptyListNotice(page: page) }
@@ -188,7 +186,7 @@ struct GridPage: View {
             .onMoveCommand { direction in
                 guard let index = items.firstIndex(where: { $0.id == focusedItem }),
                       let target = KeyboardStep.target(from: index, direction, columns: layout.columns, count: items.count) else { return }
-                reader.scrollTo(items[target].id)
+                reader.scrollTo(CardRow.holding(target, of: items, columns: layout.columns))
                 Task { focusedItem = items[target].id }
             }
             .modifier(ArrangementReveal(page: page, reader: reader) { _ -> String? in nil })
