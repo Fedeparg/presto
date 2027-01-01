@@ -207,6 +207,8 @@ Run it with `swift test --filter languageFallsBackToTheStorefront`. A test must 
 | `Artwork/`, `Lyrics/ArtworkBackdrop.swift` | Nuke delivers `NSImage` on macOS, and video without controls needs `AVPlayerLayer` |
 | `Pages/CoverPalette.swift` (`TitlebarAppearance`) | Light or dark title bar, to match the color of the page |
 | `Lyrics/TitlebarControls.swift`, `Lyrics/Covered.swift` | Full-window lyrics: controls next to the window buttons, and focus away from what they cover |
+| `Navigation/NowPlayingMotion.swift`, `Player/NowPlayingCover.swift` (`CommandKeyReader`) | Now Playing slides over the window as a single layer, and the cover reads ⌘ while the pointer is on it |
+| `Support/WindowPlace.swift` | Opens the mini player and the Now Playing window where they were left, always whole |
 | `Player/EqualizerIcon.swift` | Animated bars run by Core Animation, with no work per frame in the app |
 | `Player/PlayerCommands.swift` (`PlayerKeyGuard`) | Lets Space and ⌘ arrows reach a text field |
 | `Search/SearchPage.swift` (`ScopeSegments`) | SwiftUI's segmented picker does not grow with the text size |

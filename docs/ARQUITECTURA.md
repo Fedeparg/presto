@@ -207,6 +207,8 @@ Se lanza con `swift test --filter languageFallsBackToTheStorefront`. Una prueba 
 | `Artwork/`, `Lyrics/ArtworkBackdrop.swift` | Nuke entrega `NSImage` en macOS, y un vídeo sin controles necesita `AVPlayerLayer` |
 | `Pages/CoverPalette.swift` (`TitlebarAppearance`) | El modo claro u oscuro de la barra de título según el color de la página |
 | `Lyrics/TitlebarControls.swift`, `Lyrics/Covered.swift` | La letra a ventana completa: controles junto a los botones de la ventana, y el foco fuera de lo que tapa |
+| `Navigation/NowPlayingMotion.swift`, `Player/NowPlayingCover.swift` (`CommandKeyReader`) | «Ahora suena» pasa por encima de la ventana como una sola capa, y la carátula lee ⌘ con el ratón encima |
+| `Support/WindowPlace.swift` | Abre el minirreproductor y la ventana de «Ahora suena» donde se dejaron, siempre enteras |
 | `Player/EqualizerIcon.swift` | Las barras animadas las mueve Core Animation, sin trabajo por fotograma en la app |
 | `Player/PlayerCommands.swift` (`PlayerKeyGuard`) | Que Espacio y ⌘ con flechas lleguen a los campos de texto |
 | `Search/SearchPage.swift` (`ScopeSegments`) | El selector segmentado de SwiftUI no crece con el tamaño del texto |

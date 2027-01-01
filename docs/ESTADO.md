@@ -15,7 +15,7 @@ Versión 0.1.0 beta, en desarrollo temprano. Aquí está qué funciona, qué no 
 | Edición | Favoritos, «Sugerir menos», añadir y quitar música y videoclips, fijar, carpetas, y crear, renombrar, reordenar y borrar playlists. Viene encendida |
 | Información | «Obtener información» de canciones, álbumes, playlists y videoclips, con créditos; emisoras a partir de una canción o un artista |
 | Vídeo | Videoclips en su propia ventana e ilustraciones dinámicas |
-| Ventanas | Primera ejecución, minirreproductor con letra y cola, y Ajustes: cuenta, tamaño del texto, ilustraciones dinámicas, fundido, cambios en la biblioteca y ventanas siempre delante |
+| Ventanas | Primera ejecución, minirreproductor con letra y cola, «Ahora suena» en una ventana aparte, y Ajustes: cuenta, tamaño del texto, ilustraciones dinámicas, fundido, cambios en la biblioteca y ventanas siempre delante |
 | Accesibilidad | Etiquetas y acciones de VoiceOver, teclado, texto del 100 al 200 % y Reducir movimiento |
 | Idiomas | Español e inglés |
 
