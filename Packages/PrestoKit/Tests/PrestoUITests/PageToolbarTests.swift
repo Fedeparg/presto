@@ -99,22 +99,37 @@ struct PageToolbarTests {
 
     // MARK: «…»
 
-    @MainActor @Observable fileprivate final class Shown { var card = PageToolbarTests.album("7") }
+    @MainActor @Observable fileprivate final class Shown {
+        var card = PageToolbarTests.album("7")
+        @ObservationIgnored weak var window: NSWindow?
+        /// Cuántas veces se ha esperado y cuántas de esas esperas se han soltado, por orden.
+        @ObservationIgnored var waits = 0
+        @ObservationIgnored var released = 0
+
+        func settle() async {
+            waits += 1
+            let turn = waits
+            while released < turn, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(5)) }
+        }
+    }
 
     fileprivate static func album(_ id: String) -> MediaCard { MediaCard(id: id, title: "Costa \(id)", route: .album(id: id, library: false)) }
 
     private struct Bar: View {
-        let shown: Shown, root: RootModel, settled: AsyncStream<Void>, isReachedWithoutMouse: Bool
+        let shown: Shown, root: RootModel, opensUnannounced: Bool
         var body: some View {
             Color.clear.toolbar {
-                ToolbarItem { PageMoreButton(card: shown.card, root: root, settle: { for await _ in settled { return } }, isReachedWithoutMouse: { isReachedWithoutMouse }) }
+                ToolbarItem { PageMoreButton(card: shown.card, root: root, settle: { await shown.settle() }, opensUnannounced: { opensUnannounced }, window: { shown.window }) }
             }
         }
     }
 
+    private final class Focusable: NSView { override var acceptsFirstResponder: Bool { true } }
+
     /// El botón en una barra de verdad: fuera de ella, el sistema no hace las órdenes hasta que se abre el menú.
-    private func bar(_ shown: Shown, settled: AsyncStream<Void>, isReachedWithoutMouse: Bool = false) async -> Mounted {
-        let mounted = Mounted(Bar(shown: shown, root: root(.home, .shelves(title: "Inicio", [])), settled: settled, isReachedWithoutMouse: isReachedWithoutMouse), styleMask: [.titled, .closable])
+    private func bar(_ shown: Shown, opensUnannounced: Bool = false) async -> Mounted {
+        let mounted = Mounted(Bar(shown: shown, root: root(.home, .shelves(title: "Inicio", [])), opensUnannounced: opensUnannounced), styleMask: [.titled, .closable])
+        shown.window = mounted.window
         #expect(await mounted.until { mounted.window.toolbar?.items.isEmpty == false })
         await mounted.settle()
         return mounted
@@ -122,23 +137,23 @@ struct PageToolbarTests {
 
     /// Hechas con el botón, las órdenes paraban la app justo al acabar de verse la página.
     @Test func lasÓrdenesDelMenúLleganConLaBarraYaPuesta() async {
-        let (settled, settle) = AsyncStream<Void>.makeStream(), shown = Shown(), mounted = await bar(shown, settled: settled)
+        let shown = Shown(), mounted = await bar(shown)
         defer { mounted.close() }
         #expect(source.linked.isEmpty, "con el botón ya puesto, aún no se ha mirado qué órdenes lleva")
-        settle.yield()
+        shown.released += 1
         #expect(await mounted.until { source.linked.contains(.card(shown.card)) })
         // De un álbum a otro el botón es el mismo: las suyas se hacen otra vez.
         shown.card = Self.album("8")
         await mounted.settle(10)
         #expect(!source.linked.contains(.card(Self.album("8"))))
-        settle.yield()
+        shown.released += 1
         #expect(await mounted.until { source.linked.contains(.card(Self.album("8"))) })
     }
 
     /// Abierto vacío ya no se rellena: con el ratón encima no se espera.
     @Test func conElRatónEncimaNoSeEspera() async throws {
-        let (settled, settle) = AsyncStream<Void>.makeStream(), shown = Shown(), mounted = await bar(shown, settled: settled)
-        defer { mounted.close(); settle.finish() }
+        let shown = Shown(), mounted = await bar(shown)
+        defer { mounted.close() }
         #expect(source.linked.isEmpty)
         #expect(mounted.pointAtToolbar() > 0)
         #expect(await mounted.until { source.linked.contains(.card(shown.card)) })
@@ -147,9 +162,26 @@ struct PageToolbarTests {
         #expect(await mounted.until { source.linked.contains(.card(Self.album("8"))) })
     }
 
-    @Test func sinRatónTampocoSeEspera() async {
-        let (settled, settle) = AsyncStream<Void>.makeStream(), shown = Shown(), mounted = await bar(shown, settled: settled, isReachedWithoutMouse: true)
-        defer { mounted.close(); settle.finish() }
+    @Test func conElTecladoEnÉlNoSeEspera() async throws {
+        let shown = Shown(), mounted = await bar(shown)
+        defer { mounted.close() }
+        // Sin enseñar la ventana, el botón no está puesto en ella. Hace de él algo que está en su sitio, encima del contenido.
+        let button = Focusable(), frame = try #require(mounted.window.contentView?.superview)
+        frame.addSubview(button)
+        // El primero se pone antes de que se sepa en qué ventana está.
+        shown.card = Self.album("8")
+        await mounted.settle()
+        #expect(source.linked.isEmpty)
+        #expect(mounted.window.makeFirstResponder(button))
+        #expect(await mounted.until { source.linked.contains(.card(Self.album("8"))) })
+        // Y si sigue ahí al pasar a otro álbum, tampoco.
+        shown.card = Self.album("9")
+        #expect(await mounted.until { source.linked.contains(.card(Self.album("9"))) })
+    }
+
+    @Test func conVoiceOverTampocoSeEspera() async {
+        let shown = Shown(), mounted = await bar(shown, opensUnannounced: true)
+        defer { mounted.close() }
         #expect(await mounted.until { source.linked.contains(.card(shown.card)) })
     }
 

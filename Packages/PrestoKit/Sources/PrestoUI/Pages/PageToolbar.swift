@@ -58,7 +58,7 @@ private struct PageShareButton: View {
 /// barra ya puesta cuestan mucho menos (`docs/fases/fase-10-fluidez.md`).
 ///
 /// Abierto antes de tenerlas saldría vacío, y ya no se rellena. Por eso no se espera si se puede ir a abrir: con el
-/// ratón encima, o si se llega a él sin ratón.
+/// ratón encima, con el teclado en él o si lo que lo abre no avisa antes.
 struct PageMoreButton: View {
     let card: MediaCard
     let root: RootModel
@@ -67,17 +67,17 @@ struct PageMoreButton: View {
         try? await Task.sleep(for: .milliseconds(300))
         await MotionSettings.shared.settled()
     }
-    /// Con VoiceOver, con «Control por botón» o con el tabulador si recorre los botones.
-    var isReachedWithoutMouse: @MainActor () -> Bool = {
-        NSWorkspace.shared.isVoiceOverEnabled || NSWorkspace.shared.isSwitchControlEnabled || NSApplication.shared.isFullKeyboardAccessEnabled
-    }
+    /// VoiceOver y «Control por botón» lo abren sin pasar por él.
+    var opensUnannounced: @MainActor () -> Bool = { NSWorkspace.shared.isVoiceOverEnabled || NSWorkspace.shared.isSwitchControlEnabled }
+    /// Donde se mira si el teclado está en la barra: ahí, `@FocusState` no se entera.
+    var window: @MainActor () -> NSWindow? = { NSApplication.shared.mainWindow }
 
     /// De qué página son las órdenes que tiene.
     @State private var filled: MediaCard.ID?
     @State private var isPointed = false
 
     var body: some View {
-        let isFilled = isPointed || filled == card.id || isReachedWithoutMouse()
+        let isFilled = isPointed || filled == card.id || opensUnannounced()
         Menu { if isFilled { LibraryMenuItems(target: .card(card), root: root) } } label: { Label(L10n.more.text, systemImage: "ellipsis") }
             .menuIndicator(.hidden)
             .help(L10n.more.text)
@@ -86,9 +86,21 @@ struct PageMoreButton: View {
                 filled = card.id
             }
             .task(id: card.id) {
+                let keyboard = window()?.observe(\.firstResponder, options: .initial) { [$filled, id = card.id] window, _ in
+                    MainActor.assumeIsolated { if window.isKeyboardInToolbar { $filled.wrappedValue = id } }
+                }
+                defer { keyboard?.invalidate() }
                 await settle()
                 if !Task.isCancelled { filled = card.id }
             }
+    }
+}
+
+extension NSWindow {
+    /// La barra de herramientas va fuera del contenido.
+    fileprivate var isKeyboardInToolbar: Bool {
+        guard let view = firstResponder as? NSView, let contentView else { return false }
+        return !view.isDescendant(of: contentView)
     }
 }
 
