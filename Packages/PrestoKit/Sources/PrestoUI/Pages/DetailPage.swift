@@ -64,10 +64,8 @@ struct DetailPage: View {
         .environment(\.colorScheme, palette?.scheme ?? colorScheme)
         .environment(\.windowColorScheme, colorScheme)
         .background {
-            if let palette {
-                let reachesColumns = page.colorUnderColumns(in: colorScheme, contrast: contrast) != nil
-                palette.background.color.ignoresSafeArea(edges: reachesColumns ? .all : .vertical)
-            }
+            // También por debajo de la barra lateral y del panel.
+            if let palette { palette.background.color.ignoresSafeArea() }
         }
     }
 }

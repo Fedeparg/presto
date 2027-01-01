@@ -133,6 +133,7 @@ private struct SidePanel: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // La cápsula se queda sobre la página: aquí no hay que dejarle sitio.
         .environment(\.hasPlayerBar, false)
+        .overCurrentPage(of: root)
     }
 }
 
@@ -150,6 +151,7 @@ private struct PlayerOverlay: View {
         let sidebar = root.sidebarVisibility == .detailOnly ? 0 : root.sidebarWidth
         let panel = hasPanel ? root.panelWidth(textScale: textScale) : 0
         PlayerBarOverlay(player: player, root: root, margin: PlayerBarOverlay.margin(pageWidth: root.windowWidth - sidebar - panel))
+            .overCurrentPage(of: root)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             .padding(.leading, sidebar)
             .padding(.trailing, panel)

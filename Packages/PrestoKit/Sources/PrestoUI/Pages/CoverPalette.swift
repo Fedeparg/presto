@@ -95,6 +95,12 @@ extension HexColor {
         )
     }
 
+    /// El mismo tono, oscurecido lo justo para no pasar de esa luminancia.
+    func dimmed(to brightest: Double) -> HexColor {
+        // A una claridad en OKLab, los colores muy vivos se recortan y quedan más luminosos que los demás.
+        stride(from: oklab.lightness, to: 0, by: -0.01).lazy.map(darkened).first { $0.luminance <= brightest } ?? .black
+    }
+
     func mixed(with other: HexColor, by amount: Double) -> HexColor {
         func mix(_ from: Double, _ to: Double) -> Double { from + (to - from) * amount }
         return HexColor(red: mix(red, other.red), green: mix(green, other.green), blue: mix(blue, other.blue))
@@ -117,16 +123,34 @@ extension PageModel {
         return CoverPalette(HexColor(header.artwork?.backgroundHex), in: window)
     }
 
-    /// El color que se ve también bajo la barra lateral y el panel, que son de cristal, como en Música. En modo claro
-    /// no llega: los dos llevan iconos en el color de énfasis, y sobre un color no llegan al 3:1.
-    func colorUnderColumns(in window: ColorScheme, contrast: ColorSchemeContrast) -> HexColor? {
-        window == .dark && contrast == .standard ? coverPalette(in: window)?.background : nil
-    }
+    /// La página lleva color, que se ve también bajo la barra lateral y el panel, que son de cristal, como en Música.
+    func isColored(in window: ColorScheme, contrast: ColorSchemeContrast) -> Bool { contrast == .standard && coverPalette(in: window) != nil }
 }
 
 extension View {
+    /// Lo que va en un cristal sobre la página que se ve: las columnas y la cápsula.
+    func overCurrentPage(of root: RootModel) -> some View { modifier(OverCurrentPage(root: root)) }
     /// Lo que flota sobre la página y lleva texto en el color de énfasis.
     func floats(over page: PageModel) -> some View { modifier(FloatsOverPage(page: page)) }
+}
+
+/// Aparte, para que al cambiar de página no se vuelva a evaluar más que esto.
+private struct OverCurrentPage: ViewModifier {
+    let root: RootModel
+
+    func body(content: Content) -> some View { content.floats(over: root.page(for: root.navigation.current)) }
+}
+
+/// Un color vivo, oscurecido si va en un cristal claro con un color debajo. El cristal se queda en un tono medio, y sobre
+/// él el azul del sistema no pasaba de 1,5:1.
+struct GlassInk: ShapeStyle {
+    var color = Color.accentColor
+    /// La luminancia que no pasa: la de un icono a 3:1. Un texto necesita 0,027 para 4,5:1.
+    var brightest = 0.055
+
+    func resolve(in environment: EnvironmentValues) -> Color {
+        environment.isOnTintedGlass ? HexColor(color, in: environment).dimmed(to: brightest).color : color
+    }
 }
 
 private struct FloatsOverPage: ViewModifier {
@@ -136,7 +160,7 @@ private struct FloatsOverPage: ViewModifier {
     @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
-        content.environment(\.isOnTintedGlass, scheme == .light && contrast == .standard && page.coverPalette(in: scheme) != nil)
+        content.environment(\.isOnTintedGlass, scheme == .light && page.isColored(in: scheme, contrast: contrast))
     }
 }
 

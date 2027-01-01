@@ -44,6 +44,7 @@ struct SidebarView: View {
         // Con el borde suave, que es el que sale solo, la fila de detrás se lee a través del nombre.
         .scrollEdgeEffectStyle(.hard, for: .bottom)
         .task { await root.followSidebar() }
+        .overCurrentPage(of: root)
     }
 
     private func header(_ title: L10n) -> some View {
@@ -96,7 +97,7 @@ private struct SidebarSymbol: View {
     @Environment(\.backgroundProminence) private var prominence
 
     var body: some View {
-        Image(systemName: name).foregroundStyle(prominence == .increased ? AnyShapeStyle(.white) : AnyShapeStyle(Color.accentColor))
+        Image(systemName: name).foregroundStyle(prominence == .increased ? AnyShapeStyle(.white) : AnyShapeStyle(GlassInk()))
     }
 }
 

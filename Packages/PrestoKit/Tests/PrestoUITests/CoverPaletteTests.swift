@@ -73,4 +73,19 @@ struct CoverPaletteTests {
         #expect(HexColor.white.contrast(with: .black) == 21)
         #expect(abs((HexColor("777777")?.contrast(with: .white) ?? 0) - 4.48) < 0.01)
     }
+
+    /// Lo que mide la barra lateral en claro sobre una página oscura, con el cristal a la mitad.
+    @Test func losColoresVivosSeLeenEnElCristalTeñido() throws {
+        var environment = EnvironmentValues()
+        environment.isOnTintedGlass = true
+        for glass in ["8694c3", "b689a7", "88a2ab", "829db1"] {
+            let behind = try #require(HexColor(glass))
+            for color in [Color.blue, .purple, .pink, .red, .orange, .yellow, .green, .gray] {
+                #expect(HexColor(GlassInk(color: color).resolve(in: environment), in: environment).contrast(with: behind) >= 3, "\(color) en \(glass)")
+            }
+            #expect(HexColor(GlassInk(color: .red, brightest: 0.027).resolve(in: environment), in: environment).contrast(with: behind) >= 4.5, "«Borrar» en \(glass)")
+        }
+        environment.isOnTintedGlass = false
+        #expect(GlassInk(color: .red).resolve(in: environment) == .red)
+    }
 }

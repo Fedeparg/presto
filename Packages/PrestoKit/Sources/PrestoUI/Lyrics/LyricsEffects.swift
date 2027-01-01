@@ -57,12 +57,12 @@ struct LyricsEffects: Equatable {
     /// Cuánto se ven las líneas que no suenan.
     var dimmed: Double
 
-    init(reduceMotion: Bool, reduceTransparency: Bool, contrast: ColorSchemeContrast, colorScheme: ColorScheme) {
+    init(reduceMotion: Bool, reduceTransparency: Bool, contrast: ColorSchemeContrast, colorScheme: ColorScheme, isOnTintedGlass: Bool = false) {
         isAnimated = !reduceMotion
         isBlurred = !reduceTransparency && contrast == .standard
         // En claro la letra es negra: un halo oscuro no brilla, ensucia.
         isGlowing = isBlurred && colorScheme == .dark
-        dimmed = LyricsStyle.dimmed(contrast, reduceTransparency: reduceTransparency, colorScheme: colorScheme)
+        dimmed = LyricsStyle.dimmed(contrast, reduceTransparency: reduceTransparency, colorScheme: colorScheme, isOnTintedGlass: isOnTintedGlass)
     }
 
     @MainActor var scroll: Animation? { isAnimated && !UIAutomation.disablesAnimations ? Self.spring : nil }
@@ -82,9 +82,10 @@ struct LyricsEffectsReader: DynamicProperty {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isOnTintedGlass) private var isOnTintedGlass
 
     var wrappedValue: LyricsEffects {
-        LyricsEffects(reduceMotion: reduceMotion, reduceTransparency: reduceTransparency, contrast: contrast, colorScheme: colorScheme)
+        LyricsEffects(reduceMotion: reduceMotion, reduceTransparency: reduceTransparency, contrast: contrast, colorScheme: colorScheme, isOnTintedGlass: isOnTintedGlass)
     }
 }
 

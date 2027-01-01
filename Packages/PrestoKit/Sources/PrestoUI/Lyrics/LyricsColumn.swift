@@ -26,9 +26,10 @@ struct LyricsStyle: Equatable {
 
     /// Cuánto se ven las líneas que no suenan. Con «Aumentar contraste», bastante más; con «Reducir
     /// transparencia», algo más. En claro hace falta más que en oscuro: negro al 32 % sobre blanco se queda en
-    /// 2,2:1, y a una letra de este tamaño se le pide 3:1.
-    static func dimmed(_ contrast: ColorSchemeContrast, reduceTransparency: Bool = false, colorScheme: ColorScheme) -> Double {
-        contrast == .increased ? 0.65 : reduceTransparency ? 0.5 : colorScheme == .light ? 0.45 : 0.32
+    /// 2,2:1, y a una letra de este tamaño se le pide 3:1. Y algo más si el panel está
+    /// teñido con el color de la página, que lo deja en un tono medio.
+    static func dimmed(_ contrast: ColorSchemeContrast, reduceTransparency: Bool = false, colorScheme: ColorScheme, isOnTintedGlass: Bool = false) -> Double {
+        contrast == .increased ? 0.65 : isOnTintedGlass ? 0.55 : reduceTransparency ? 0.5 : colorScheme == .light ? 0.45 : 0.32
     }
 }
 

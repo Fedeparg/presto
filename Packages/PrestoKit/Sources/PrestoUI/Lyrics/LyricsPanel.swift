@@ -41,7 +41,7 @@ private struct LyricsPanelBackground: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        if root.page(for: root.navigation.current).colorUnderColumns(in: colorScheme, contrast: contrast) == nil {
+        if !root.page(for: root.navigation.current).isColored(in: colorScheme, contrast: contrast) {
             ArtworkTint(artwork: player.nowPlaying?.artwork)
         }
     }
