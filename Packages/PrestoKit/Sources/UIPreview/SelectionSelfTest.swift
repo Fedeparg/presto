@@ -126,7 +126,7 @@ enum SelectionSelfTest {
             await SelfTest.pause(60)
         }
         print("  elegir una más: la que menos \(format(clicks.min() ?? 0)), máximo \(format(clicks.max() ?? 0))")
-        SelfTest.checkFewBodies("TrackRowView", atMost: 2, "elegir una más solo rehace las filas que cambian")
+        SelfTest.checkFewBodies("SongDrawing", atMost: 2, "elegir una más solo rehace las filas que cambian")
         for (name, count) in [("elegir las 3.000", 3000), ("soltarlas", 0)] {
             var times: [Bool: [Double]] = [:]
             for turn in 0..<40 {
@@ -143,7 +143,7 @@ enum SelectionSelfTest {
                 print("  \(name), con el procesador \(state): la que menos \(format(times[0])), mediana \(format(times[10])), máximo \(format(times[19]))")
             }
             check("\(name) cabe normalmente en un fotograma de 60 Hz (mediana de \(format(warm[10])))", warm[10] < 16.7)
-            SelfTest.checkFewBodies("TrackRowView", atMost: 60, "\(name) solo repinta las que se ven")
+            SelfTest.checkFewBodies("SongDrawing", atMost: 30, "\(name) solo repinta las que se ven")
             if count == 0 { SelfTest.escape() } else { SelfTest.command("a", code: 0) }
             await SelfTest.pause(300)
             check("\(name), con la tecla (\(rows.count))", rows.count == count)
@@ -151,6 +151,9 @@ enum SelectionSelfTest {
         select(3000)
         await SelfTest.pause(200)
         SelfTest.shot("seleccion-tres-mil")
+        // El clic derecho de mentira no pasa por la app: se pone antes el ratón encima.
+        SelfTest.point(x: 420, y: 300)
+        await SelfTest.pause(300)
         let start = ContinuousClock.now, menu = PagesSelfTest.contextMenu(at: CGPoint(x: 420, y: 300))
         let elapsed = (ContinuousClock.now - start) / .milliseconds(1)
         print("  menú de 3.000 canciones: \(format(elapsed)), \(menu?.items.count ?? 0) entradas")

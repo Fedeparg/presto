@@ -13,6 +13,8 @@ final class PageModel {
     /// Lo que se pinta: el contenido de `state`, con su lista en el orden y con el filtro que haya pedido el
     /// usuario. Sin pedir nada es el mismo. De aquí salen también lo que se elige, lo que suena y a qué fila se va.
     private(set) var shown: PageContent?
+    /// Las reproducciones de sus canciones, si se saben.
+    var songPlays: PlayCounts? { source.plays }
     /// Cambia cada vez que cambia lo que se pinta; más barato de comparar que el contenido.
     private(set) var contentVersion = 0
     /// Es una playlist del usuario y se puede cambiar el orden de sus canciones. Se mira al cambiar la lista y no al
@@ -27,7 +29,7 @@ final class PageModel {
     @ObservationIgnored private var shownAs = (request: ListRequest(), isPartial: false)
     /// Cómo se ve la lista, si no es como viene.
     var arrangement: ListArrangement? {
-        shownAs.request.isPlain ? nil : ListArrangement(request: shownAs.request, natural: abilities.natural, isWhole: !shownAs.isPartial)
+        shownAs.request.isPlain ? nil : ListArrangement(request: shownAs.request, natural: abilities.natural, isWhole: !shownAs.isPartial, facts: index?.facts ?? SongFacts())
     }
     /// Cuántas veces se ha vuelto a colocar la lista porque lo ha pedido el usuario: entonces la página enseña lo
     /// elegido o, si no hay nada, el principio.
@@ -58,6 +60,8 @@ final class PageModel {
     @ObservationIgnored private var index: ListIndex?
     /// Ordenando o filtrando fuera del hilo principal. Mientras tanto se ve lo de antes.
     @ObservationIgnored private(set) var listing: Task<Void, Never>?
+    /// Ya se ve, y se espera por si lo que no llega con las canciones (`SongFacts`) la cambia.
+    @ObservationIgnored private(set) var refining: Task<Void, Never>?
     @ObservationIgnored private var subscription: Task<Void, Never>?
     @ObservationIgnored private var paint: Metrics.Interval?
     /// De dónde ha salido el contenido, para distinguirlo en las medidas.
@@ -189,14 +193,38 @@ final class PageModel {
     private func relist(isNewRequest: Bool = false) {
         listing?.cancel()
         listing = nil
+        refining?.cancel()
+        refining = nil
         guard let content = state.content else {
             index = nil
             return show(nil)
         }
         guard !request.isPlain else { return show(content, isNewRequest: isNewRequest) }
         if shown == nil, request.sort != nil, state.isPartial, state.errorMessage == nil { return }
-        if !request.isFiltering, let known = lists.list(of: content, by: request.sort, for: route) { return show(known, isNewRequest: isNewRequest) }
         var index = (index?.content == content ? index : lists.index(of: content, for: route)) ?? ListIndex(content, natural: abilities.natural)
+        let facts = request.sort?.field.facts.map { source.songFacts($0, of: content.tracks) }
+        if !request.isFiltering, let known = lists.list(of: content, by: request.sort, for: route) {
+            self.index = index
+            show(known, isNewRequest: isNewRequest)
+            if let facts { refine(index, with: facts) }
+            return
+        }
+        if let facts {
+            listing = Task { [request] in
+                var known: SongFacts?
+                for await facts in facts {
+                    known = facts
+                    break
+                }
+                let (list, index) = await Self.list(index.with(known ?? index.facts), request)
+                guard !Task.isCancelled else { return }
+                keep(list, index)
+                listing = nil
+                show(list, isNewRequest: isNewRequest)
+                refine(index, with: facts)
+            }
+            return
+        }
         if content.elementCount <= ListIndex.inlineLimit {
             let result = index.list(request)
             keep(result, index)
@@ -208,6 +236,17 @@ final class PageModel {
             keep(list, index)
             listing = nil
             show(list, isNewRequest: isNewRequest)
+        }
+    }
+
+    private func refine(_ index: ListIndex, with facts: AsyncStream<SongFacts>) {
+        refining = Task { [request] in
+            for await facts in facts where facts != self.index?.facts {
+                let (list, index) = await Self.list(index.with(facts), request)
+                guard !Task.isCancelled else { return }
+                keep(list, index)
+                show(list)
+            }
         }
     }
 

@@ -52,6 +52,9 @@
 "column.artist" = "Artista";
 "column.album" = "Álbum";
 "column.time" = "Duración";
+"column.genre" = "Género";
+"column.favorite" = "Favorita";
+"column.plays" = "Reproducciones";
 
 "queue.history" = "Historial";
 "queue.from" = "De %@";

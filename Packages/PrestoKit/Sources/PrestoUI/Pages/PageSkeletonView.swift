@@ -10,7 +10,7 @@ struct PageSkeletonView: View {
     @TextScaled private var shelfTitleHeight = 19
     @Environment(\.textScale) private var textScale
 
-    enum Shape { case shelves, grid(MediaCard.Shape), tiles, tracks, detail, artist, artistList, savedArtist }
+    enum Shape { case shelves, grid(MediaCard.Shape), tiles, detail, artist, artistList, savedArtist, songs }
 
     static func shape(for route: Route) -> Shape {
         switch route {
@@ -21,7 +21,7 @@ struct PageSkeletonView: View {
         case .recentlyAdded, .libraryAlbums, .shelf, .libraryPlaylists, .pins, .madeForYou: .grid(.square)
         case .libraryArtists: .artistList
         case .libraryMusicVideos: .grid(.wide)
-        case .librarySongs: .tracks
+        case .librarySongs: .songs
         case .album, .playlist, .concert: .detail
         }
     }
@@ -41,7 +41,7 @@ struct PageSkeletonView: View {
                 case .shelves: shelves
                 case .grid(let shape): grid(shape)
                 case .tiles: tiles
-                case .tracks: tracks
+                case .songs: songs
                 case .detail: detail
                 case .artist: artist(pageHeight: pageHeight)
                 case .artistList: artistList
@@ -209,12 +209,20 @@ struct PageSkeletonView: View {
         }
     }
 
-    private var tracks: some View {
-        let style = TrackRowStyle(leading: .artwork, artistBelow: !layout.isWide, artistColumn: layout.isWide, albumColumn: layout.isWide, margin: PageLayout.margin - TrackColumns.inset, textScale: textScale, showsTime: TrackRowStyle.showsTime(width: layout.width, textScale: textScale))
-        return VStack(alignment: .leading, spacing: 0) {
-            title.padding(.bottom, 14)
-            TrackColumnHeader(style: style)
-            rows(style: style, count: 24)
+    /// La tabla de Canciones, con sus filas alternas.
+    private var songs: some View {
+        let columns = SongColumns(width: layout.width, scale: textScale, showsPlays: false)
+        return VStack(spacing: 0) {
+            SongHeader(columns: columns)
+            ForEach(0..<40, id: \.self) { row in
+                ZStack(alignment: .leading) {
+                    if !row.isMultiple(of: 2) { Rectangle().fill(SelectionInk.stripe) }
+                    ForEach(columns.columns.filter { SongColumns.isText($0.field) }, id: \.field) { column in
+                        SkeletonBar(width: column.width * [0.5, 0.35, 0.6][(row + Int(column.x)) % 3], height: 10).offset(x: column.text.lowerBound)
+                    }
+                }
+                .frame(height: columns.rowHeight)
+            }
         }
     }
 

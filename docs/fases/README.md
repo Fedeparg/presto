@@ -65,10 +65,12 @@ Un documento por fase. Cada uno cuenta qué se quería conseguir, qué se decidi
 | 10. El color de la página y el cristal sin foco | `trabajo/fase-10-tinte` | [fase-10-tinte.md](fase-10-tinte.md) |
 | 10. El parón al cambiar de canción | `trabajo/fase-10-paron` | [fase-10-paron.md](fase-10-paron.md) |
 | 10. Desplazarse y abrir álbumes al ritmo de la pantalla | `trabajo/fase-10-fluidez` | [fase-10-fluidez.md](fase-10-fluidez.md) |
+| 10. La página Canciones, como la de Música (falta la tabla) | `trabajo/fase-10-tabla-canciones` | [fase-10-tabla-canciones.md](fase-10-tabla-canciones.md) |
 | 10. Todo lo que Presto pide por la red | `trabajo/fase-10-red` | [fase-10-red.md](fase-10-red.md) |
 | 10. El hilo principal al cambiar de canción | `trabajo/fase-10-hilo-principal` | [fase-10-hilo-principal.md](fase-10-hilo-principal.md) |
 | 10. La reproducción automática, con canciones y sin emisoras | `trabajo/fase-10-sin-emisoras` | [fase-10-sin-emisoras.md](fase-10-sin-emisoras.md) |
 | 10. Pasar de canción en las emisoras de canciones | `trabajo/fase-10-emisoras-de-canciones` | [fase-10-emisoras-de-canciones.md](fase-10-emisoras-de-canciones.md) |
+| 10. La memoria que se queda después de usar la app | `trabajo/fase-10-memoria` | [fase-10-memoria.md](fase-10-memoria.md) |
 | Experimento descartado: páginas vivas | `experimento/fase-6-paginas-vivas` | [experimento-paginas-vivas.md](experimento-paginas-vivas.md) |
 
 Las cifras de velocidad y memoria tras cada cambio están en [../MEDICIONES.md](../MEDICIONES.md).

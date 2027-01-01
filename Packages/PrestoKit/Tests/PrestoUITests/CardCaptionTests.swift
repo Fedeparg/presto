@@ -29,6 +29,22 @@ extension MountedTests {
             #expect(one.width < 120 && long.width <= 360 && long.width > 320)
         }
 
+        /// Solo se guarda la opacidad: la vista pone un color para los dos textos.
+        @Test("Título y subtítulo son del mismo blanco o negro, y de cada píxel se guarda un byte", arguments: [false, true], [false, true])
+        func colors(isDark: Bool, isContrasted: Bool) throws {
+            for isOnCover in [false, true] {
+                let ink = CaptionInk(isDark: isDark, isContrasted: isContrasted, isOnCover: isOnCover), colors = ink.colors
+                for color in [colors.title, colors.subtitle] {
+                    let parts = try #require(color.converted(to: CGColorSpace(name: CGColorSpace.sRGB)!, intent: .defaultIntent, options: nil)?.components)
+                    #expect(parts.prefix(3).allSatisfy { abs($0 - (isDark ? 1 : 0)) < 0.01 }, "\(ink): \(parts)")
+                }
+            }
+            let image = try #require(image("Azotea"))
+            #expect(image.bitsPerPixel == 8, "\(image)")
+            let bytes = try #require(image.dataProvider?.data as Data?)
+            #expect(bytes.contains { $0 > 150 })
+        }
+
         @Test func seGuardaYSeAdelanta() async throws {
             let painter = CaptionPainter(), cards = (0..<3).map { MediaCard(id: "\($0)", title: "Disco \($0)", route: .album(id: "\($0)", library: false)) }
             let first = try #require(painter.image(of: cards[0], width: 180, scale: 2, ink: ink))

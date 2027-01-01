@@ -72,6 +72,9 @@ enum L10n: String, CaseIterable {
     case columnArtist = "column.artist"
     case columnAlbum = "column.album"
     case columnTime = "column.time"
+    case columnGenre = "column.genre"
+    case columnFavorite = "column.favorite"
+    case columnPlays = "column.plays"
 
     case history = "queue.history"
     /// Lleva el nombre del álbum o playlist.

@@ -174,6 +174,10 @@ private final class NoPages: PageSource {
     func loadFavorite(of track: TrackRow, at index: Int, in route: Route) {}
     func loadFavorite(ofArtist id: String) {}
     func loadFavorite(of card: MediaCard, at index: Int, among cards: [MediaCard]) {}
+
+    var plays: PlayCounts? { nil }
+    func loadPlays() {}
+    func songFacts(_ kind: SongFacts.Kind, of tracks: [TrackRow]) -> AsyncStream<SongFacts> { AsyncStream { $0.finish() } }
 }
 
 /// El minirreproductor abierto, si lo está. Aquí y no en un `@State` de su ventana: SwiftUI conserva

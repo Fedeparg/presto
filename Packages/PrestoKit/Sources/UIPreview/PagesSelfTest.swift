@@ -356,7 +356,8 @@ enum PagesSelfTest {
                 SelfTest.skip("\(name): el «…» al pasar el ratón", "el puntero está escondido porque se está tecleando en otra app")
                 continue
             }
-            let repaints = BodyCount.counts["TrackRowContent"] ?? 0
+            // Canciones dibuja sus filas de cuatro en cuatro.
+            let drawing = route == .librarySongs ? "SongDrawing" : "TrackRowContent", repaints = BodyCount.counts[drawing] ?? 0
             if BodyCount.isEnabled { SelfTest.check("\(name): pasar el ratón repinta solo su fila (\(repaints))", repaints == 1 || others > 0 && repaints == 2) }
             SelfTest.shot("mas-\(name)")
             let shown = moreButtons().filter { rows[2].frame.contains($0.frame) }
@@ -365,7 +366,7 @@ enum PagesSelfTest {
             SelfTest.checkPictures("\(name): la duración no se mueve", since: pictures, still != nil && now == still)
             BodyCount.reset()
             await SelfTest.pause(1500)
-            if BodyCount.isEnabled { SelfTest.check("\(name): quieto encima no se repinta nada", BodyCount.counts["TrackRowContent"] == nil && BodyCount.counts["TrackMoreButton"] == nil) }
+            if BodyCount.isEnabled { SelfTest.check("\(name): quieto encima no se repinta nada", BodyCount.counts[drawing] == nil && BodyCount.counts["TrackMoreButton"] == nil) }
             if BodyCount.isEnabled { SelfTest.check("\(name): el menú no se prepara hasta que se abre", BodyCount.counts["LibraryMenuItems"] == nil) }
             let hidden = contextMenu(at: row).map(outline)
             print("    " + (hidden ?? ["sin menú"]).joined(separator: " | "))
@@ -382,7 +383,9 @@ enum PagesSelfTest {
     private static func strip(of row: AccessibleElement) async -> Data? {
         guard let image = await SelfTest.picture() else { return nil }
         let scale = CGFloat(image.width) / SelfTest.window.frame.width, middle = center(row)
-        let right = row.frame.maxX - SelfTest.window.frame.minX
+        // En Canciones, debajo de su título; en las demás, junto al final.
+        let time = find { ["Sort By Time", "Ordenar por Duración"].contains($0.label) && $0.frame.height < 30 }.first { _ in row.frame.height < 30 }
+        let right = (time.map { $0.frame.maxX + 52 } ?? row.frame.maxX) - SelfTest.window.frame.minX
         guard let part = image.cropping(to: CGRect(x: (right - 108) * scale, y: (middle.y - 10) * scale, width: 52 * scale, height: 20 * scale)) else { return nil }
         return NSBitmapImageRep(cgImage: part).representation(using: .png, properties: [:])
     }
@@ -475,7 +478,8 @@ enum PagesSelfTest {
 
     /// El artista de una fila: con el ratón encima lleva a su página, y ni elige la fila ni la reproduce.
     private static func rowLinks(source: PreviewSource) async {
-        for (name, route) in [("canciones", Route.librarySongs), ("playlist", .playlist(id: "2", library: true))] {
+        // En Canciones no: un clic en el artista elige la fila, y se va desde el menú.
+        for (name, route) in [("playlist", Route.playlist(id: "2", library: true))] {
             UIAutomation.open(route)
             await SelfTest.pause(1500)
             let rows = find { $0.role == "AXButton" && $0.label.contains(", ") && $0.actions.count > 1 && $0.frame.width > 500 }.sorted { $0.frame.maxY > $1.frame.maxY }

@@ -88,6 +88,7 @@ public final class AppEnvironment {
         }
         pages.player = player
         pages.forgetArtwork = forgetArtwork
+        pages.playCounts.read = PlayedSong.inSystemLibrary
         videos = VideoCoordinator(player: player, access: access, state: store.state) { [access] forceRefresh in
             try await access.videoSession(forceRefresh: forceRefresh, developerTokens: developerTokens, userTokens: userTokens, recordsHistory: LaunchOptions.current.recordsVideoHistory)
         }

@@ -270,9 +270,20 @@ struct TrackLeadingCell: View {
         }
     }
 
-    private func playButton(_ mark: TrackMark?) -> some View {
+    private func playButton(_ mark: TrackMark?) -> some View { TrackPlayButton(track: track, route: route, mark: mark) }
+}
+
+/// Reproducir o, si es la que suena, pausar: sale con el ratón encima de la fila.
+struct TrackPlayButton: View {
+    let track: TrackRow
+    let route: Route
+    let mark: TrackMark?
+
+    @Environment(RootModel.self) private var root
+
+    var body: some View {
         let isPlaying = mark != nil && mark != .paused
-        return Button { root.playOrPause(track, in: route) } label: {
+        Button { root.playOrPause(track, in: route) } label: {
             Image(systemName: isPlaying ? "pause.fill" : "play.fill")
                 .prestoFont(.callout)
                 .frame(width: 24, height: 24)

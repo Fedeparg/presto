@@ -15,6 +15,9 @@ import QuartzCore
 @MainActor
 final class LayerTrace {
     static let shared = LayerTrace()
+    /// A quién se le cuenta lo que se pinta. Las pruebas ponen el suyo, con su reloj: así no dependen de lo ocupado que esté el
+    /// Mac ni de lo que pinten otras a la vez.
+    static var current = shared
     private static let logger = Logger(subsystem: "app.presto.Presto", category: "Capas")
 
     /// Vueltas seguidas con algo que pintar a partir de las cuales cuenta.
@@ -60,8 +63,9 @@ final class LayerTrace {
         }
     }
 
-    private var isOn = false
-    private var woke = CACurrentMediaTime()
+    private static var isOn = false
+    private let now: () -> Double
+    private var woke: Double
     private var paintedLayers = 0
     // La racha en curso.
     private var turns = 0
@@ -74,27 +78,32 @@ final class LayerTrace {
     /// Lo último que se ha apuntado, para las pruebas.
     private(set) var lastReport: [String] = []
 
-    func start() {
+    init(now: @escaping () -> Double = CACurrentMediaTime) {
+        self.now = now
+        woke = now()
+    }
+
+    static func start() {
         guard !isOn else { return }
         let selector = NSSelectorFromString("_didCommitLayer:")
         guard let method = class_getInstanceMethod(CALayer.self, selector) else {
-            Self.logger.notice("este macOS no deja ver las capas que se envían")
+            logger.notice("este macOS no deja ver las capas que se envían")
             return
         }
         isOn = true
         typealias Call = @convention(c) (CALayer, Selector, UnsafeRawPointer?) -> Void
         let original = unsafeBitCast(method_getImplementation(method), to: Call.self)
         let noting: @convention(block) (CALayer, UnsafeRawPointer?) -> Void = { layer, transaction in
-            if Thread.isMainThread { MainActor.assumeIsolated { LayerTrace.shared.note(layer) } }
+            if Thread.isMainThread { MainActor.assumeIsolated { LayerTrace.current.note(layer) } }
             original(layer, selector, transaction)
         }
         method_setImplementation(method, imp_implementationWithBlock(noting))
         let waking = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.afterWaiting.rawValue, true, 0) { _, _ in
-            MainActor.assumeIsolated { LayerTrace.shared.woke = CACurrentMediaTime() }
+            MainActor.assumeIsolated { LayerTrace.current.turnBegan() }
         }
         // Detrás de Core Animation, que envía lo pintado también aquí.
         let sleeping = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, CFIndex.max) { _, _ in
-            MainActor.assumeIsolated { LayerTrace.shared.turnEnded() }
+            MainActor.assumeIsolated { LayerTrace.current.turnEnded() }
         }
         CFRunLoopAddObserver(CFRunLoopGetMain(), waking, .commonModes)
         CFRunLoopAddObserver(CFRunLoopGetMain(), sleeping, .commonModes)
@@ -109,10 +118,12 @@ final class LayerTrace {
         records[id]?.look(at: layer)
     }
 
-    private func turnEnded() {
+    func turnBegan() { woke = now() }
+
+    func turnEnded() {
         guard paintedLayers > 0 else { return }
         paintedLayers = 0
-        let now = CACurrentMediaTime()
+        let now = now()
         if woke - ended > Self.pause || now - began > Self.longest { finish() }
         if turns == 0 { began = woke }
         turns += 1
@@ -121,7 +132,7 @@ final class LayerTrace {
         guard turns == Self.minimum else { return }
         for window in NSApp?.windows ?? [] where window.isVisible { if let layer = window.contentView?.superview?.layer { collectAnimations(in: layer) } }
         closing = Task { [weak self] in
-            while let self, !Task.isCancelled, CACurrentMediaTime() - self.ended < 2 * Self.pause { try? await Task.sleep(for: .milliseconds(100)) }
+            while let self, !Task.isCancelled, self.now() - self.ended < 2 * Self.pause { try? await Task.sleep(for: .milliseconds(100)) }
             if !Task.isCancelled { self?.finish() }
         }
     }
@@ -140,7 +151,7 @@ final class LayerTrace {
         closing = nil
         defer { (turns, longestTurn, records, animations) = (0, 0, [:], [:]) }
         guard turns >= Self.minimum else { return }
-        let offset = Date.now.timeIntervalSinceReferenceDate - CACurrentMediaTime()
+        let offset = Date.now.timeIntervalSinceReferenceDate - now()
         func time(_ instant: Double) -> String {
             Date(timeIntervalSinceReferenceDate: instant + offset).formatted(.verbatim("\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits):\(second: .twoDigits).\(secondFraction: .fractional(3))", timeZone: .current, calendar: .current))
         }
