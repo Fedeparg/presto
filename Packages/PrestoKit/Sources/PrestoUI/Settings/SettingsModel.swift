@@ -36,6 +36,8 @@ public final class SettingsModel {
     /// El fundido entre canciones. Solo se enseña si `isAvailable`.
     let crossfade: CrossfadeSetting
     let libraryEditing: SwitchSetting
+    /// Dónde buscar conciertos. Sin ello no hay sección.
+    let concerts: ConcertLocation?
     @ObservationIgnored private let source: any PageSource
     private let session: AccountSession
     private var known: SidebarAccount?
@@ -47,11 +49,12 @@ public final class SettingsModel {
     ///   - crossfade: el fundido entre canciones. Sin él no hay sección «Reproducción».
     ///   - libraryEditing: lo que decide si `source` deja editar la biblioteca.
     ///   - session: si la cuenta se usa o no.
-    public init(source: any PageSource, animatedArtwork: SwitchSetting? = nil, crossfade: CrossfadeSetting? = nil, libraryEditing: SwitchSetting, session: AccountSession) {
+    public init(source: any PageSource, animatedArtwork: SwitchSetting? = nil, crossfade: CrossfadeSetting? = nil, libraryEditing: SwitchSetting, concerts: ConcertLocation? = nil, session: AccountSession) {
         self.source = source
         self.animatedArtwork = animatedArtwork ?? MotionSettings.shared.animated
         self.crossfade = crossfade ?? CrossfadeSetting(isAvailable: false)
         self.libraryEditing = libraryEditing
+        self.concerts = concerts
         self.session = session
     }
 

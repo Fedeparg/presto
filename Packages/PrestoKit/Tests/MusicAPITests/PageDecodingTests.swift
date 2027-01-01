@@ -11,6 +11,43 @@ import Testing
         return try #require(page.data.first)
     }
 
+    // MARK: Inicio
+
+    @Test func home() throws {
+        let page = try MusicAPIDecoder.decode(Page<Recommendation>.self, from: try fixture("me-home"))
+        #expect(page.droppedCount == 0 && page.data.allSatisfy { $0.contents?.droppedCount == 0 })
+        try #require(page.data.map(\.title) == ["Top Picks for You", "Recently Played", "Concerts", "Playlists Made for You", nil, "Replay: Your Top Music"])
+        #expect(page.data.map(\.showsReasons) == [true, false, false, false, false, false])
+        #expect(page.data.map(\.isHighlighted) == [true, false, false, true, true, true])
+        #expect(page.data[4].isSingleHighlight)
+        // Las filas corrientes no enseñan nada de esto: no se lee.
+        #expect(page.data[1].placements.isEmpty)
+
+        let picks = page.data[0]
+        #expect((picks.contents?.data ?? []).map { picks.placements[$0.id]?.reason } == ["We Recommend", "Mood for You", "Made for You", "New Release", "Featuring Kobo Lane", "Trending"])
+        // La tarjeta que nombra `meta`, y ninguna si no viene.
+        #expect(picks.placements["ra.900"]?.card?.artwork?.urlTemplate.contains("fin-tall") == true)
+        #expect(picks.placements["ra.q-FAKE"]?.card == nil)
+        // Si nombra una que no está, la que haya.
+        #expect(page.data[4].placements["102"]?.card?.notes?.tagline == "Exclusive DJ Mix")
+    }
+
+    @Test func homeStationsAndPlaylists() throws {
+        let page = try MusicAPIDecoder.decode(Page<Recommendation>.self, from: try fixture("me-home"))
+        let picks = try #require(page.data[0].contents?.data)
+        guard case .station(let live) = picks[0], case .station(let mood) = picks[1], case .playlist(let mix) = picks[2] else { Issue.record("no es lo que tocaba"); return }
+        // `inflectionPoints`, que Apple mantiene al día, antes que `airTime`.
+        let start = try #require(APIDate.timestamp("2026-06-15T08:00:00Z")), end = try #require(APIDate.timestamp("2026-06-15T18:00:00Z"))
+        #expect(live.airing == DateInterval(start: start, end: end))
+        #expect(mood.airing == nil)
+        #expect(mood.editorialNotes?.short == "Music to stay in the zone.")
+        #expect(mix.artistNames == "Night Tram, Kobo Lane and more")
+        guard case .station(let always) = page.data[1].contents?.data.last else { Issue.record("no es una emisora"); return }
+        #expect(always.isLive && always.airing == nil && always.stationProviderName == "Apple Music")
+        guard case .editorialItem(let item) = page.data[2].contents?.data.first else { Issue.record("no es un enlace"); return }
+        #expect(item.name == "Find Concerts Nearby" && item.link?.destination == .web)
+    }
+
     // MARK: Editorial
 
     @Test func editorialBrowse() throws {

@@ -114,7 +114,8 @@ import Testing
         try #require(content.shelves.map(\.id) == ["e2"])
         #expect(content.shelves[0].seeAll == nil)
         let multiroom = DisplayMapper.editorial(try page("editorial-multiroom"), title: "NYE")
-        #expect(multiroom.shelves.first?.title == "Trailer" && multiroom.shelves.count == 2)
+        // La otra solo trae un directo de vídeo, que no se puede poner.
+        #expect(multiroom.shelves.map(\.title) == ["Trailer"])
     }
 
     @Test func radioWithoutAccountStillShowsThePage() throws {

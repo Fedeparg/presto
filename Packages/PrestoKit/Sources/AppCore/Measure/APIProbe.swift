@@ -19,6 +19,8 @@ import MusicAPI
 /// El informe describe las respuestas por sus claves y tipos (`JSONShape`), nunca por su contenido. El
 /// `.state.json` que deja al lado sí lleva identificadores de la cuenta: sirve para repetir la limpieza con
 /// `PRESTO_API_PROBE_RESUME=/ruta.state.json` y no debe salir de su carpeta temporal.
+///
+/// Con `PRESTO_API_PROBE_GET=/lista.json` no hace nada de lo anterior: pide esas rutas y guarda lo que contestan.
 @MainActor
 enum APIProbe {
     enum Area: String, CaseIterable {
@@ -126,6 +128,8 @@ enum APIProbe {
             report.notes.append("Sin acceso a la API: \(describe(error))")
             finish(code: 1)
         }
+
+        if let list = variables["PRESTO_API_PROBE_GET"], !list.isEmpty { await readings(from: URL(fileURLWithPath: list)) }
 
         if let resume = variables["PRESTO_API_PROBE_RESUME"], !resume.isEmpty {
             guard allowsWrites, let saved = try? JSONDecoder().decode(State.self, from: Data(contentsOf: URL(fileURLWithPath: resume))) else {
@@ -513,6 +517,52 @@ enum APIProbe {
     private static func position(_ id: String) async throws -> String {
         guard let position = try await pinDetails()[id]?["positionUUID"] as? String else { throw Stop("no se conoce el sitio de un fijado") }
         return position
+    }
+
+    // MARK: Solo lecturas
+
+    private struct Reading: Encodable {
+        var name: String
+        var status: Int
+        var milliseconds: Double
+        /// Lo que ha viajado, comprimido, y lo que ocupa abierto.
+        var wireBytes: Int64
+        var bytes: Int
+    }
+
+    private final class Timing: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+        var bytes: Int64 = 0
+        func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+            bytes = metrics.transactionMetrics.last?.countOfResponseBodyBytesReceived ?? 0
+        }
+    }
+
+    /// Pide lo que diga la lista y deja cada respuesta entera junto al informe. Solo sabe hacer GET y sale sin
+    /// tocar nada más. Las respuestas llevan datos de la cuenta: no deben salir de su carpeta temporal.
+    private static func readings(from list: URL) async -> Never {
+        var done: [Reading] = []
+        do {
+            for wanted in try ProbeReading.list(from: Data(contentsOf: list)) {
+                var query = wanted.query
+                if let language = context.language, query["l"] == nil { query["l"] = language }
+                let path = wanted.path.replacingOccurrences(of: "{storefront}", with: context.storefront)
+                guard let url = URL(string: MusicAPIClient.defaultBaseURL.absoluteString + APIRequest<Loose>(path: path, parameters: query).cacheKey) else { throw Stop("ruta no válida: \(wanted.name)") }
+                var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+                request.setValue("Bearer \(developerToken)", forHTTPHeaderField: "Authorization")
+                request.setValue("https://music.apple.com", forHTTPHeaderField: "Origin")
+                request.setValue(userToken, forHTTPHeaderField: "Music-User-Token")
+                let timing = Timing(), start = ContinuousClock.now
+                let (data, response) = try await MusicAPIClient.defaultSession.data(for: request, delegate: timing)
+                let elapsed = (ContinuousClock.now - start) / .milliseconds(1)
+                done.append(Reading(name: wanted.name, status: (response as? HTTPURLResponse)?.statusCode ?? 0, milliseconds: elapsed, wireBytes: timing.bytes, bytes: data.count))
+                try data.write(to: output.deletingLastPathComponent().appending(path: wanted.name + ".json"))
+            }
+            try JSONEncoder().encode(done).write(to: output)
+            exit(0)
+        } catch {
+            report.notes.append("Lecturas: \(describe(error))")
+            finish(code: 1)
+        }
     }
 
     private static func pin(_ id: String) async throws {

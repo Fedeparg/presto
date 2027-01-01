@@ -34,6 +34,9 @@ targets:
         CFBundleDevelopmentRegion: en
         CFBundleLocalizations: [en, es]
         NSAppleMusicUsageDescription: Presto uses your Apple Music account to show your library and play music.
+        # La pide `requestWhenInUseAuthorization`; la otra es la que documenta Apple para macOS.
+        NSLocationWhenInUseUsageDescription: Presto uses your approximate location to show concerts near you in Home, and only if you turn it on in Settings. It is sent only to Apple.
+        NSLocationUsageDescription: Presto uses your approximate location to show concerts near you in Home, and only if you turn it on in Settings. It is sent only to Apple.
         NSHumanReadableCopyright: MIT License
     settings:
       base:
@@ -48,5 +51,7 @@ targets:
         # Para desarrollar. «Scripts/build.sh --publica» lo pone a YES, quita get-task-allow y deja fuera
         # los modos de prueba; no se declara aquí porque esos ajustes no llegan a los targets del paquete.
         ENABLE_HARDENED_RUNTIME: NO
+        # Solo la ubicación: con el runtime reforzado, sin él macOS la niega sin preguntar.
+        CODE_SIGN_ENTITLEMENTS: App/Presto.entitlements
         SWIFT_STRICT_CONCURRENCY: complete
         ENABLE_USER_SCRIPT_SANDBOXING: YES

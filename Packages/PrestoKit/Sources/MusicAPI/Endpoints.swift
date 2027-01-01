@@ -46,6 +46,17 @@ private enum FieldSet {
         "fields[apple-curators]": curatorTile,
     ]
 
+    /// Tarjetas de Inicio. Los álbumes no piden su reseña, que es lo que más pesa: su frase va en la tarjeta editorial.
+    static let home = tiles.merging([
+        "fields[albums]": "artistName,artwork,contentRating,name,playParams,plainEditorialCard",
+        "fields[playlists]": "artistNames,artwork,curatorName,isChart,name,plainEditorialCard,plainEditorialNotes,playParams,playlistType",
+        "fields[songs]": "artistName,albumName,artwork,contentRating,durationInMillis,name,playParams,url,hasLyrics",
+        "fields[stations]": "airTime,artwork,contentRating,isLive,kind,mediaKind,name,plainEditorialCard,plainEditorialNotes,playParams,stationProviderName,supportsAirTimeUpdates",
+        "fields[music-videos]": "artistName,artwork,contentRating,durationInMillis,name,playParams",
+        "fields[artists]": artistTile,
+        "fields[editorial-items]": "editorialArtwork,link,plainEditorialNotes",
+    ]) { $1 }
+
     static let curatorTile = "artwork,name,shortName,kind,url"
     static let artistTile = "name,artwork,url"
 }
@@ -87,7 +98,26 @@ extension APIRequest where Response == Page<SocialProfile> {
 }
 
 extension APIRequest where Response == Page<Recommendation> {
-    /// Filas de Inicio.
+    /// Filas de Inicio, como las pide la app de Apple: empieza por «Recomendaciones» y trae los directos, los
+    /// mixes exclusivos, los estados de ánimo y los Replay, que sin `name` no llegan.
+    ///
+    /// - Parameter timeZone: Apple exige el desfase horario del usuario.
+    public static func home(timeZone: TimeZone = .current, date: Date = Date()) -> Self {
+        let parameters = [
+            "platform": "desktop",
+            "name": "listen-now",
+            "timezone": APIParameter.offset(of: timeZone, at: date),
+            // Solo lo que Presto sabe pintar. Los conciertos van aparte (`homeConcerts`): aquí solo llega su sitio, vacío.
+            "types": "albums,apple-curators,artists,editorial-items,music-videos,playlists,songs,stations",
+            "extend": "plainEditorialCard,plainEditorialNotes",
+            "extend[playlists]": "artistNames",
+            "extend[stations]": "airTime,supportsAirTimeUpdates",
+            "meta[stations]": "inflectionPoints",
+        ]
+        return Self(path: "/v1/me/recommendations", parameters: merge(FieldSet.home, withoutExtras, parameters))
+    }
+
+    /// Filas de Inicio sin más parámetros, como se pedían hasta la 0.1. Trae menos filas y en otro orden.
     public static func recommendations(limit: Int? = nil) -> Self {
         Self(path: "/v1/me/recommendations", parameters: page(limit: limit, offset: nil))
     }
@@ -102,7 +132,7 @@ extension APIRequest where Response == Page<Recommendation> {
         // Sin `name` Apple responde 200, pero solo con los elementos que ya se ven en Inicio.
         let parameters = [
             "name": "listen-now",
-            "timezone": offsetText(timeZone.secondsFromGMT(for: date)),
+            "timezone": APIParameter.offset(of: timeZone, at: date),
             "types": "albums,artists,editorial-items,library-albums,library-playlists,playlists,stations",
             "with": "library",
             "limit[contents]": "100",
@@ -110,12 +140,6 @@ extension APIRequest where Response == Page<Recommendation> {
             "include[personal-recommendation]": "contents",
         ]
         return Self(path: APIPath.recommendation(id, "view", "see-all"), parameters: merge(web, FieldSet.cards, parameters))
-    }
-
-    /// Desfase como `+01:00`.
-    private static func offsetText(_ seconds: Int) -> String {
-        let minutes = abs(seconds) / 60
-        return (seconds < 0 ? "-" : "+") + String(format: "%02d:%02d", minutes / 60, minutes % 60)
     }
 }
 

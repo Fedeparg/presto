@@ -24,18 +24,25 @@ protocol PageRecipe<Output>: Sendable {
 
     /// Cuánto tiempo se da por buena la última respuesta sin volver a pedirla.
     var freshness: Duration { get }
+    /// La misma página como se pedía antes. Lo que dejó guardado una versión anterior sirve para el primer
+    /// fotograma, mientras llega lo de ahora, y si Apple deja de admitir la petición de ahora se hace esta.
+    var former: Self? { get }
     func start() -> Progress
     /// Peticiones que se pueden hacer ya, a la vez. Vacío cuando no falta nada.
     func pendingSteps(after progress: Progress, context: APIContext) -> [RecipeStep]
     func absorb(_ body: Data, step: Int, into progress: inout Progress) throws
     /// Da por perdido un paso opcional que ha fallado: no se vuelve a pedir en esta carga.
     func skip(_ step: Int, in progress: inout Progress)
+    /// Lo que falta no es la página: se puede dar por cargada y añadirlo cuando llegue.
+    func isSettled(_ progress: Progress, context: APIContext) -> Bool
     /// Lo que se puede enseñar con lo que hay. `nil` si todavía no hay nada que enseñar.
     func output(from progress: Progress) -> Output?
 }
 
 extension PageRecipe {
+    var former: Self? { nil }
     func skip(_ step: Int, in progress: inout Progress) {}
+    func isSettled(_ progress: Progress, context: APIContext) -> Bool { pendingSteps(after: progress, context: context).isEmpty }
 }
 
 /// Lista paginada de un solo tipo de respuesta: álbumes, canciones, añadidos recientemente.
@@ -43,6 +50,8 @@ extension PageRecipe {
 /// Si Apple dice el total, las páginas que faltan se piden a la vez; si no, de una en una.
 struct ListRecipe<Element: Decodable & Sendable, Output: Sendable>: PageRecipe {
     let first: APIRequest<Page<Element>>
+    /// La petición que se hacía antes en su lugar.
+    var formerFirst: APIRequest<Page<Element>>?
     var maximumItems = 5000
     let freshness: Duration
     let render: @Sendable ([Element]) -> Output
@@ -51,6 +60,8 @@ struct ListRecipe<Element: Decodable & Sendable, Output: Sendable>: PageRecipe {
         var pages: [Int: Page<Element>] = [:]
         var requests: [Int: APIRequest<Page<Element>>] = [:]
     }
+
+    var former: Self? { formerFirst.map { ListRecipe(first: $0, maximumItems: maximumItems, freshness: freshness, render: render) } }
 
     func start() -> Progress { Progress() }
 

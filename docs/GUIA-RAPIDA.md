@@ -61,7 +61,7 @@ Para lanzar dos copias a la vez, dale a cada ejecutable un nombre distinto. Las 
 | El minirreproductor | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=mini swift run UIPreview`. Capturas: `PRESTO_MINI=1` con `PRESTO_SNAPSHOT` |
 | Arrastrar a la cola, sin mover el ratón | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=queue-drag swift run -c release UIPreview` |
 | La letra a pantalla completa, con traducción | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=lyrics-full swift run -c release UIPreview`; con el panel y el relleno, `lyrics`. Capturas: `PRESTO_PLAYER_PANEL=lyrics-full PRESTO_LYRICS=foreign` con `PRESTO_SNAPSHOT`, y `-lyrics.translation YES` para encender la traducción |
-| Los Ajustes | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=settings swift run -c release UIPreview`. Capturas: `PRESTO_SETTINGS=1` con `PRESTO_SNAPSHOT` |
+| Los Ajustes | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=settings swift run -c release UIPreview`. Capturas: `PRESTO_SETTINGS=1` con `PRESTO_SNAPSHOT`; los conciertos, con `PRESTO_SETTINGS_BOTTOM=1` y `PRESTO_CONCERTS=ubicacion` (o `negada`, `sin-preguntar`, `buscando`, `vacia`); con `esperando`, Inicio enseña el hueco de la fila mientras llega |
 | Las capturas del README, sin red ni cuenta y con carátulas dibujadas | `Scripts/screenshots.sh` (`en` o `es` para un solo idioma, y detrás el nombre de una pantalla para repetir solo esa) |
 | UIPreview con el catálogo inventado de las capturas, para mirarlo a mano | `PRESTO_PREVIEW_ARTWORK=generated swift run UIPreview` |
 | El zip de una versión, sin publicarlo | `Scripts/release.sh 0.1.0` |
@@ -76,6 +76,7 @@ Se pasan con `open -g -n Presto.app --env NOMBRE=valor`. La `-g` abre la app det
 | --- | --- |
 | `PRESTO_DATA_DIR=/carpeta` | Usa otra carpeta de datos, sin tocar la de verdad |
 | `PRESTO_SNAPSHOT=/ruta.png` | Guarda una captura de la ventana y sale |
+| `PRESTO_CONCERTS_ZONE=gcpv` | Los conciertos de esa zona (un geohash de cuatro caracteres), sin tocar los ajustes ni pedir la ubicación |
 | `PRESTO_ROUTE=library-albums` | Pantalla con la que se abre (`home`, `search`, `album:123`, `artist:123`…) |
 | `PRESTO_DEBUG_PANEL=1` | Abre también la ventana del panel de rendimiento y pone su botón arriba a la derecha. Sin ella, el botón no sale: el panel se abre con ⇧⌘D |
 | `PRESTO_MEASURE=/ruta.json` | Recorre la app, mide y sale |

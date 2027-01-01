@@ -43,7 +43,10 @@ public enum AppBootstrap {
     static func watchFirstContent() {
         guard state.setOnce(\.firstContent) else { return }
         Task {
-            defer { AppEnvironment.shared.library.start() }
+            defer {
+                AppEnvironment.shared.library.start()
+                AppEnvironment.shared.startConcerts()
+            }
             let launchDate = Date().addingTimeInterval(-millisecondsSinceProcessStart() / 1000)
             for _ in 0..<3000 {
                 if let paint = Metrics.recent.first(where: { $0.name == "page.paint" && !$0.detail.hasSuffix("abandoned") }) {

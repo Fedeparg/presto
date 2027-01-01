@@ -27,6 +27,8 @@ public struct ResourceType: RawRepresentable, Hashable, Sendable {
     public static let multirooms = Self(rawValue: "multirooms")
     public static let rooms = Self(rawValue: "rooms")
     public static let personalRecommendation = Self(rawValue: "personal-recommendation")
+    public static let concerts = Self(rawValue: "concerts")
+    public static let venues = Self(rawValue: "venues")
 
     public var isLibrary: Bool { rawValue.hasPrefix("library-") }
 }
@@ -197,6 +199,7 @@ public enum Resource: Decodable, Sendable, Hashable, Identifiable {
     case musicVideo(MusicVideo)
     case curator(Curator)
     case recommendation(Recommendation)
+    case editorialItem(EditorialItem)
     case unknown(id: String, type: ResourceType)
 
     public init(from decoder: any Decoder) throws {
@@ -212,6 +215,7 @@ public enum Resource: Decodable, Sendable, Hashable, Identifiable {
         case .musicVideos, .libraryMusicVideos, .uploadedVideos: self = .musicVideo(try MusicVideo(from: decoder))
         case .curators, .appleCurators: self = .curator(try Curator(from: decoder))
         case .personalRecommendation: self = .recommendation(try Recommendation(from: decoder))
+        case .editorialItems: self = .editorialItem(try EditorialItem(from: decoder))
         default: self = .unknown(id: try container.decode(String.self, forKey: "id"), type: type)
         }
     }
@@ -227,6 +231,7 @@ public enum Resource: Decodable, Sendable, Hashable, Identifiable {
         case .musicVideo(let value): value.id
         case .curator(let value): value.id
         case .recommendation(let value): value.id
+        case .editorialItem(let value): value.id
         case .unknown(let id, _): id
         }
     }
@@ -242,6 +247,7 @@ public enum Resource: Decodable, Sendable, Hashable, Identifiable {
         case .musicVideo(let value): value.type
         case .curator(let value): value.type
         case .recommendation: .personalRecommendation
+        case .editorialItem: .editorialItems
         case .unknown(_, let type): type
         }
     }
@@ -257,6 +263,7 @@ public enum Resource: Decodable, Sendable, Hashable, Identifiable {
         case .musicVideo(let value): value.name
         case .curator(let value): value.name
         case .recommendation(let value): value.title
+        case .editorialItem(let value): value.name
         case .unknown: nil
         }
     }
@@ -270,6 +277,7 @@ public enum Resource: Decodable, Sendable, Hashable, Identifiable {
         case .station(let value): value.artwork
         case .musicVideo(let value): value.artwork
         case .curator(let value): value.artwork
+        case .editorialItem(let value): value.artwork
         case .playlistFolder, .recommendation, .unknown: nil
         }
     }
@@ -453,6 +461,8 @@ public struct Playlist: Decodable, Sendable, Hashable, Identifiable {
     public let curatorName: String?
     public let description: EditorialNotes?
     public let editorialNotes: EditorialNotes?
+    /// «Night Tram, Kobo Lane and more». Solo si la petición lo pide (`extend[playlists]`).
+    public let artistNames: String?
     /// Las playlists vacías de la biblioteca no tienen carátula.
     public let artwork: Artwork?
     public let playParams: PlayParams?
@@ -487,7 +497,8 @@ public struct Playlist: Decodable, Sendable, Hashable, Identifiable {
         name = attributes("name") ?? ""
         curatorName = attributes.text("curatorName")
         description = attributes("description")
-        editorialNotes = attributes("editorialNotes")
+        editorialNotes = attributes("editorialNotes") ?? attributes("plainEditorialNotes")
+        artistNames = attributes.text("artistNames")
         artwork = attributes("artwork")
         playParams = attributes("playParams")
         playlistType = attributes.text("playlistType")
@@ -561,6 +572,9 @@ public struct Station: Decodable, Sendable, Hashable, Identifiable {
     public let editorialNotes: EditorialNotes?
     public let playParams: PlayParams?
     public let url: String?
+    /// Cuándo se emite, si es algo con hora: un concierto, una fiesta de fin de año. Las emisoras que están
+    /// siempre en antena no lo traen, y solo llega si la petición lo pide (`extend[stations]`).
+    public let airing: DateInterval?
 
     public init(from decoder: any Decoder) throws {
         let resource = try ResourceEnvelope(from: decoder, accepting: [.stations])
@@ -577,9 +591,15 @@ public struct Station: Decodable, Sendable, Hashable, Identifiable {
         stationProviderName = attributes.text("stationProviderName")
         requiresSubscription = attributes.flag("requiresSubscription")
         contentRating = attributes("contentRating")
-        editorialNotes = attributes("editorialNotes")
+        editorialNotes = attributes("editorialNotes") ?? attributes("plainEditorialNotes")
         playParams = attributes("playParams")
         url = attributes.text("url")
+        airing = attributes.flag("supportsAirTimeUpdates") ? Self.interval(resource.meta.nested("inflectionPoints")) ?? Self.interval(attributes.nested("airTime")) : nil
+    }
+
+    private static func interval(_ fields: Fields) -> DateInterval? {
+        guard let start = fields.text("start").flatMap(APIDate.timestamp), let end = fields.text("end").flatMap(APIDate.timestamp), start < end else { return nil }
+        return DateInterval(start: start, end: end)
     }
 
     public var playback: Playback {
@@ -589,6 +609,9 @@ public struct Station: Decodable, Sendable, Hashable, Identifiable {
         default: isLive ? .live : .unknown
         }
     }
+
+    /// Emite vídeo. No todas las peticiones traen `mediaKind`; `mediaType` va con los parámetros de reproducción.
+    public var isVideo: Bool { mediaKind == "video" || playParams?.mediaType == 1 }
 
     /// Emisora personal del usuario.
     public var isPersonal: Bool { kind == "user" || id.hasPrefix("ra.u-") }
@@ -674,6 +697,36 @@ public struct Curator: Decodable, Sendable, Hashable, Identifiable {
     }
 }
 
+/// Cómo presenta Apple un recurso en una fila destacada de Inicio.
+public struct RecommendationPlacement: Decodable, Sendable, Hashable {
+    /// Imagen vertical hecha para la tarjeta, y su frase.
+    public struct Card: Decodable, Sendable, Hashable {
+        public let artwork: Artwork?
+        public let notes: EditorialNotes?
+
+        public init(from decoder: any Decoder) throws {
+            let fields = Fields(container: try decoder.container(keyedBy: JSONKey.self))
+            artwork = fields.editorialArtwork(["superHeroTall"])
+            notes = fields("plainEditorialNotes")
+        }
+    }
+
+    public let id: String
+    /// Por qué está ahí: «Made for You», «New Release», «Featuring Kobo Lane».
+    public let reason: String?
+    public let card: Card?
+
+    public init(from decoder: any Decoder) throws {
+        let resource = try ResourceEnvelope(from: decoder)
+        id = resource.id
+        reason = resource.meta.nested("reason").text("stringForDisplay")
+        // `meta` dice qué tarjeta toca. A veces nombra una que no viene, y entonces la que haya.
+        let cards = resource.attributes.nested("plainEditorialCard")
+        let wanted = resource.meta.text("editorialCard").flatMap(JSONKey.init(stringValue:))
+        card = wanted.flatMap { cards($0) } ?? cards.keys.min { $0.stringValue < $1.stringValue }.flatMap { cards($0) }
+    }
+}
+
 /// Fila de Inicio.
 public struct Recommendation: Decodable, Sendable, Hashable, Identifiable {
     public let id: String
@@ -684,6 +737,10 @@ public struct Recommendation: Decodable, Sendable, Hashable, Identifiable {
     public let kind: String?
     /// Estilo de la fila en la app de Apple: `MusicCoverShelf`, `MusicNotesHeroShelf`…
     public let displayKind: String?
+    /// Las tarjetas dicen encima por qué están ahí (`RecommendationPlacement.reason`).
+    public let showsReasons: Bool
+    /// Por identificador del recurso. Vacío en las filas corrientes, que no lo enseñan.
+    public let placements: [String: RecommendationPlacement]
     public let hasSeeAll: Bool
     public let isGroupRecommendation: Bool
     public let resourceTypes: [ResourceType]
@@ -697,13 +754,23 @@ public struct Recommendation: Decodable, Sendable, Hashable, Identifiable {
         title = attributes.nested("title").text("stringForDisplay")
         titleWithoutName = attributes.nested("titleWithoutName").text("stringForDisplay")
         kind = attributes.text("kind")
-        displayKind = attributes.nested("display").text("kind")
+        let display = attributes.nested("display")
+        displayKind = display.text("kind")
+        showsReasons = display("decorations", as: [String].self)?.contains("explanation") == true
         hasSeeAll = attributes.flag("hasSeeAll")
         isGroupRecommendation = attributes.flag("isGroupRecommendation")
         resourceTypes = (attributes("resourceTypes", as: [String].self) ?? []).map(ResourceType.init(rawValue:))
         nextUpdateDate = attributes.text("nextUpdateDate")
         contents = resource.relationships("contents")
+        let placed = Self.isHighlighted(displayKind) ? resource.relationships.nested("contents")("data", as: LossyArray<RecommendationPlacement>.self)?.elements : nil
+        placements = Dictionary((placed ?? []).map { ($0.id, $0) }) { first, _ in first }
     }
+
+    /// Fila de tarjetas grandes: «Recomendaciones» y las playlists hechas para el usuario.
+    public var isHighlighted: Bool { Self.isHighlighted(displayKind) }
+    /// Una sola cosa, a lo grande: el mix de un DJ o un estreno. No trae título.
+    public var isSingleHighlight: Bool { displayKind == "MusicSuperHeroShelf" }
+    private static func isHighlighted(_ kind: String?) -> Bool { kind == "MusicNotesHeroShelf" || kind == "MusicSuperHeroShelf" }
 
     /// Secciones con título propio que hay dentro de algunas filas al pedir «Ver todo». Vacío en
     /// una fila normal, donde `contents` trae los recursos directamente.

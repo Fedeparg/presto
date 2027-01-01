@@ -88,6 +88,28 @@ import Testing
         #expect(APIRequest.recommendationSeeAll(id: "7-x", timeZone: .gmt, date: winter)["timezone"] == "+00:00")
     }
 
+    /// Lo que pide la app de Apple para su portada: sin `platform` y la zona horaria contesta un 400, y sin
+    /// `name` faltan «Recomendaciones» y otras seis filas.
+    @Test func home() throws {
+        let madrid = try #require(TimeZone(identifier: "Europe/Madrid"))
+        let winter = try #require(APIDate.timestamp("2026-12-30T00:00:00Z"))
+        let request = APIRequest.home(timeZone: madrid, date: winter)
+        checkKey(request)
+        let (path, own, fields) = parts(request)
+        #expect(path == "/v1/me/recommendations")
+        #expect(own == [
+            "name": "listen-now", "platform": "desktop", "timezone": "+01:00", "omit[resource]": "autos",
+            "types": "albums,apple-curators,artists,editorial-items,music-videos,playlists,songs,stations",
+            "extend": "plainEditorialCard,plainEditorialNotes", "extend[playlists]": "artistNames",
+            "extend[stations]": "airTime,supportsAirTimeUpdates", "meta[stations]": "inflectionPoints",
+        ])
+        #expect(request.requiresUserToken)
+        #expect(request["fields[playlists]"]?.contains("playlistType") == true)
+        // La reseña de cada álbum pesa más que todo lo demás de la respuesta.
+        #expect(request["fields[albums]"]?.contains("plainEditorialNotes") == false)
+        #expect(!fields.isEmpty)
+    }
+
     @Test func artist() {
         let request = APIRequest.catalogArtistPage(id: "313845115")
         checkKey(request)

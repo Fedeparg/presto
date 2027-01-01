@@ -67,6 +67,7 @@ public enum Route: Hashable, Sendable, Codable {
     case libraryMusicVideos
     /// Las playlists que Apple hace para el usuario y tiene en su biblioteca.
     case madeForYou
+    case concert(id: String)
 }
 
 /// Lo que suena al pulsar algo que no abre página.
@@ -103,8 +104,15 @@ public struct MediaCard: Identifiable, Hashable, Sendable {
     public var badge: String?
     /// De dónde sacar la carátula en movimiento. `nil` si no se anima.
     public var motion: MotionSource?
+    /// `false` en una tarjeta grande que no escribe su nombre porque ya está en la imagen, como los mixes
+    /// personales. VoiceOver y la ayuda lo dicen siempre.
+    public var showsTitle: Bool
+    /// Cuándo se emite algo con hora. Mientras dura, la tarjeta grande dice que está en directo (`isLive(at:)`).
+    public var airing: DateInterval?
+    /// Cuándo y dónde, si es un concierto: su tarjeta es otra (`ConcertCardView`).
+    public var concert: ConcertSummary?
 
-    public init(id: String, title: String, subtitle: String? = nil, artwork: ArtworkSpec? = nil, shape: Shape = .square, isExplicit: Bool = false, route: Route? = nil, playable: Playable? = nil, badge: String? = nil, motion: MotionSource? = nil) {
+    public init(id: String, title: String, subtitle: String? = nil, artwork: ArtworkSpec? = nil, shape: Shape = .square, isExplicit: Bool = false, route: Route? = nil, playable: Playable? = nil, badge: String? = nil, motion: MotionSource? = nil, showsTitle: Bool = true, airing: DateInterval? = nil, concert: ConcertSummary? = nil) {
         self.id = id
         self.title = title
         self.subtitle = subtitle
@@ -115,7 +123,16 @@ public struct MediaCard: Identifiable, Hashable, Sendable {
         self.playable = playable
         self.badge = badge
         self.motion = motion
+        self.showsTitle = showsTitle
+        self.airing = airing
+        self.concert = concert
     }
+
+    /// Se está emitiendo. Se mira al dibujar: la página guardada puede ser de antes o de después.
+    public func isLive(at date: Date = .now) -> Bool { airing?.contains(date) == true }
+
+    /// Tiene hora y no es esta: ha acabado o no ha empezado, y no se puede poner.
+    public func isOffAir(at date: Date = .now) -> Bool { airing != nil && !isLive(at: date) }
 
     /// Lo que añade a `NowPlaying.trackIDs` quien reproduce esta tarjeta, para que su botón sepa que
     /// lo que suena salió de ella: las canciones de un álbum no llevan el identificador del álbum.
@@ -130,6 +147,8 @@ public struct Shelf: Identifiable, Hashable, Sendable {
         case tiles
         /// Fichas bajas, con la imagen a un lado y el texto al otro, en rejilla: los mejores resultados.
         case compact
+        /// Conciertos: la foto del artista con el día encima, y la sala y la ciudad debajo.
+        case concerts
 
         /// Todas a la vista, sin desplazarse hacia los lados.
         var isGrid: Bool { self == .tiles || self == .compact }
@@ -141,14 +160,17 @@ public struct Shelf: Identifiable, Hashable, Sendable {
     public var style: Style
     public var items: [MediaCard]
     public var seeAll: Route?
+    /// Aún no ha llegado: ocupa ya su sitio, vacío, para no mover lo demás cuando llegue.
+    public var isLoading: Bool
 
-    public init(id: String, title: String, subtitle: String? = nil, style: Style = .cards, items: [MediaCard], seeAll: Route? = nil) {
+    public init(id: String, title: String, subtitle: String? = nil, style: Style = .cards, items: [MediaCard], seeAll: Route? = nil, isLoading: Bool = false) {
         self.id = id
         self.title = title
         self.subtitle = subtitle
         self.style = style
         self.items = items
         self.seeAll = seeAll
+        self.isLoading = isLoading
     }
 }
 
@@ -380,6 +402,7 @@ public enum PageContent: Hashable, Sendable {
     case artist(ArtistHeader, [Shelf])
     /// Lo de un artista en la biblioteca.
     case libraryArtist(SavedArtist)
+    case concert(ConcertDetail)
     /// Sin nada que enseñar, y por qué: una sección que aún no existe, algo que ya no está.
     case placeholder(title: String, message: String, symbol: String = "hammer")
 }
@@ -533,6 +556,7 @@ extension MediaCard.Shape {
 extension MediaCard {
     /// Se puede reproducir sin entrar en ella.
     var isPlayable: Bool {
+        if isOffAir() { return false }
         if playable != nil { return true }
         switch route {
         case .album, .playlist, .station: return true

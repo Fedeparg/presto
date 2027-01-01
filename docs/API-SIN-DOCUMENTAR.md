@@ -99,13 +99,50 @@ deshacer el cambio en pantalla conviene mirar si sigue en la lista.
 | Qué contesta una canción sin créditos | No ha salido ninguna en las listas. Según terceros, 404 |
 | Que la emisora suene | La sonda no reproduce nada |
 
+## La portada
+
+`GET /v1/me/recommendations`. Sin parámetros contesta una portada antigua. Con estos, la de la app de Apple:
+
+| Parámetro | Valor | Qué se ha visto |
+| --- | --- | --- |
+| `name` | `listen-now` | Cambia la portada entera |
+| `platform` | `desktop` o `web` | Obligatorio con `name`. Los dos dan lo mismo. Sin él, o con `macappstore`, 400 |
+| `timezone` | `+01:00` | El desfase del usuario |
+| `types` | los que se sepan pintar | Sin `editorial-items` desaparece la fila de conciertos |
+| `extend` | `plainEditorialCard,plainEditorialNotes` | Imagen vertical y frases de las tarjetas |
+| `extend[playlists]` | `artistNames` | «Fulano, Mengano and more» |
+| `extend[stations]` | `airTime,supportsAirTimeUpdates` | Horario de lo que se emite a una hora |
+| `meta[stations]` | `inflectionPoints` | El mismo horario, en `meta` |
+| `geoHashLocation` | cuatro caracteres exactos | Con `include[concerts]=venues,artists` y `concerts` en `types`, llena la fila de conciertos (20, 1,2 s). Con seis caracteres, 400 |
+
+El motivo de cada tarjeta va en `relationships.contents.data[].meta.reason.stringForDisplay`, y la fila dice si se
+enseña con `explanation` en `attributes.display.decorations`. No se han visto cambios al quitar `displayFilter`. Más, en
+[`fases/fase-10-portada-datos.md`](fases/fase-10-portada-datos.md).
+
+### Conciertos
+
+- **La fila sola:** la misma ruta con `types=concerts`, `include[concerts]=venues,artists` y `geoHashLocation` contesta solo esa fila
+  (`kind: concerts-for-you`, 20 conciertos, unos 5,5 KB, 0,6–1,2 s). Sin conciertos cerca, o sin zona, la fila es
+  `MusicConcertsEmptyShelf` y trae un `editorial-items` que lleva a la web.
+- **Un concierto** (`concerts`): `name` («Artista @ Sala», o el nombre de la gira), `startISODateTime` y `endISODateTime` en hora universal, `timezone`; nada dice si se ha cancelado; sus relaciones
+  `artists` (uno, aunque toquen varios) y `venues` (`name` y `structuredAddress`, con campos que pueden faltar).
+- **«Ver todo»** (`…/{id}/view/see-all`) da los mismos 20, y también necesita la zona.
+- **La ficha:** `GET /v1/catalog/{tienda}/concerts/{id}` con `extend[concerts]=tickets,eventDataProviders`: `url` de su página, enlaces de
+  venta (`tickets[].vendor` y `url`) y de quién son los datos. No lleva la zona ni pide el token de usuario. 0,2 s.
+
+Probado el 1-1-2027 con zonas de Lisboa y Londres.
+
 ## Repetir la sonda
 
 ```
 Scripts/api-probe.sh --ensayo                         # solo lee
 Scripts/api-probe.sh --contra-mi-cuenta fijados       # escribe, solo esa parte
 Scripts/api-probe.sh --limpiar /ruta/probe.state.json # si se cerró a medias
+Scripts/api-probe.sh --lecturas /ruta/lista.json      # solo GET: guarda cada respuesta y mide tiempo y tamaño
 ```
+
+La lista es `[{"name": "portada", "path": "/v1/me/recommendations", "query": {"name": "listen-now"}}]`. **Las respuestas
+son de la cuenta: se guardan junto al informe, fuera del repositorio.**
 
 Solo puede escribir sobre lo que ella misma crea o sobre algo del catálogo que no estaba (`ProbePermit`, con sus
 pruebas). Al acabar compara la cuenta con la de antes. Los fixtures con estas formas, con datos inventados, están en

@@ -372,3 +372,35 @@
 /* Phase 9: player, queue and MiniPlayer */
 "player.volume.hint" = "Shows or hides the slider";
 "queue.alreadyPlayed" = "Already played";
+
+/* Conciertos: Ajustes y la página de cada uno */
+"settings.concerts" = "Concerts";
+"settings.concerts.useLocation" = "Use this Mac’s location";
+"settings.concerts.city" = "City";
+"settings.concerts.city.prompt" = "City name";
+"settings.concerts.city.hint" = "Suggestions appear below";
+"settings.concerts.city.choose" = "Choose %@";
+"settings.concerts.city.forget" = "Clear City";
+"settings.concerts.city.one" = "1 suggestion";
+"settings.concerts.city.many" = "%@ suggestions";
+"settings.concerts.city.notFound" = "No cities found with that name.";
+"settings.concerts.city.failed" = "Couldn’t look up the city. Check your connection and try again.";
+"settings.concerts.footer" = "Home shows concerts near your location or the city you choose. Apple Music only receives an approximate area of about 40 km. City names you type are sent to Apple Maps.";
+"settings.concerts.inUse" = "Your location is being used.";
+"settings.concerts.overCity" = "Your location is being used instead of the city. The city is kept in case you turn location off.";
+"settings.concerts.looking" = "Finding your location…";
+"settings.concerts.failed" = "Couldn’t find your location. Presto will try again later.";
+"settings.concerts.failed.city" = "Couldn’t find your location. In the meantime, %@ is being used.";
+"settings.concerts.undecided" = "Presto needs your permission to use this location.";
+"settings.concerts.undecided.city" = "Presto needs your permission to use this location. In the meantime, %@ is being used.";
+"settings.concerts.denied" = "Presto isn’t allowed to use your location. You can allow it in System Settings.";
+"settings.concerts.denied.city" = "Presto isn’t allowed to use your location, so %@ is being used. You can allow it in System Settings.";
+"settings.concerts.allow" = "Allow…";
+"concert.date" = "Date and time";
+"concert.place" = "Venue";
+"concert.tickets" = "Get Tickets";
+"concert.tickets.hint" = "Opens %@ in your browser";
+"concert.browser" = "Opens in your browser";
+"concert.webPage" = "View on Apple Music";
+"concert.source" = "Concert information provided by %@.";
+"concert.past" = "This concert has already taken place.";

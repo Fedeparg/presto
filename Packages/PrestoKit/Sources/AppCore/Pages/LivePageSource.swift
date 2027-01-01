@@ -18,6 +18,8 @@ public final class LivePageSource: PageSource {
     private let account: SidebarDetail<ListRecipe<SocialProfile, SidebarAccount>>
     private let recipes: (Route) -> any PageRecipe<PageContent>
     private let motionVideos: MotionVideoRepository
+    private let concerts: ConcertSearchBox
+    private var hasCheckedConcerts = false
     private var loaders: [Route: any RouteLoading] = [:]
     /// Rutas por orden de uso, la más reciente al final.
     private var recency: [Route] = []
@@ -61,6 +63,8 @@ public final class LivePageSource: PageSource {
         }
     }
     let favoriteFeed: FavoriteFeed
+    /// La hora. Las pruebas la cambian.
+    var now: () -> Date = Date.init
     /// Borra las imágenes guardadas. Lo pone la app: así ninguna prueba toca las del usuario.
     var forgetArtwork: @MainActor () async -> Void = {}
     /// A quién avisar de que lo que hay en pantalla ya no vale.
@@ -68,7 +72,9 @@ public final class LivePageSource: PageSource {
     /// Lo que hay montado es de cuando no había sesión: errores, sobre todo.
     private var wasClosed = false
 
-    init(access: APIAccess, cache: ResponseCache, library: LibraryService, capacity: Int = 24, recipes: @escaping (Route) -> any PageRecipe<PageContent> = Recipes.recipe(for:)) {
+    init(access: APIAccess, cache: ResponseCache, library: LibraryService, capacity: Int = 24, recipes: ((Route) -> any PageRecipe<PageContent>)? = nil) {
+        let concerts = ConcertSearchBox()
+        self.concerts = concerts
         self.access = access
         self.cache = cache
         self.library = library
@@ -78,7 +84,7 @@ public final class LivePageSource: PageSource {
         pinPresenter = PinPresenter(library: library.store)
         account = SidebarDetail(name: "account", recipe: Recipes.account, empty: .unnamed, access: access, cache: cache)
         self.capacity = capacity
-        self.recipes = recipes
+        self.recipes = recipes ?? { Recipes.recipe(for: $0) { concerts.current } }
         motionVideos = MotionVideoRepository(access: access, cache: cache)
         pins.present = { [weak self, pinPresenter] in
             let pins = pinPresenter.pins($0)
@@ -113,6 +119,31 @@ public final class LivePageSource: PageSource {
     }
 
     nonisolated static let maximumPrefetches = 4
+
+    // MARK: Conciertos
+
+    /// Dónde buscar conciertos. Al cambiar, los de antes dejan de verse ya, aunque los nuevos tarden o no lleguen.
+    func searchConcerts(_ search: ConcertSearch?) {
+        let isChange = search != concerts.current
+        // La primera vez, al abrir, puede no cambiar nada aquí y sí en lo guardado: se retiró el permiso con Presto
+        // cerrado, y ya no se busca en ningún sitio.
+        let isFirst = !hasCheckedConcerts
+        guard isChange || isFirst else { return }
+        hasCheckedConcerts = true
+        concerts.current = search
+        if isChange { for (route, loader) in loaders where route == .home || ShelfSource.isConcerts(route) { loader.recipeChanged() } }
+        Task { await forgetOtherConcerts(isOpening: isFirst) }
+    }
+
+    /// Borra lo guardado de otros sitios, y las fichas, que también dicen dónde son. Al abrir, las fichas solo si había
+    /// algo de otro sitio o ya no se busca en ninguno: las del mismo siguen valiendo.
+    private func forgetOtherConcerts(isOpening: Bool) async {
+        let current = concerts.current
+        let removed = try? await cache.removeAll(withPrefix: RawRequest.concertsPrefix, except: current.map(RawRequest.concertsPrefix))
+        if !isOpening || current == nil || removed != 0, let prefix = concertDetailsPrefix { _ = try? await cache.removeAll(withPrefix: prefix) }
+    }
+
+    private var concertDetailsPrefix: String? { access.context.map { "/v1/catalog/\($0.storefront)/concerts/" } }
 
     public func cachedSidebar() -> SidebarContents {
         SidebarContents(playlists: sidebar.cached(), pins: pins.current() ?? [], account: account.current() ?? (hasSession ? .unnamed : nil))
@@ -456,6 +487,11 @@ public final class LivePageSource: PageSource {
 
     /// Reproduce un álbum, una playlist o una emisora desde su tarjeta, sin entrar en ella.
     public func play(_ card: MediaCard, orElse others: [MediaCard]) {
+        // Ha acabado con la página a la vista.
+        if card.isOffAir(at: now()) {
+            notices.send(Strings.text("error.offAir"))
+            return
+        }
         if case .video(let item) = card.playable {
             videos?.open(item)
             return
@@ -605,7 +641,7 @@ public final class LivePageSource: PageSource {
     private func makeLoader<Recipe: PageRecipe<PageContent>>(
         _ recipe: Recipe, name: String, library: LibraryStore?, videos: Videos?, present: @escaping (PageContent) -> PageContent
     ) -> any RouteLoading {
-        RouteLoader(name: name, recipe: recipe, access: access, cache: cache, library: library, videos: videos, present: present)
+        RouteLoader(name: name, recipe: recipe, access: access, cache: cache, library: library, videos: videos, now: { [weak self] in self?.now() ?? Date() }, present: present)
     }
 
     /// Suelta las páginas menos usadas que nadie está mirando.
@@ -736,6 +772,8 @@ public final class LivePageSource: PageSource {
             // se vuelven a pedir.
             let songs = "/v1/catalog/\(context.storefront)/songs/"
             oldKeys = [APIRequest.personalStation.resolved(storefront: context.storefront, language: context.language).cacheKey]
+            // Dónde son los conciertos que se han abierto dice dónde está el usuario.
+            if let concertDetailsPrefix { oldKeys.append(concertDetailsPrefix) }
             if isUsualDoubt { lyrics = RawRequest.personalCatalogPrefix + songs } else { oldKeys.append(songs) }
         }
         if change == .closed { access.forget() }

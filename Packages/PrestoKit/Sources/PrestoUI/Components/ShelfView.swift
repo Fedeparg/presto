@@ -17,7 +17,7 @@ struct ShelfView: View {
         let items = uniqueItems(shelf.items)
         VStack(alignment: .leading, spacing: 10) {
             header.padding(.horizontal, margin)
-            if shelf.style.isGrid { grid(items) } else { row(items) }
+            if shelf.isLoading { SkeletonRow(size: itemSize, spacing: spacing, count: visibleItems + 1).padding(.leading, margin) } else if shelf.style.isGrid { grid(items) } else { row(items) }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(shelf.title)
@@ -50,6 +50,7 @@ struct ShelfView: View {
             case .largeCards: LargeCardView(card: item.value, size: itemSize)
             case .tiles: TileCardView(card: item.value, size: itemSize)
             case .compact: CompactCardView(card: item.value, size: itemSize)
+            case .concerts: ConcertCardView(card: item.value, concert: item.value.concert ?? ConcertSummary(), side: layout.cardSide)
             }
         }
         .focused($focusedItem, equals: item.id)
@@ -60,6 +61,7 @@ struct ShelfView: View {
     private var itemSize: CGSize {
         switch shelf.style {
         case .cards: CGSize(width: layout.cardSide, height: MediaCardView.height(side: layout.cardSide, textScale: textScale))
+        case .concerts: CGSize(width: layout.cardSide, height: ConcertCardView.height(side: layout.cardSide, textScale: textScale))
         case .largeCards: CGSize(width: layout.largeCardWidth, height: layout.largeCardHeight)
         case .tiles: CGSize(width: gridLayout.side, height: TileCardView.height(width: gridLayout.side))
         case .compact: CGSize(width: gridLayout.side, height: (CompactCardView.height * (1 + (textScale - 1) / 2)).rounded())
@@ -72,7 +74,7 @@ struct ShelfView: View {
 
     private var spacing: CGFloat {
         switch shelf.style {
-        case .cards: layout.cardSpacing
+        case .cards, .concerts: layout.cardSpacing
         case .largeCards: layout.largeCardSpacing
         case .tiles, .compact: gridLayout.spacing
         }

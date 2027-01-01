@@ -28,6 +28,7 @@ enum SettingsSelfTest {
         await animatedArtwork(source: source)
         await editing(source: source)
         await crossfade()
+        await concerts()
         await onTop()
         await signingOut()
         window?.close()
@@ -58,16 +59,16 @@ enum SettingsSelfTest {
         check("y también la abre", window != nil)
         window?.orderBack(nil)
         // El resto, con la altura que tienen donde caben.
-        if let window { window.setFrame(CGRect(origin: window.frame.origin, size: CGSize(width: window.frame.width, height: 900)), display: true) }
+        if let window { window.setFrame(CGRect(origin: window.frame.origin, size: CGSize(width: window.frame.width, height: 1090)), display: true) }
         await SelfTest.pause(300)
     }
 
     private static func structure() {
         let switches = switches()
         print("    " + switches.map(\.description).joined(separator: "\n    "))
-        check("hay cinco interruptores, todos con nombre (\(switches.map(\.name)))", switches.count == 5 && switches.allSatisfy { !$0.name.isEmpty })
+        check("hay seis interruptores, todos con nombre (\(switches.map(\.name)))", switches.count == 6 && switches.allSatisfy { !$0.name.isEmpty })
         let buttons = buttons()
-        check("y un botón, con nombre (\(buttons.map(\.name)))", buttons.count == 1 && buttons.allSatisfy { !$0.name.isEmpty })
+        check("y dos botones, con nombre (\(buttons.map(\.name)))", buttons.count == 2 && buttons.allSatisfy { !$0.name.isEmpty })
         check("y el menú del tamaño del texto (\(textSizeMenu.map { "\($0.title), \($0.value)" } ?? "-"))", textSizeMenu?.value.contains("100") == true)
         SelfTest.shot("ajustes", of: window)
     }
@@ -166,6 +167,23 @@ enum SettingsSelfTest {
         await flip(names)
         check("apagarlo se guarda y no pide nada", saved(CrossfadeSetting.enabledKey) == false && setting.requested == nil)
         setting.seconds = CrossfadeSetting.standardSeconds
+    }
+
+    /// La ubicación es de mentira y contesta siempre. La ciudad de partida es «Puerto Claro».
+    private static func concerts() async {
+        let location = PreviewSettings.shared.concerts, names = ["Use this Mac’s location", "Usar la ubicación de este Mac"]
+        func texts() -> [String] { controls(in: window).filter { $0.role == "AXStaticText" }.map { $0.value.isEmpty ? $0.name : $0.value } }
+        check("la ubicación nace apagada y manda la ciudad", !location.usesLocation && location.choice == location.city.map(ConcertLocation.Choice.city))
+        await flip(names)
+        await wait { if case .location = location.choice { true } else { false } }
+        check("encendida manda la ubicación, la ciudad se queda y se dice", location.city != nil && texts().contains { $0.contains("instead of the city") || $0.contains("en lugar de la ciudad") })
+        SelfTest.shot("ajustes-conciertos", of: window)
+        await flip(names)
+        check("apagarla vuelve a la ciudad", location.choice == location.city.map(ConcertLocation.Choice.city))
+        await press(["Clear City", "Borrar la ciudad"])
+        check("borrar la ciudad deja Inicio sin conciertos", location.search == nil)
+        PreviewSettings.shared.concerts.setCity(PreviewConcerts.city)
+        await SelfTest.pause(300)
     }
 
     private static func onTop() async {

@@ -1,2 +1,4 @@
 /* Lo que dice el diálogo del sistema al pedir permiso. */
 "NSAppleMusicUsageDescription" = "Presto usa tu cuenta de Apple Music para enseñarte tu biblioteca y reproducir música.";
+"NSLocationWhenInUseUsageDescription" = "Presto usa tu ubicación aproximada para enseñarte en Inicio los conciertos que hay cerca, y solo si lo activas en Ajustes. Solo se envía a Apple.";
+"NSLocationUsageDescription" = "Presto usa tu ubicación aproximada para enseñarte en Inicio los conciertos que hay cerca, y solo si lo activas en Ajustes. Solo se envía a Apple.";

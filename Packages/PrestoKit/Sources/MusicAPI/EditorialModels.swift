@@ -190,7 +190,7 @@ public struct EditorialItem: Decodable, Sendable, Hashable, Identifiable {
     public init(from decoder: any Decoder) throws {
         let resource = try ResourceEnvelope(from: decoder, accepting: [.editorialItems])
         id = resource.id
-        name = resource.attributes.nested("editorialNotes").text("name") ?? ""
+        name = resource.attributes.nested("editorialNotes").text("name") ?? resource.attributes.nested("plainEditorialNotes").text("name") ?? ""
         artwork = resource.attributes.editorialArtwork(["brandLogo", "subscriptionCover", "subscriptionHero"])
         link = resource.attributes("link")
     }

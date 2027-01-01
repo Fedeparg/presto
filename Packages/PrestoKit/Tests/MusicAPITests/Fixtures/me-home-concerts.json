@@ -1,0 +1,19 @@
+{"data": [{
+  "id": "25-ejemplo", "type": "personal-recommendation", "href": "/v1/me/recommendations/25-ejemplo",
+  "attributes": {"display": {"decorations": [], "kind": "MusicCoverShelf"}, "hasSeeAll": true, "isGroupRecommendation": false, "kind": "concerts-for-you", "nextUpdateDate": "2027-01-01T01:07:43Z", "resourceTypes": ["concerts"], "title": {"stringForDisplay": "Concerts"}, "version": 1},
+  "relationships": {"contents": {"href": "/v1/me/recommendations/25-ejemplo/contents", "data": [
+    {"id": "ce.00000001", "type": "concerts", "href": "/v1/catalog/es/concerts/ce.00000001",
+     "attributes": {"name": "Ana Ruiz @ Sala Farola", "startISODateTime": "2027-01-10T19:00:00Z", "endISODateTime": "2027-01-10T23:00:00Z", "timezone": "Asia/Tokyo"},
+     "relationships": {
+       "artists": {"data": [{"id": "9001", "type": "artists", "attributes": {"name": "Ana Ruiz", "artwork": {"url": "https://example.com/{w}x{h}bb.jpg", "width": 800, "height": 800, "bgColor": "203040"}}}]},
+       "venues": {"data": [{"id": "evu.1", "type": "venues", "attributes": {"name": "Sala Farola", "structuredAddress": {"address": "Calle del Faro, 12", "city": "Puerto Claro", "country": "Costa Inventada", "countryIsoCode": "XX", "postCode": null, "region": null}}}]}}},
+    {"id": "ce.00000002", "type": "concerts",
+     "attributes": {"name": "Festival de la Marea Alta 2027", "startISODateTime": "2027-07-08T09:00:00Z", "timezone": "Europe/Lisbon"},
+     "relationships": {
+       "artists": {"data": [{"id": "9002", "type": "artists", "attributes": {"name": "Kobo Lane"}}]},
+       "venues": {"data": [{"id": "evu.2", "type": "venues", "attributes": {"name": "To Be Announced"}}]}}},
+    {"id": "ce.00000003", "type": "concerts", "attributes": {"name": "Los Faros with Hotel Norte @ La Carbonería"}},
+    {"id": "ce.00000004", "type": "concerts"},
+    {"id": "999", "type": "albums", "attributes": {"name": "Lo que no es un concierto"}}
+  ]}}
+}]}

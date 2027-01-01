@@ -16,15 +16,30 @@ struct RawRequest: Sendable {
     static let personalCatalogPrefix = accountPrefix + "~"
 
     let cacheKey: String
+    /// Con la que lo guardaba la 0.1, que llevaba el desfase horario. Solo se lee.
+    private(set) var formerKey: String?
     let fetch: @Sendable (MusicAPIClient) async throws -> Data
 
-    init<Response>(_ request: APIRequest<Response>, context: APIContext) {
+    /// - Parameter timeZone: el desfase horario se mira al pedir: una página sigue montada durante un viaje o un
+    ///   cambio de hora.
+    init<Response>(
+        _ request: APIRequest<Response>, context: APIContext,
+        timeZone: @escaping @Sendable () -> TimeZone = { .current }, now: @escaping @Sendable () -> Date = { Date() }
+    ) {
         let resolved = request.resolved(storefront: context.storefront, language: context.language)
         // Lo que depende de quién lo pide se guarda con lo demás de la cuenta, aunque su ruta sea del catálogo
         // (la emisora personal, la letra): es lo que se borra al cerrar la sesión. Solo cambia la clave, no la URL.
+        // El desfase horario tampoco cuenta: con el cambio de hora o en un viaje, Inicio saldría en blanco.
         let isPersonal = resolved.requiresUserToken && !resolved.path.hasPrefix(Self.accountPrefix)
-        cacheKey = (isPersonal ? Self.personalCatalogPrefix : "") + resolved.cacheKey
-        fetch = { try await $0.data(for: resolved) }
+        let prefix = isPersonal ? Self.personalCatalogPrefix : ""
+        cacheKey = prefix + resolved.setting("timezone", to: nil).cacheKey
+        formerKey = resolved["timezone"] == nil ? nil : prefix + resolved.updatingTimeZone(timeZone(), date: now()).cacheKey
+        fetch = { try await $0.data(for: resolved.updatingTimeZone(timeZone(), date: now())) }
+    }
+
+    init(cacheKey: String, fetch: @escaping @Sendable (MusicAPIClient) async throws -> Data) {
+        self.cacheKey = cacheKey
+        self.fetch = fetch
     }
 }
 

@@ -22,6 +22,12 @@ extension MusicAPIError {
     public var isEmptyList: Bool {
         if case .http(status: 404, let detail?) = self { detail.code == "40403" } else { false }
     }
+
+    /// Apple no admite la petición tal como está hecha: repetirla daría lo mismo, y otra distinta puede valer. La
+    /// sesión, los límites y los fallos de red o del servidor no cuentan.
+    public var isRejectedRequest: Bool {
+        if case .http(let status, _) = self { (400..<500).contains(status) && ![401, 403, 408, 429].contains(status) } else { false }
+    }
 }
 
 public enum AuthorizationFailure: Sendable, Hashable {

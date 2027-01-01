@@ -223,6 +223,100 @@ final class FakeAppleMusic: Sendable {
         #expect(music.server.received.count == requestsSoFar)
     }
 
+    /// Quien actualiza abre con lo que tenía guardado, aunque ahora Inicio se pida de otra manera, y se le cambia
+    /// por lo nuevo aunque lo guardado sea reciente.
+    @Test func whatAnEarlierVersionSavedIsPaintedAndThenReplaced() async throws {
+        let music = FakeAppleMusic()
+        let store = try LocalStore.temporary()
+        let warmUp = makeSource(music, store: store)
+        _ = await collect(warmUp.states(for: .home)) { !$0.isRefreshing && $0.content != nil }
+        #expect(await waitForCache(store, entries: 1))
+        let context = try await makeAccess(music.server, store: store).ready().context
+        try await store.responses.removeAll(withPrefix: "/v1/me/recommendations")
+        let old = Sample.page([Sample.recommendation("rec-0", title: "Lo de antes", contents: [Sample.album("90", library: false)])])
+        try await store.responses.store(JSONSerialization.data(withJSONObject: old), forKey: RawRequest(APIRequest.recommendations(), context: context).cacheKey)
+
+        let source = makeSource(music, store: store)
+        #expect(source.cachedState(for: .home)?.content?.cardTitles == ["Álbum 90"])
+        let states = await collect(source.states(for: .home)) { !$0.isRefreshing }
+        #expect(states.first?.isRefreshing == true && states.first?.content?.cardTitles == ["Álbum 90"])
+        #expect(states.last?.content?.cardTitles == ["Álbum 100"])
+    }
+
+    /// Los parámetros de Inicio no están documentados: si Apple los rechaza, se pide como en la 0.1. Un problema de
+    /// sesión o de red no se arregla así, y se dice.
+    @Test(arguments: [(400, true), (404, true), (401, false), (429, false), (500, false)])
+    func aRejectedHomeIsAskedForAsBefore(status: Int, isAskedAgain: Bool) async throws {
+        let store = LocalStore.inMemory()
+        try store.state.set(testContext, for: .apiContext)
+        let server = StubServer { url, _ in
+            if url.path == "/v1/me/storefront" { return .json(Sample.storefront) }
+            return url.query?.contains("name=listen-now") == true ? .init(status: status) : .json(Sample.home)
+        }
+        let access = makeAccess(server, store: store)
+        let source = LivePageSource(access: access, cache: store.responses, library: makeLibrary(store, access: access))
+        let last = await collect(source.states(for: .home)) { !$0.isRefreshing }.last
+        #expect((last?.content != nil) == isAskedAgain && (last?.errorMessage == nil) == isAskedAgain)
+        #expect(server.received.contains { $0.path == "/v1/me/recommendations" && $0.query?.contains("name=") != true } == isAskedAgain)
+    }
+
+    /// Una emisión con hora solo sale mientras dura, también desde lo guardado, y con la página a la vista no se pone.
+    @Test func whatIsNotOnAirIsNeitherShownNorPlayed() async throws {
+        let store = LocalStore.inMemory(), body = try fixture("me-home")
+        try store.state.set(testContext, for: .apiContext)
+        let server = StubServer { url, _ in url.path == "/v1/me/storefront" ? .json(Sample.storefront) : .init(body: body) }
+        let access = makeAccess(server, store: store)
+        func source(at time: String) throws -> LivePageSource {
+            let source = LivePageSource(access: access, cache: store.responses, library: makeLibrary(store, access: access)), date = try #require(APIDate.timestamp(time))
+            source.now = { date }
+            return source
+        }
+        func firstRow(_ source: LivePageSource) -> [MediaCard] {
+            if case .shelves(_, let shelves) = source.cachedState(for: .home)?.content { shelves.first?.items ?? [] } else { [] }
+        }
+        let during = try source(at: "2026-06-15T12:00:00Z")
+        _ = await collect(during.states(for: .home)) { !$0.isRefreshing && $0.content != nil }
+        let live = try #require(firstRow(during).first)
+        #expect(live.id == "ra.900" && live.isLive(at: during.now()))
+        #expect(await waitForCache(store, entries: 1))
+        for time in ["2026-06-15T07:59:00Z", "2026-06-15T18:01:00Z"] {
+            let other = try source(at: time), notices = other.libraryNotices()
+            #expect(!firstRow(other).isEmpty && !firstRow(other).contains { $0.airing != nil })
+            other.play(live)
+            #expect(await collect(notices) { _ in true }.map(\.message) == [Strings.text("error.offAir")])
+        }
+        #expect(!live.isPlayable, "ya pasó")
+    }
+
+    /// En un viaje o con el cambio de hora la petición es otra, pero lo guardado sigue valiendo.
+    @Test func theTimeZoneIsNotPartOfTheCacheKey() throws {
+        let context = APIContext(storefront: "es", language: "es-ES")
+        let zones = [TimeZone.gmt, try #require(TimeZone(identifier: "Asia/Tokyo"))]
+        #expect(Set(zones.map { APIRequest.home(timeZone: $0).cacheKey }).count == 2)
+        #expect(Set(zones.map { RawRequest(APIRequest.home(timeZone: $0), context: context).cacheKey }).count == 1)
+    }
+
+    /// La página sigue montada durante un viaje: el desfase es el de cuando se pide, no el de cuando se montó.
+    @Test func theTimeZoneIsTheOneOfTheMomentOfAsking() async throws {
+        let server = StubServer { _, _ in .json(Sample.page([])) }, zone = Shared(TimeZone.gmt)
+        let request = RawRequest(APIRequest.home(), context: testContext, timeZone: { zone.withLock { $0 } })
+        zone.withLock { $0 = TimeZone(secondsFromGMT: 9 * 3600)! }
+        _ = try await request.fetch(makeClient(server))
+        let asked = try #require(server.received.first.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems })
+        #expect(asked.first { $0.name == "timezone" }?.value == "+09:00")
+    }
+
+    /// La 0.1 guardaba «Ver todo» con el desfase horario en la clave.
+    @Test func whatTheFirstVersionSavedOfASeeAllIsStillShown() async throws {
+        let music = FakeAppleMusic(), store = try LocalStore.temporary()
+        try store.state.set(testContext, for: .apiContext)
+        let request = APIRequest.recommendationSeeAll(id: "rec-2")
+        let old = Sample.page([Sample.recommendation("rec-2", title: "Recently Played", contents: [Sample.album("90", library: false)])])
+        try await store.responses.store(Sample.data(old), forKey: request.resolved(storefront: "es", language: "en-GB").cacheKey)
+        let source = makeSource(music, store: store)
+        #expect(source.cachedState(for: ShelfSource.recommendation(id: "rec-2").route(title: "Recently Played"))?.content?.cardTitles == ["Álbum 90"])
+    }
+
     @Test func staleCacheIsShownAtOnceAndReplacedWhenTheNetworkAnswers() async throws {
         let music = FakeAppleMusic()
         let store = try LocalStore.temporary()

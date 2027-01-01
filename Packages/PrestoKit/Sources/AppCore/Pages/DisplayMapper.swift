@@ -22,8 +22,15 @@ enum DisplayMapper {
         MotionSource(.playlist, catalogID: playlist.type.isLibrary ? playlist.catalog?.data.first?.id ?? playlist.playParams?.globalId : playlist.id)
     }
 
-    /// Tarjeta de un recurso. `nil` para lo que no se sabe pintar.
+    /// Tarjeta de un recurso. `nil` para lo que no se sabe pintar y para lo del catálogo que no llevaría a ningún
+    /// sitio: un videoclip que no se puede ver, una emisora sin permiso para sonar… Lo de la biblioteca es del
+    /// usuario y sale siempre.
     static func card(_ resource: Resource) -> MediaCard? {
+        guard let card = anyCard(resource) else { return nil }
+        return card.route != nil || card.playable != nil || resource.type.isLibrary ? card : nil
+    }
+
+    private static func anyCard(_ resource: Resource) -> MediaCard? {
         switch resource {
         case .album(let album):
             guard !album.isReference else { return nil }
@@ -32,8 +39,9 @@ enum DisplayMapper {
             guard !playlist.isReference else { return nil }
             return MediaCard(id: playlist.id, title: playlist.name, subtitle: (playlist.curatorName ?? playlist.catalog?.data.first?.curatorName)?.nilIfEmpty, artwork: artwork(playlist.artwork), route: .playlist(id: playlist.id, library: playlist.type.isLibrary), motion: motion(playlist))
         case .station(let station):
-            guard !station.isReference else { return nil }
-            return MediaCard(id: station.id, title: station.name, subtitle: subtitle(of: station), artwork: artwork(station.artwork), isExplicit: station.contentRating == .explicit, route: .station(id: station.id), playable: .station(id: station.id, isLive: station.playback == .live))
+            // Las que emiten vídeo tampoco: el motor pone emisoras de audio, y con estas no consta que funcione.
+            guard !station.isReference, station.playParams != nil, !station.isVideo else { return nil }
+            return MediaCard(id: station.id, title: station.name, subtitle: subtitle(of: station), artwork: artwork(station.artwork), isExplicit: station.contentRating == .explicit, route: .station(id: station.id), playable: .station(id: station.id, isLive: station.playback == .live), airing: station.airing)
         case .artist(let artist):
             guard !artist.isReference else { return nil }
             return MediaCard(id: artist.id, title: artist.name, artwork: artwork(artist.artwork ?? artist.catalog?.data.first?.artwork), shape: .circle, route: .artist(id: artist.id, library: artist.type.isLibrary))
@@ -49,6 +57,13 @@ enum DisplayMapper {
             // Solo los de Apple tienen página propia.
             let route = curator.type == .appleCurators ? ShelfSource.curator(id: curator.id).route(title: title) : nil
             return MediaCard(id: curator.id, title: title, artwork: artwork(curator.artwork), route: route)
+        case .editorialItem(let item):
+            // Los que solo se abren en el navegador, como la web de Replay, no salen.
+            // Sin nombre no se sabe adónde lleva, ni hay qué leer con VoiceOver.
+            guard !item.name.isEmpty else { return nil }
+            return item.link.flatMap { ShelfSource($0.destination) }.map {
+                MediaCard(id: item.id, title: item.name, artwork: artwork(item.artwork), route: $0.route(title: item.name))
+            }
         case .playlistFolder, .recommendation, .unknown:
             return nil
         }
@@ -86,36 +101,73 @@ enum DisplayMapper {
 
     // MARK: Páginas
 
-    /// Inicio: una fila por recomendación. Las que llegan vacías no se pintan.
-    static func home(_ recommendations: [Recommendation], title: String) -> PageContent {
-        let shelves = recommendations.compactMap { recommendation -> Shelf? in
-            let isLarge = recommendation.displayKind == "MusicNotesHeroShelf"
-            let items = (recommendation.contents?.data ?? []).compactMap(isLarge ? largeCard : card)
+    /// Inicio: una fila por recomendación, en el orden de Apple. Las que llegan vacías no se pintan.
+    ///
+    /// - Parameter concerts: la fila de Conciertos, que se pide aparte. Va donde Apple deja su hueco.
+    static func home(_ recommendations: [Recommendation], concerts: Shelf? = nil, title: String) -> PageContent {
+        var shelves = recommendations.compactMap { recommendation -> Shelf? in
+            if recommendation.isConcertRow { return concerts }
+            let items = (recommendation.contents?.data ?? []).compactMap { card($0, in: recommendation) }
             guard !items.isEmpty else { return nil }
-            let shelfTitle = recommendation.title ?? ""
+            // La fila de una sola cosa no tiene título: Apple pone la frase de su tarjeta, «Exclusive DJ Mix».
+            let tagline = recommendation.isSingleHighlight ? recommendation.placements[items[0].id]?.card?.notes?.tagline : nil
+            let shelfTitle = recommendation.title ?? tagline ?? ""
             return Shelf(
                 id: recommendation.id,
                 title: shelfTitle,
-                style: isLarge ? .largeCards : .cards,
+                style: recommendation.isHighlighted ? .largeCards : .cards,
                 items: items,
                 seeAll: recommendation.hasSeeAll ? ShelfSource.recommendation(id: recommendation.id).route(title: shelfTitle) : nil
             )
         }
+        // Sin hueco, al final: no hay otro sitio que sea suyo.
+        if let concerts, !recommendations.contains(where: \.isConcertRow) { shelves.append(concerts) }
         return .shelves(title: title, shelves)
     }
 
-    /// Tarjeta destacada de Inicio, con su antetítulo, como en Música.
-    ///
-    /// Apple no manda ese texto en lo que se le pide: se pone el que se sabe por lo que es. Un mix o una emisora
-    /// hechos para el usuario lo dicen, y las demás emisoras dicen que lo son. De lo demás (un álbum, una
-    /// playlist de Apple) no se sabe por qué está ahí, y no se inventa.
-    private static func largeCard(_ resource: Resource) -> MediaCard? {
+    private static func card(_ resource: Resource, in row: Recommendation) -> MediaCard? {
+        if row.isHighlighted { return largeCard(resource, in: row) }
         guard var card = card(resource) else { return nil }
-        card.badge = switch resource {
-        case .playlist(let playlist) where playlist.playlistType == "personal-mix": Strings.text("page.madeForYou")
-        case .station(let station): Strings.text(station.isPersonal ? "page.madeForYou" : "kind.station")
-        default: nil
+        // Entre álbumes y playlists, una emisora con el nombre de un artista no se distingue de él.
+        if row.kind == "recently-played", case .station = resource, card.subtitle == nil { card.subtitle = Strings.text("card.radioStation") }
+        return card
+    }
+
+    /// Lo que se puede poner a esa hora: sin las emisiones que ya han acabado o que no han empezado. Se mira cada vez
+    /// que se enseña la página, porque la guardada puede ser de antes o de después.
+    static func onAir(_ content: PageContent, at date: Date) -> PageContent {
+        guard case .shelves(let title, let shelves) = content, shelves.contains(where: { $0.items.contains { $0.isOffAir(at: date) } }) else { return content }
+        return .shelves(title: title, shelves.compactMap { shelf in
+            var shelf = shelf
+            shelf.items.removeAll { $0.isOffAir(at: date) }
+            return shelf.items.isEmpty ? nil : shelf
+        })
+    }
+
+    /// Tarjeta destacada de Inicio, con las reglas del cliente web de Apple:
+    /// - el antetítulo es el motivo que manda Apple con cada cosa, y solo en las filas que lo piden;
+    /// - un mix personal, un Replay o una lista de éxitos enseña sus artistas en vez de su nombre;
+    /// - si Apple ha hecho una imagen vertical para la tarjeta, va esa.
+    private static func largeCard(_ resource: Resource, in row: Recommendation) -> MediaCard? {
+        guard var card = card(resource) else { return nil }
+        let placement = row.placements[resource.id]
+        if row.showsReasons { card.badge = placement?.reason }
+        switch resource {
+        case .playlist(let playlist):
+            // Lo guardado por una versión anterior no trae los artistas: sin ellos se queda el nombre.
+            if playlist.isChart || ["personal-mix", "replay"].contains(playlist.playlistType), let artists = playlist.artistNames {
+                card.subtitle = artists
+                card.showsTitle = false
+            } else {
+                card.subtitle = plainText(playlist.editorialNotes?.short) ?? card.subtitle
+            }
+        case .station(let station):
+            card.subtitle = plainText(station.editorialNotes?.short) ?? station.stationProviderName
+        default:
+            break
         }
+        if row.isSingleHighlight { card.subtitle = plainText(placement?.card?.notes?.short) ?? card.subtitle }
+        card.artwork = artwork(placement?.card?.artwork) ?? card.artwork
         return card
     }
 
@@ -191,7 +243,7 @@ enum DisplayMapper {
     /// Un fijado en la barra lateral. Como en la web de Apple Music, una canción o un vídeo llevan a su
     /// álbum; sin álbum no hay adónde ir y no salen.
     static func pin(_ resource: Resource) -> SidebarPin? {
-        guard let card = card(resource) else { return nil }
+        guard let card = anyCard(resource) else { return nil }
         let album: Album? = switch resource {
         case .song(let song): song.albums?.data.first
         case .musicVideo(let video): video.albums?.data.first

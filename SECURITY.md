@@ -22,6 +22,8 @@ Only the latest release and the `main` branch get fixes. There are no fixes for 
 ## In scope
 
 - Your account's token or your data being written where they should not be, shown in logs, or sent anywhere other than Apple.
+- Your location being read without the switch in Settings, sent with more detail than the area described in the README, or shown in
+  logs, in the performance panel or in the keys of the cache.
 - Presto changing your library or account without you asking.
 - Content from the network (API responses, lyrics, images, the music video page) making Presto run code, read or write files, or
   act on your account.
@@ -36,7 +38,7 @@ Only the latest release and the `main` branch get fixes. There are no fixes for 
 - Attacks that need someone who already controls your Mac or your user account.
 
 Known limits, so that nobody has to report them: Presto does not run in the App Sandbox and does not encrypt the files it keeps on
-your Mac. The app that is published is signed with the hardened runtime, but without a developer certificate. Proposals to improve this are welcome as ordinary issues.
+your Mac. The app that is published is signed with the hardened runtime, but without a developer certificate. Its only entitlement is the one macOS asks for to use your location. Proposals to improve this are welcome as ordinary issues.
 
 ## En español
 
@@ -51,6 +53,8 @@ en español.
 **Qué entra:**
 
 - Que el token de tu cuenta o tus datos se escriban donde no deben, salgan en los registros o se envíen a alguien que no sea Apple.
+- Que se lea tu ubicación sin el interruptor de Ajustes, que se envíe con más detalle que la zona que cuenta el README, o que
+  salga en los registros, en el panel de rendimiento o en las claves de la caché.
 - Que Presto cambie tu biblioteca o tu cuenta sin que lo pidas.
 - Que un contenido llegado de la red (respuestas de la API, letras, imágenes, la página del videoclip) consiga que Presto
   ejecute código, lea o escriba archivos o actúe sobre tu cuenta.
@@ -66,4 +70,4 @@ en español.
 - Los ataques que necesitan que alguien ya controle tu Mac o tu cuenta de usuario.
 
 **Límites conocidos**, para que nadie tenga que avisar de ellos: Presto no usa App Sandbox y no cifra los archivos que
-guarda en tu Mac. La app que se publica se firma con el *hardened runtime*, pero sin certificado de desarrollador. Las propuestas para mejorarlo son bienvenidas como incidencias normales.
+guarda en tu Mac. La app que se publica se firma con el *hardened runtime*, pero sin certificado de desarrollador. Su único permiso especial (*entitlement*) es el que pide macOS para usar la ubicación. Las propuestas para mejorarlo son bienvenidas como incidencias normales.

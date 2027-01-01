@@ -21,6 +21,7 @@ struct SettingsView: View {
             }
             // Oculta del todo si el reproductor del sistema no tiene la función.
             if model.crossfade.isAvailable { PlaybackSection(crossfade: model.crossfade) }
+            if let concerts = model.concerts { ConcertsSection(location: concerts) }
             Section {
                 SwitchRow(title: .libraryEditing, setting: model.libraryEditing)
             } header: {
@@ -38,14 +39,14 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .scrollBounceBehavior(.basedOnSize)
         .frame(width: Self.width(textScale: textScale))
-        .frame(minHeight: 320, idealHeight: Self.idealHeight(hasCrossfade: model.crossfade.isAvailable), maxHeight: .infinity)
+        .frame(minHeight: 320, idealHeight: Self.idealHeight(hasCrossfade: model.crossfade.isAvailable, hasConcerts: model.concerts != nil), maxHeight: .infinity)
     }
 
     /// Crece la mitad que el texto: las etiquetas largas pasan a otra línea.
     static func width(textScale: CGFloat) -> CGFloat { (500 * (1 + (textScale - 1) / 2)).rounded() }
     /// Cabe entera al 100 %, con la sección del fundido o sin ella. Ampliada se desplaza: en un portátil no
     /// cabría una ventana más alta.
-    static func idealHeight(hasCrossfade: Bool) -> CGFloat { hasCrossfade ? 900 : 740 }
+    static func idealHeight(hasCrossfade: Bool, hasConcerts: Bool = false) -> CGFloat { (hasCrossfade ? 900 : 740) + (hasConcerts ? 190 : 0) }
     /// Con cuánto se abre la ventana en una pantalla con ese alto libre. El sistema no la acorta solo: la
     /// abriría con el final por debajo del borde y, como cabe entera en la ventana, sin desplazamiento.
     static func openingSize(ideal: CGSize, displayHeight: CGFloat) -> CGSize { CGSize(width: ideal.width, height: min(ideal.height, displayHeight)) }
@@ -53,19 +54,19 @@ struct SettingsView: View {
 
 /// Los textos de un formulario no crecen solos: cada uno lleva su estilo del sistema, ampliado. En un botón
 /// tiene que ir dentro: el estilo del sistema no hace caso de la letra puesta por fuera.
-private struct SettingsLabel: View {
+struct SettingsLabel: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View { Text(verbatim: text).prestoFont(.body).fixedSize(horizontal: false, vertical: true) }
 }
 
-private struct SettingsHeader: View {
+struct SettingsHeader: View {
     let title: L10n
     init(_ title: L10n) { self.title = title }
     var body: some View { Text(verbatim: title.text).prestoFont(.headline).accessibilityAddTraits(.isHeader) }
 }
 
-private struct SettingsFooter: View {
+struct SettingsFooter: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View {
@@ -74,7 +75,7 @@ private struct SettingsFooter: View {
     }
 }
 
-private struct SettingsToggle: View {
+struct SettingsToggle: View {
     let title: L10n
     /// Por qué no se puede cambiar, si no se puede.
     var reason: String?

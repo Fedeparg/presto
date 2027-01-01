@@ -1,0 +1,14 @@
+{"data": [{
+  "id": "ce.00000001", "type": "concerts",
+  "attributes": {
+    "name": "Ana Ruiz @ Sala Farola", "startISODateTime": "2027-01-10T19:00:00Z", "endISODateTime": "2027-01-10T23:00:00Z", "timezone": "Asia/Tokyo",
+    "url": "https://music.apple.com/es/concerts/ce.00000001",
+    "eventDataProviders": [{"name": "Agenda Ejemplo", "url": "https://example.com/e/1"}],
+    "tickets": [
+      {"url": "https://example.com/entradas", "vendor": "Entradas Ejemplo"}, {"url": "http://example.com/sin-cifrar", "vendor": "Taquilla Insegura"},
+      {"url": "file:///etc/hosts", "vendor": "Archivo"}, {"vendor": "Sin enlace"}, {"url": "https://example.org/otra"}
+    ]},
+  "relationships": {
+    "artists": {"data": [{"id": "9001", "type": "artists", "attributes": {"name": "Ana Ruiz", "artwork": {"url": "https://example.com/{w}x{h}bb.jpg", "width": 800, "height": 800, "bgColor": "203040"}}}]},
+    "venues": {"data": [{"id": "evu.1", "type": "venues", "attributes": {"name": "Sala Farola", "structuredAddress": {"address": "Calle del Faro, 12", "city": "Puerto Claro", "country": "Costa Inventada", "postCode": null, "region": null}}}]}}
+}]}

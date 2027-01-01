@@ -22,7 +22,7 @@ struct PageSkeletonView: View {
         case .libraryArtists: .artistList
         case .libraryMusicVideos: .grid(.wide)
         case .librarySongs: .tracks
-        case .album, .playlist: .detail
+        case .album, .playlist, .concert: .detail
         }
     }
 
@@ -276,6 +276,24 @@ private struct SkeletonCard: View {
     }
 }
 
+/// Las tarjetas de una fila que aún no ha llegado, con la altura que va a tener.
+struct SkeletonRow: View {
+    let size: CGSize
+    let spacing: CGFloat
+    let count: Int
+
+    var body: some View {
+        HStack(alignment: .top, spacing: spacing) {
+            ForEach(0..<count, id: \.self) { _ in SkeletonCard(side: size.width, shape: .square) }
+        }
+        .fixedSize(horizontal: true, vertical: false)
+        .frame(minWidth: 0, maxWidth: .infinity, minHeight: size.height, maxHeight: size.height, alignment: .topLeading)
+        .clipped()
+        .accessibilityElement()
+        .accessibilityLabel(L10n.loading.text)
+    }
+}
+
 private struct SkeletonBlock: View {
     let width: CGFloat
     let height: CGFloat
@@ -310,7 +328,7 @@ extension Route {
         case .pins: L10n.pins.text
         case .libraryMusicVideos: L10n.musicVideos.text
         case .madeForYou: L10n.madeForYou.text
-        case .album, .playlist, .artist, .station: nil
+        case .album, .playlist, .artist, .station, .concert: nil
         }
     }
 }

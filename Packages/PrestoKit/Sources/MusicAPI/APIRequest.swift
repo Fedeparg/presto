@@ -74,6 +74,11 @@ public struct APIRequest<Response: Decodable & Sendable>: Hashable, Sendable {
         return Self(path: path, normalizing: all)
     }
 
+    /// Copia con el desfase horario de esa fecha, si la petición lleva uno.
+    public func updatingTimeZone(_ timeZone: TimeZone = .current, date: Date = Date()) -> Self {
+        self["timezone"] == nil ? self : setting("timezone", to: APIParameter.offset(of: timeZone, at: date))
+    }
+
     /// Copia que empieza en otro elemento. Con `Page.total` permite pedir varias páginas a la vez.
     public func at(offset: Int) -> Self { setting("offset", to: String(offset)) }
 
@@ -88,7 +93,8 @@ public struct APIRequest<Response: Decodable & Sendable>: Hashable, Sendable {
     /// Petición de la página siguiente a partir del `next` de la respuesta.
     ///
     /// Apple no repite en `next` parámetros como `limit`, `include`, `fields` o `platform`; sin
-    /// reponerlos, la segunda página llegaría con otro tamaño, sin relaciones y con todos los campos.
+    /// reponerlos, la segunda página llegaría con otro tamaño, sin relaciones y con todos los campos. En Inicio, sin
+    /// `name` y `timezone` sería además la de la portada antigua.
     public func following(_ next: String?) -> Self? {
         guard let next, let base = Self(relativeURL: next) else { return nil }
         var all = base.dictionary
@@ -145,11 +151,17 @@ public struct APIParameter: Hashable, Sendable {
     public let name: String
     public let value: String
 
+    /// Desfase horario como lo quiere Apple: `+01:00`.
+    static func offset(of timeZone: TimeZone, at date: Date) -> String {
+        let seconds = timeZone.secondsFromGMT(for: date), minutes = abs(seconds) / 60
+        return (seconds < 0 ? "-" : "+") + String(format: "%02d:%02d", minutes / 60, minutes % 60)
+    }
+
     /// Nombre sin lo que va entre corchetes: `include[songs]` → `include`.
     private static func base(_ name: String) -> Substring { name.prefix { $0 != "[" } }
 
     var isInheritedByNextPage: Bool {
-        ["limit", "include", "extend", "fields", "filter", "omit", "sort", "format", "art", "l", "platform"].contains(Self.base(name))
+        ["limit", "include", "extend", "fields", "filter", "omit", "sort", "format", "art", "l", "platform", "name", "timezone", "types", "meta"].contains(Self.base(name))
     }
 
     /// Lo que también vale para una lista que cuelga del recurso pedido: qué campos se quieren de
