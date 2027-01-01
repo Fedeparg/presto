@@ -45,6 +45,9 @@ public final class PlayerCoordinator {
     private var lastQueue: PlaybackQueue?
     /// Hay una tarjeta cargándose: la barra enseña su nombre hasta que llegan sus canciones.
     private var isShowingCard = false
+    /// La canción de la barra, si al reanudarla hay que cargarla: no ha llegado a sonar, se ha acabado la lista o ha
+    /// fallado. Sin esto la posición avanzaba en silencio y volvía atrás al sonar.
+    private var unheard: String?
     /// Las canciones de esa tarjeta, que se están pidiendo: al llegar, suenan. La cancela cualquier orden que
     /// cambie lo que suena, venga de una página, de la barra, de la cola o de un vídeo.
     var cardTask: Task<Void, Never>?
@@ -465,6 +468,7 @@ public final class PlayerCoordinator {
         } else {
             shown.positionDate = now
             shown.isPlaying = true
+            shown.isLoading = unheard == shown.id
             bar.nowPlaying = shown
             engine.resume()
         }
@@ -696,11 +700,13 @@ public final class PlayerCoordinator {
             now.isPlaying = true
             // En la misma canción (reanudar, saltar dentro de ella) no se enseña «cargando»:
             // son unas decenas de milisegundos y solo parpadearía.
-            now.isLoading = shown?.isLoading ?? true
+            if shown?.isLoading ?? true { unheard = now.id }
+            now.isLoading = unheard == now.id
             now.position = shown?.elapsed(at: date) ?? engine.position
             now.positionDate = date
             if let shown, shown.isPlaying { (now.position, now.positionDate) = (shown.position, shown.positionDate) }
         case .playing:
+            unheard = nil
             now.isPlaying = true
             if let shown, shown.isPlaying, !shown.isLoading, lastStatus == .playing {
                 (now.position, now.positionDate) = (shown.position, shown.positionDate)
@@ -711,7 +717,11 @@ public final class PlayerCoordinator {
             }
         case .paused, .stopped:
             now.isPlaying = false
-            if let shown {
+            // Con la lista acabada o tras un fallo, el motor pone una cola nueva al reanudar: hay que cargarla otra vez,
+            // aunque sea la misma canción.
+            if shown == nil || engine.status == .stopped || engine.lastError != nil { unheard = now.id }
+            // Recién acabada la lista se enseña la primera, desde el principio. Si solo hay una, es la que ya estaba.
+            if let shown, engine.status != .stopped || lastStatus == .stopped {
                 let wasRunning = shown.isPlaying && !shown.isLoading
                 now.position = wasRunning ? shown.elapsed(at: date) : shown.position
                 now.positionDate = wasRunning ? date : shown.positionDate
