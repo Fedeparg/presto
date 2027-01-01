@@ -26,7 +26,7 @@ struct ArtistPage: View {
                         if let highlights = header.highlights {
                             ArtistHighlightsView(highlights: highlights, page: page) { reader.scrollTo(ArtistHighlightsView.songsID) }
                         }
-                        ForEach(uniqueItems(shelves)) { ShelfView(shelf: $0.value, page: page) }
+                        ForEach(uniqueItems(shelves)) { ShelfView(shelf: $0.value, page: page).preparesNext(after: $0.index, in: shelves) }
                     }
                     // La foto empieza en el borde de la ventana, por debajo de la barra de herramientas.
                     .padding(.top, header.artwork == nil ? 0 : -proxy.safeAreaInsets.top)

@@ -155,7 +155,7 @@ struct ShelvesPage: View {
         PageScrollView(page: page) {
             LazyVStack(alignment: .leading, spacing: 26) {
                 PageTitle(title: title).padding(.bottom, -6)
-                ForEach(uniqueItems(shelves)) { ShelfView(shelf: $0.value, page: page) }
+                ForEach(uniqueItems(shelves)) { ShelfView(shelf: $0.value, page: page).preparesNext(after: $0.index, in: shelves) }
                 if shelves.isEmpty { EmptyListNotice(page: page) }
             }
         }
@@ -177,7 +177,7 @@ struct GridPage: View {
             PageScrollView(page: page) {
                 VStack(alignment: .leading, spacing: 18) {
                     PageTitle(title: title).id(ListTop.id)
-                    CardGrid(items: items, columns: layout.columns, spacing: layout.gridSpacing, place: place) { item in
+                    CardGrid(items: items, columns: layout.columns, spacing: layout.gridSpacing, place: place, upcoming: CaptionPainter.shared.prepare) { item in
                         GridCard(card: item.value, side: layout.cardSide)
                             .focused($focusedItem, equals: item.id)
                             .modifier(CardFavoriteLoad(card: item.value, index: item.index, cards: cards))
