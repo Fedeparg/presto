@@ -35,8 +35,8 @@ enum LyricsTuning {
     static let fadeStart = 0.5
     static let fadeEnd = 0.06
 
-    /// Lo que se ve el verso que suena en el panel. En claro, el negro de Música no llega a serlo.
-    static func brightest(_ scheme: ColorScheme) -> Double { scheme == .light ? 0.75 : 1 }
+    /// Lo que se ve el verso que suena en el panel. En Música no llega a negro ni a blanco.
+    static func brightest(_ scheme: ColorScheme) -> Double { scheme == .light ? 0.75 : 0.92 }
 
     /// `nil`, sin desvanecido.
     static func fade(from brightest: Double?) -> [Gradient.Stop] {

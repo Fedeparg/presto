@@ -81,7 +81,10 @@ final class SungPictureView: NSView {
     }
 
     private func add(_ content: some View, environment: EnvironmentValues, mask: CALayer, behind: CALayer? = nil) {
-        let host = NSHostingView(rootView: content.fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).environment(\.self, environment).accessibilityHidden(true))
+        // Sobre el cristal del panel el texto va a plena tinta, y aquí dentro, en otra vista, se quedaba en el 85 %: el verso
+        // que suena salía más apagado que los demás.
+        let ink: AnyShapeStyle = environment.isLyricsPanel ? AnyShapeStyle(environment.colorScheme == .dark ? Color.white : .black) : AnyShapeStyle(.primary)
+        let host = NSHostingView(rootView: content.foregroundStyle(ink).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).environment(\.self, environment).accessibilityHidden(true))
         host.sizingOptions = []
         host.wantsLayer = true
         host.frame = bounds
