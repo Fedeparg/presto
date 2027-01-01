@@ -635,6 +635,37 @@ struct PlayerEngineTests {
         #expect(engine.position >= place && engine.position < place + 4)
     }
 
+    /// Con la duda sin resolver, lo que diga el sistema puede ser de la canción de antes: ni se enseña que suena, ni que se
+    /// calle es que alguien haya pausado, aunque la cuenta tarde en contestar.
+    @Test func enLaEsperaLoDeAntesNoCuenta() async {
+        engine.play(tracks("AB"))
+        await settle(3000)
+        backend.clearLog()
+        backend.staleTime = .milliseconds(400)
+        backend.problemDelay = .milliseconds(1400)
+        backend.mismatches = 1
+        engine.play(tracks("CD"))
+        await clock.advance(milliseconds: 1300)
+        #expect(engine.status == .loading && queuesSent == 1)
+        await clock.advance(milliseconds: 2000)
+        #expect(engine.status == .playing && engine.failureCount == 0 && backend.isPlaying && queuesSent == 2)
+    }
+
+    /// Un adelanto corto del reloj tampoco es que suene.
+    @Test func enLaEsperaUnAdelantoDelRelojNoEsQueSuene() async {
+        engine.play(tracks("AB"))
+        await settle(3000)
+        backend.staleTime = .seconds(600)
+        backend.mismatches = 1
+        engine.play(tracks("CD"))
+        await clock.advance(milliseconds: 100)
+        backend.externalPlay()
+        await clock.advance(milliseconds: 300)
+        #expect(engine.status == .loading && engine.position == 0)
+        await clock.advance(milliseconds: 2000)
+        #expect(engine.status == .playing && engine.failureCount == 0)
+    }
+
     /// Lo mismo con una que se carga en pausa.
     @Test(arguments: [true, false]) func enPausaTambienSePideOtraVez(isStarted: Bool) async {
         engine.play(tracks("ABCDEFGH"))
