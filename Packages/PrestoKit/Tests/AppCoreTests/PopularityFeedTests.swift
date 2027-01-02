@@ -224,6 +224,31 @@ struct PopularityFeedTests {
         #expect(app.asked == 1)
     }
 
+    /// The page is read again while Apple answers: the dots go in the rows there are now.
+    @Test func aSongAddedBeforeTheAnswerGetsItsDotToo() async throws {
+        let gate = Gate()
+        let app = try await App(songs: [song("i.1", "91", number: 1)]) { _ in var reply = answer(); reply.gate = gate; return reply }
+        app.open()
+        #expect(await eventuallyOnMain { app.asked == 1 })
+        try await app.save([song("i.4", "94", number: 4)])
+        app.service.onChange?([.songs])
+        #expect(await eventuallyOnMain { app.rows.count == 2 })
+        gate.open()
+        #expect(await eventuallyOnMain { app.dots == ["i.1", "i.4"] })
+    }
+
+    /// The page keeps what it read when it was opened for the first time.
+    @Test func goingBackToThePageDoesNotBringTheOldOnesBack() async throws {
+        let store = LocalStore.inMemory()
+        try await store.responses.store(Data(#"["92"]"#.utf8), forKey: key, fetchedAt: Date(timeIntervalSinceNow: -8 * 86400))
+        let app = try await App(store: store) { _ in answer() }
+        app.open()
+        #expect(await eventuallyOnMain { app.dots == ["i.1", "i.3"] })
+        await app.leave()
+        app.open()
+        #expect(app.dots == ["i.1", "i.3"])
+    }
+
     /// The answer does not touch what is on screen by then, and serves for the next time.
     @Test func leavingBeforeTheAnswerKeepsItForTheNextTime() async throws {
         let gate = Gate()
@@ -262,6 +287,19 @@ struct PopularityFeedTests {
         #expect(await app.isSaved())
         await app.leave()
         await app.service.willForgetAccount?(change)
+        #expect(try app.store.responses.response(forKey: key) == nil)
+    }
+
+    /// What was asked before erasing is not kept after it, even if nobody has cancelled it yet.
+    @Test func anAnswerThatArrivesBetweenTheErasingAndTheResetIsNotKept() async throws {
+        let gate = Gate()
+        let app = try await App { _ in var reply = answer(); reply.gate = gate; return reply }
+        app.open()
+        #expect(await eventuallyOnMain { app.asked == 1 })
+        await app.service.willForgetAccount?(.another)
+        gate.open()
+        #expect(await eventuallyOnMain { !app.dots.isEmpty }, "it has arrived")
+        await drain()
         #expect(try app.store.responses.response(forKey: key) == nil)
     }
 
