@@ -134,11 +134,22 @@ public struct UpdateInstaller: Sendable {
 
     static func version(of app: URL) -> AppVersion? { (info(of: app)?["CFBundleShortVersionString"] as? String).flatMap({ AppVersion($0) }) }
 
+    /// Made for the processor this one is running on. The signature is just as good in one that macOS could not open.
+    private static func runsHere(_ app: URL) -> Bool {
+#if arch(arm64)
+        let needed = NSBundleExecutableArchitectureARM64
+#else
+        let needed = NSBundleExecutableArchitectureX86_64
+#endif
+        return (CFBundleCopyExecutableArchitecturesForURL(app as CFURL) as? [Int])?.contains(needed) == true
+    }
+
     /// The app is the one announced, newer than the installed one, able to run here and with its own signature intact.
     private static func check(_ new: URL, _ manifest: UpdateManifest, replacing app: InstalledApp) throws {
         guard let info = info(of: new), let version = version(of: new), info["CFBundleIdentifier"] as? String == app.identifier,
               version == AppVersion(manifest.version) else { throw UpdateError.badContents }
         guard version > app.version else { throw UpdateError.notNewer }
+        guard runsHere(new) else { throw UpdateError.badContents }
         try UpdateClient.requireSystem(info["LSMinimumSystemVersion"] as? String ?? manifest.minimumSystemVersion)
         var code: SecStaticCode?
         let flags = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSCheckNestedCode | kSecCSStrictValidate)

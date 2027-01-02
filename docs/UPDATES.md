@@ -45,7 +45,7 @@ again.
 4. A line appears in the sidebar, above the account. It opens the Software Update window, with the notes and three choices: skip this version,
    install when quitting, or install and reopen. If something is playing, the window says that reopening will stop it, and the default button becomes the other one.
 5. Once chosen, the zip is downloaded, compared with what was signed, unzipped in a temporary folder and checked: one app, with our
-   identifier, the announced version, newer than this one, and with its code signature intact. This first time it is a rehearsal, so that whatever is wrong is said
+   identifier, the announced version, newer than this one, made for this processor, and with its code signature intact. This first time it is a rehearsal, so that whatever is wrong is said
    while the user is still there.
 6. When Presto quits, and after saving everything, it is unzipped and checked again, and the two apps swap places.
 
@@ -58,7 +58,7 @@ It is only done while quitting because an open app keeps reading texts and image
 
 | | What happens |
 | --- | --- |
-| Wrong signature, changed or cut zip, another app inside, older version | It is rejected and deleted. The window says why |
+| Wrong signature, changed or cut zip, another app inside, older version, another processor | It is rejected, and what had been downloaded is deleted. The window says why. In the automatic check it is only written in the system log |
 | Old release published again under a new tag | Rejected: the version is part of what is signed |
 | No network, or GitHub's limit (60 requests an hour per address) | In the automatic check, nothing is said. If the user asked, it is explained |
 | The user cannot write in the app's folder, or the disk is not APFS | It is said before downloading, with a button to the download page |

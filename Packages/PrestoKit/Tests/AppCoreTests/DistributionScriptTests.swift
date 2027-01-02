@@ -205,7 +205,7 @@ struct DistributionScriptTests {
 @Suite("Comprobación de la app que se publica", .serialized)
 struct PublicationCheckTests {
     enum Defect: String, CaseIterable, CustomTestStringConvertible {
-        case longName, shortName, personalPath, pathInAResource, noRuntime, debuggable, foreignCode, noLocation, brokenSignature, plainConnections, localServer
+        case longName, shortName, personalPath, pathInAResource, noRuntime, debuggable, foreignCode, noLocation, brokenSignature, plainConnections, localServer, otherProcessor
 
         var testDescription: String { rawValue }
         /// Lo que tiene que decir el guion.
@@ -222,6 +222,7 @@ struct PublicationCheckTests {
             case .brokenSignature: "la firma no vale"
             case .plainConnections: "NSAppTransportSecurity"
             case .localServer: "a server of this Mac"
+            case .otherProcessor: "only for: x86_64"
             }
         }
         var code: String {
@@ -258,7 +259,7 @@ struct PublicationCheckTests {
 
         let source = root.appending(path: "main.c")
         try Data("\(defect?.code ?? "")\nint main(void) { return 0; }\n".utf8).write(to: source)
-        let compiled = try await runTool("/usr/bin/xcrun", ["clang", "-O1", source.path, "-o", binary.path])
+        let compiled = try await runTool("/usr/bin/xcrun", ["clang", "-O1", "-arch", defect == .otherProcessor ? "x86_64" : "arm64", source.path, "-o", binary.path])
         try #require(compiled.status == 0, "\(compiled.output)")
 
         var options = ["--force", "--sign", "-"]

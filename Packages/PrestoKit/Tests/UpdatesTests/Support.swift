@@ -55,10 +55,10 @@ final class Workshop: Sendable {
         try? FileManager.default.removeItem(at: root)
     }
 
-    func makeApp(_ version: String, at app: URL, identifier: String = identifier, key: String? = nil) async throws {
+    func makeApp(_ version: String, at app: URL, identifier: String = identifier, key: String? = nil, program: URL = builtProgram("UpdateTestApp")) async throws {
         let files = FileManager.default, binary = app.appending(path: "Contents/MacOS/Presto"), resources = app.appending(path: "Contents/Resources")
         for folder in [binary.deletingLastPathComponent(), resources] { try files.createDirectory(at: folder, withIntermediateDirectories: true) }
-        try files.copyItem(at: builtProgram("UpdateTestApp"), to: binary)
+        try files.copyItem(at: program, to: binary)
         let info: [String: Any] = [
             "CFBundleIdentifier": identifier, "CFBundleExecutable": "Presto", "CFBundlePackageType": "APPL", "CFBundleShortVersionString": version, "LSMinimumSystemVersion": "26.0",
             // No window, no Dock icon and never in front.
@@ -82,9 +82,9 @@ final class Workshop: Sendable {
         var version: String
     }
 
-    func release(_ version: String, appVersion: String? = nil, identifier: String = identifier) async throws -> Release {
+    func release(_ version: String, appVersion: String? = nil, identifier: String = identifier, program: URL = builtProgram("UpdateTestApp")) async throws -> Release {
         let folder = root.appending(path: "Build-\(UUID().uuidString)"), app = folder.appending(path: "Presto.app"), zip = folder.appending(path: "Presto-\(version).zip")
-        try await makeApp(appVersion ?? version, at: app, identifier: identifier)
+        try await makeApp(appVersion ?? version, at: app, identifier: identifier, program: program)
         let zipped = try await run("/usr/bin/ditto", ["-c", "-k", "--norsrc", "--keepParent", app.path, zip.path])
         try #require(zipped.status == 0, "\(zipped.output)")
         let digest = try FileDigest.sha256(of: zip)

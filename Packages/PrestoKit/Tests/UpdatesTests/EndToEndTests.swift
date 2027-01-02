@@ -101,6 +101,22 @@ struct EndToEndTests {
         }
     }
 
+    /// Well signed, and macOS could not open it on this Mac.
+    @Test func anAppForAnotherProcessorIsRejected() async throws {
+        _ = try await attempt(expecting: "0.1.0", "badContents") { workshop in
+#if arch(arm64)
+            let other = "x86_64"
+#else
+            let other = "arm64"
+#endif
+            let source = workshop.root.appending(path: "main.c"), binary = workshop.root.appending(path: "other")
+            try Data("int main(void) { return 0; }".utf8).write(to: source)
+            let compiled = try await run("/usr/bin/xcrun", ["clang", "-arch", other, source.path, "-o", binary.path])
+            try #require(compiled.status == 0, "\(compiled.output)")
+            try await workshop.publish(workshop.release("0.2.0", program: binary))
+        }
+    }
+
     @Test func aWrongSignatureIsRejectedBeforeDownloading() async throws {
         let log = try await attempt(expecting: "0.1.0", "badSignature") { workshop in
             var release = try await workshop.release("0.2.0")
