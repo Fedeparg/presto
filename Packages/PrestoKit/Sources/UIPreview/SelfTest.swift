@@ -364,6 +364,7 @@ enum SelfTest {
         }
         print("Memoria: \(Int(MemoryProbe.footprintMB())) MB")
         await pageChanges()
+        await homeFromTheTop()
         await coreCheck()
     }
 
@@ -394,6 +395,51 @@ enum SelfTest {
         check("con 20 cambios de página cada 100 ms nunca hay más de 3 montadas (\(most))", (1...3).contains(most))
         check("al darse por pintada, la página se ve entera y sola (\(wrong))", wrong.isEmpty)
         await pause(600)
+    }
+
+    /// Home chosen in the sidebar right after opening something from it is the page still mounted underneath, left far from
+    /// its start. Looks at every turn that hands a frame over: one with the old position would be seen as a jump.
+    private static func homeFromTheTop() async {
+        func offset(_ scroll: NSScrollView) -> CGPoint {
+            CGPoint(x: scroll.contentView.bounds.minX + scroll.contentInsets.left, y: scroll.contentView.bounds.minY + scroll.contentInsets.top)
+        }
+        // What is being handed over, not what the screen still shows.
+        func isSeen(_ view: NSView) -> Bool { sequence(first: view, next: \.superview).allSatisfy { !$0.isHidden && ($0.layer?.opacity ?? 1) > 0 } }
+        openSection(row: 1)
+        await pause(900)
+        var wrong: [String] = [], rebuilt = 0, seen = 0, moved = 0
+        for round in 0..<8 {
+            guard let home = pageScrollView, let page = home.documentView else { return check("Home has its scroll view", false) }
+            // Near enough to keep the shelf mounted in half of the rounds, and far enough to lose it in the others.
+            let shelf = page.descendants(of: NSScrollView.self).first { ($0.documentView?.frame.width ?? 0) > $0.frame.width + 500 }
+            shelf?.contentView.scroll(to: CGPoint(x: 500, y: 0))
+            await pause(150)
+            scrollPage(to: round.isMultiple(of: 2) ? 150 : 1500)
+            await pause(250)
+            if offset(home).y > 100, shelf.map({ offset($0).x > 300 }) == true { moved += 1 }
+            UIAutomation.open(.album(id: "4\(round)", library: false))
+            await pause(900)
+
+            var frames: [CGFloat] = []
+            let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, CFIndex.max) { _, _ in
+                MainActor.assumeIsolated {
+                    guard isSeen(home) else { return }
+                    let shelves = home.documentView?.descendants(of: NSScrollView.self).map { abs(offset($0).x) } ?? []
+                    frames.append(max(abs(offset(home).y), shelves.max() ?? 0))
+                }
+            }
+            CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+            // Its row is still the chosen one, and choosing it again in the list does nothing.
+            UIAutomation.select(section: .home)
+            await pause(700)
+            CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes)
+            if pageScrollView !== home { rebuilt += 1 }
+            if !frames.isEmpty { seen += 1 }
+            if let first = frames.firstIndex(where: { $0 > 1 }) { wrong.append("round \(round), frame \(first + 1) of \(frames.count): \(Int(frames[first])) points") }
+        }
+        check("Home was left away from the start every time (\(moved) of 8)", moved == 8)
+        check("Home chosen in the sidebar is the page that was mounted (\(8 - rebuilt) of 8)", rebuilt == 0 && seen == 8)
+        check("and every frame of it, from the first, is at the start, shelves too (\(wrong))", wrong.isEmpty)
     }
 
     /// La última página que ha llegado a pintarse, sin las que se dejaron a medias.
