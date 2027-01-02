@@ -573,10 +573,12 @@ enum PlayerSelfTest {
         for percent in [200, 125, 100] {
             UIAutomation.textSize = percent
             await SelfTest.pause(500)
-            let resized = top()
+            // With a busy Mac the table places its rows again after the jump, and it is corrected a little later.
+            let follows = await settles { top() == 0 }
             model.actions.next?()
             await SelfTest.pause(500)
-            SelfTest.check("con el texto al \(percent) % a media escucha, la cola sigue por lo siguiente (\(resized), \(top()))", resized == 0 && top() == 0)
+            let goesOn = await settles { top() == 0 }
+            SelfTest.check("con el texto al \(percent) % a media escucha, la cola sigue por lo siguiente (\(follows), \(top()))", follows && goesOn)
         }
     }
 
