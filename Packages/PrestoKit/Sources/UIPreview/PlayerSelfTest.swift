@@ -112,17 +112,19 @@ enum PlayerSelfTest {
                 SelfTest.check("a \(width) con \(name), la barra entera y centrada en la página, sin pisar el panel \(isPlaced ? "" : "\(SelfTest.playerControls(from: 0))")", isPlaced)
                 SelfTest.shot("barra-\(width)-\(name == "la cola" ? "cola" : "letra")")
                 toggle()
-                let isBack = await settles { SelfTest.playerControls() == closed }
+                let isBack = await settles { SelfTest.playerControls() == closed && isSidebarShown }
                 SelfTest.check("y al cerrarla, donde estaba", isBack && !closed.isEmpty)
             }
             // Con la barra lateral oculta, la barra se centra en la ventana.
+            // Before, it is not an order yet, and the sidebar comes back.
+            _ = await settles { !UIAutomation.isSidebarMoving }
             sidebar()?.toggleSidebar(nil)
             func isCentered(_ frames: [CGRect]) -> Bool { frames.count == 10 && abs((frames.first!.minX + frames.last!.maxX) / 2 - CGFloat(width) / 2) < 8 }
-            let centered = await settles { isCentered(SelfTest.playerControls(from: 0)) }
+            let centered = await settles { isCentered(SelfTest.playerControls(from: 0)) && !isSidebarShown }
             SelfTest.check("a \(width) sin barra lateral queda centrada en la ventana", centered)
             SelfTest.shot("barra-\(width)-sin-lateral")
             sidebar()?.toggleSidebar(nil)
-            let returned = await settles { SelfTest.playerControls() == closed }
+            let returned = await settles { SelfTest.playerControls() == closed && isSidebarShown }
             SelfTest.check("y al volver, donde estaba", returned)
         }
     }

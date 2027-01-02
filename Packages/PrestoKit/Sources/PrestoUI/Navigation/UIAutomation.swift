@@ -166,6 +166,9 @@ public enum UIAutomation {
     public static func hoverQueueButton(_ inside: Bool) { root?.queueButtonHovered(inside) }
     /// Quita la lista sin esperar a que pase el plazo que se conserva cerrada.
     public static func forgetQueue() { root?.queueMount.unload() }
+    /// A panel has just moved the sidebar and the system has not answered: until then, hiding it is taken for a late answer
+    /// and undone.
+    public static var isSidebarMoving: Bool { root?.panelRoom.isWaiting() == true }
     /// Como pulsar el altavoz.
     public static func toggleVolume() { root?.isVolumeExpanded.toggle() }
 

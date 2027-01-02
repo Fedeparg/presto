@@ -55,7 +55,7 @@ struct PanelRoom {
     /// El sistema aún no ha contestado a lo último que se le ha pedido.
     var isUnanswered: Bool { changed != nil }
 
-    private func isWaiting(at now: ContinuousClock.Instant) -> Bool { changed.map { $0.duration(to: now) < Self.patience } ?? false }
+    func isWaiting(at now: ContinuousClock.Instant = .now) -> Bool { changed.map { $0.duration(to: now) < Self.patience } ?? false }
 
     /// El sistema dice que la barra está como se ha pedido.
     mutating func confirm() {
