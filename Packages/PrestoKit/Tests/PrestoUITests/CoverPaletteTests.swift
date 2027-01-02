@@ -90,26 +90,31 @@ struct CoverPaletteTests {
         var environment = EnvironmentValues()
         let page = try #require(CoverPalette(HexColor(cover), in: .light)), behind = try #require(HexColor(glass))
         let blue = Color(red: 0, green: 0x7a / 255, blue: 1)
-        #expect(GlassInk(color: blue).resolve(in: environment) == blue && GlassInk(color: .red, isText: true).resolve(in: environment) == .red, "sin color")
+        #expect(GlassInk(color: blue).ink(in: environment) == blue && GlassInk(color: .red, isText: true).ink(in: environment) == .red, "sin color")
         environment.pageUnderGlass = page
-        #expect(HexColor(GlassInk(color: .red, isText: true).resolve(in: environment), in: environment).contrast(with: behind) >= 4.5, "«Borrar»")
+        #expect(HexColor(GlassInk(color: .red, isText: true).ink(in: environment), in: environment).contrast(with: behind) >= 4.5, "«Borrar»")
         // El azul de Música, medido en una captura: 0055d1 sobre un álbum oscuro y sin tocar sobre uno claro.
-        let icon = HexColor(GlassInk(color: blue).resolve(in: environment), in: environment), music = try #require(HexColor(page.scheme == .dark ? "0055d1" : "007aff"))
+        let icon = HexColor(GlassInk(color: blue).ink(in: environment), in: environment), music = try #require(HexColor(page.scheme == .dark ? "0055d1" : "007aff"))
         for (one, other) in [(icon.red, music.red), (icon.green, music.green), (icon.blue, music.blue)] { #expect(abs(one - other) <= 6.0 / 255, "\(icon)") }
     }
 
-    /// In Music 97b9f6, 589fe2 and 6eb0ec, depending on the glass. What matters is that it is seen on the glass and,
-    /// most of all, that it is not taken for the white of what is off.
-    @Test func elÉnfasisSeLeeEnLaCápsulaOscura() throws {
+    /// On the dark capsule the color is added to what is behind, as Music does: its blue over a dark page, and
+    /// something paler and brighter than any glass over a light or colorful one.
+    @Test func theLitIconOfTheDarkCapsuleIsAddedToWhatIsBehind() throws {
         var environment = EnvironmentValues()
         environment.colorScheme = .dark
-        // Medidos en capturas de `UIPreview`, sobre 080d1e, 5a0c00 y 1a68c1. The last two figures are how light the icon
-        // is: as Music's on a dark glass, and more only where that would not be seen.
-        for (glass, least, lightest) in [("262d43", 3.5, 0.40), ("872816", 3.5, 0.44), ("404040", 3.5, 0.40), ("2271cc", 2.4, 0.55)] {
-            environment.darkCapsule = HexColor(glass)
-            let ink = HexColor(GlassInk(color: Color(red: 0, green: 0x7a / 255, blue: 1)).resolve(in: environment), in: environment)
-            #expect(ink.contrast(with: try #require(HexColor(glass))) >= least, "\(glass): \(ink)")
-            #expect(ink.luminance >= 0.37 && ink.luminance <= lightest && ink.blue - ink.red >= 0.4, "\(glass): \(ink)")
+        environment.isOnDarkCapsule = true
+        let added = HexColor(GlassInk(color: Color(red: 0, green: 0x7a / 255, blue: 1)).ink(in: environment), in: environment)
+        func seen(on glass: String) throws -> HexColor {
+            let glass = try #require(HexColor(glass))
+            return HexColor(red: min(1, glass.red + added.red), green: min(1, glass.green + added.green), blue: min(1, glass.blue + added.blue))
+        }
+        // Music's glass over a dark page: clearly blue, and seen.
+        let dark = try seen(on: "3e3d40")
+        #expect(dark.contrast(with: try #require(HexColor("3e3d40"))) >= 4 && dark.blue - dark.red >= 0.4, "\(dark)")
+        // Measured over covers: colorful, and white, where it is as clear as the white of the other icons (2:1).
+        for (glass, least) in [("af7282", 2.5), ("b7b7b7", 1.7), ("4156e4", 2.0)] {
+            #expect(try seen(on: glass).contrast(with: try #require(HexColor(glass))) >= least, "\(glass)")
         }
     }
 

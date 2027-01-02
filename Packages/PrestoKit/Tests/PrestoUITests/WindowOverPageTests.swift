@@ -59,14 +59,9 @@ struct WindowOverPageTests {
         source.page = .shelves(title: "Inicio", [])
         root.select(section: .home)
         #expect(scheme(.light) == .light && scheme(.dark) == .dark)
-        // Sin color también se aclara lo encendido, solo en oscuro: 6eb0ec en Música.
-        func glass(_ window: ColorScheme, _ contrast: ColorSchemeContrast = .standard) -> HexColor? { root.page(for: root.navigation.current).darkCapsule(in: window, contrast: contrast) }
-        #expect(glass(.light) == nil && glass(.dark, .increased) == nil)
-        var environment = EnvironmentValues()
-        environment.colorScheme = .dark
-        environment.darkCapsule = try #require(glass(.dark))
-        let ink = HexColor(GlassInk(color: Color(red: 0, green: 0x7a / 255, blue: 1)).resolve(in: environment), in: environment)
-        #expect(ink.contrast(with: try #require(HexColor("353c47"))) >= 3.5 && ink.blue - ink.red >= 0.4, "\(ink)")
+        // Without a color it is dark only in dark mode, and with more contrast asked for, never.
+        func isDark(_ window: ColorScheme, _ contrast: ColorSchemeContrast = .standard) -> Bool { root.page(for: root.navigation.current).isOnDarkCapsule(in: window, contrast: contrast) }
+        #expect(!isDark(.light) && isDark(.dark) && !isDark(.dark, .increased))
     }
 
     /// Como en Música: encendido cambia de color y nada más. Con los ajustes que piden no fiarse del color, lleva un fondo.
