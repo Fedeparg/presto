@@ -201,8 +201,8 @@ struct MotionSettingsTests {
 
     private final class Window {}
 
-    private func player(_ window: Window, x: CGFloat = 0, y: CGFloat, _ visibility: MotionSpot.Visibility = .mostly) -> MotionPlayer {
-        MotionPlayer(spot: MotionSpot(window: ObjectIdentifier(window), isOnScreen: visibility != .hidden, isMostlyOnScreen: visibility == .mostly, origin: CGPoint(x: x, y: y)))
+    private func player(_ window: Window, x: CGFloat = 0, y: CGFloat, isOnScreen: Bool = true) -> MotionPlayer {
+        MotionPlayer(spot: MotionSpot(window: ObjectIdentifier(window), isOnScreen: isOnScreen, origin: CGPoint(x: x, y: y)))
     }
 
     @Test("El tope es de cada ventana")
@@ -215,7 +215,7 @@ struct MotionSettingsTests {
     @Test("Los sitios son para las que más se ven, empezando por arriba, lleguen en el orden que lleguen")
     func fromTheTop() async {
         let settings = MotionSettings(environment: [:], gathering: .milliseconds(1)), window = Window()
-        let peeking = [player(window, y: 0, .peeking), player(window, x: 200, y: 0, .peeking)]
+        let peeking = [player(window, y: 0, isOnScreen: false), player(window, x: 200, y: 0, isOnScreen: false)]
         let rows = [300, 600, 900].map { y in [0, 200, 400].map { player(window, x: $0, y: y) } }
         let all = (peeking + rows.flatMap(\.self)).reversed().map(\.self)
         #expect(all.allSatisfy { !settings.claim($0) })
@@ -237,14 +237,14 @@ struct MotionSettingsTests {
         settings.spotChanged()
         #expect(above.map(\.turn) == [0, 0])
         // Dos dejan de verse enteras; sin sitio se queda la que menos se ve, y el hueco es de la de más arriba.
-        moving[1].spot.isMostlyOnScreen = false
+        moving[1].spot.isOnScreen = false
         settings.leave(above[1])
         settings.spotChanged()
         #expect(above[0].turn == 1 && settings.claim(above[0]) && settings.places == 6)
         #expect(!settings.claim(moving[1]) && settings.claim(moving[0]))
         // Y si nadie lo quiere, lo conserva.
         settings.leave(moving[1])
-        moving[2].spot.isMostlyOnScreen = false
+        moving[2].spot.isOnScreen = false
         settings.spotChanged()
         #expect(settings.claim(moving[2]) && settings.places == 6)
     }

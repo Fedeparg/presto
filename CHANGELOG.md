@@ -26,6 +26,7 @@ The app shows the section of a version when it offers it, and so does its [relea
 - Cards grow with the window, with their play and “…” buttons in the corners.
 - The mini player shows more of the cover, and everything in it can be reached with the keyboard.
 - Autoplay goes on with similar songs instead of a station, in its own part of the queue.
+- Moving covers stay still until at least half of the cover shows, which uses less processor.
 
 ### Fixed
 
