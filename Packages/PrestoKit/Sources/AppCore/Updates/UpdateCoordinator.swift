@@ -159,7 +159,7 @@ final class UpdateCoordinator {
             if case .available = model.phase, let found, update.version <= found.version { return }
             show(update)
         } catch {
-            log.notice("no answer: \(String(describing: error), privacy: .public)")
+            log.notice("no answer: \(Self.logName(error), privacy: .public) \(String(describing: error), privacy: .private)")
             if error as? UpdateError == .unreachable { defaults.set(now().addingTimeInterval(Self.offlineInterval - Self.interval), forKey: Key.lastCheck) }
         }
     }
@@ -253,10 +253,18 @@ final class UpdateCoordinator {
             guard let self, !Task.isCancelled else { return }
             job = nil
             if let failure {
-                log.error("failed: \(String(describing: failure), privacy: .public)")
+                log.error("failed: \(Self.logName(failure), privacy: .public) \(String(describing: failure), privacy: .private)")
                 model.phase = .failed(Self.text(failure))
             }
         }
+    }
+
+    /// What anyone can read in the system log. Ours are a fixed name with a number or a version at most; those of the system can carry the
+    /// path of a file, and with it the name of the user.
+    static func logName(_ error: any Error) -> String {
+        if let error = error as? UpdateError { return String(describing: error) }
+        let error = error as NSError
+        return "\(error.domain) \(error.code)"
     }
 
     private static func text(_ error: any Error) -> String { (error as? UpdateError ?? .toolFailed("")).text }
@@ -301,7 +309,7 @@ final class UpdateCoordinator {
     }
 
     private func remember(_ error: any Error) {
-        log.error("not installed: \(String(describing: error), privacy: .public)")
+        log.error("not installed: \(Self.logName(error), privacy: .public) \(String(describing: error), privacy: .private)")
         defaults.set(Self.text(error), forKey: Key.failure)
     }
 }

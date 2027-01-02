@@ -422,6 +422,19 @@ struct UpdateCoordinatorTests {
         #expect(info["NSAppTransportSecurity"] == nil, "nothing without encryption")
     }
 
+    /// The log can be read by other apps and ends up in the reports that people send.
+    @Test func theLogNamesTheErrorAndNotTheFile() throws {
+        let path = "/Users/alguien/Library/Caches/app.presto.Presto/Updates"
+        let error = CocoaError(.fileWriteNoPermission, userInfo: [NSFilePathErrorKey: path, NSUnderlyingErrorKey: URLError(.badURL, userInfo: [NSURLErrorKey: URL(filePath: path)])])
+        #expect(String(describing: error).contains("alguien"), "the whole of it does say it")
+        #expect(UpdateCoordinator.logName(error) == "NSCocoaErrorDomain 513")
+        #expect(UpdateCoordinator.logName(UpdateError.swapFailed(code: 1)) == "swapFailed(code: 1)")
+        // No line goes back to writing it whole.
+        let file = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Sources/AppCore/Updates/UpdateCoordinator.swift")
+        let lines = try String(contentsOf: file, encoding: .utf8).split(separator: "\n").filter { $0.contains("log.") && $0.contains("rror") }
+        #expect(lines.count == 3 && lines.allSatisfy { $0.contains("logName(") && !$0.contains(/String\(describing: \w+\), privacy: \.public/) }, "\(lines)")
+    }
+
     @Test func everyErrorHasItsWords() {
         let errors: [UpdateError] = [
             .noKey, .unreachable, .rateLimited(until: nil), .rateLimited(until: .now), .server(status: 500), .unexpectedAnswer, .badSignature, .wrongUpdate, .notNewer,
