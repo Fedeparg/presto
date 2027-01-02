@@ -255,9 +255,10 @@ private struct TopSongCell: View {
                 .padding(.leading, 2)
         }
         .contentShape(Rectangle())
-        .contextMenu { TrackMenu(track: track, index: index, page: page, root: root) }
         .onTap(TrackTap(page: ObjectIdentifier(page), index: index, id: track.id)) { page.click(index, $0) } doubleTap: { root.play(track, in: page.route) }
         .modifier(TrackAccessibility(track: track, route: page.route, detail: detail) { page.click(index, .toggle) })
+        // After it: put before, VoiceOver is not offered the menu.
+        .contextMenu { TrackMenu(track: track, index: index, page: page, root: root) }
         .modifier(DragSource(root: root) { root.dragged(track, at: index, in: page) })
         .overlay(alignment: .trailing) {
             // Siempre a la vista, como en la web de Apple. Para VoiceOver, solo en la elegida.

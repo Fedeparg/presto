@@ -28,6 +28,45 @@ struct ContextMenuTests {
         #expect(source.orders.map(\.command) == [.setFavorite(true)] && source.orders.first?.target == .card(artist))
     }
 
+    enum SongList: CaseIterable { case playlist, album, artist, libraryArtist, search }
+
+    /// VoiceOver opens the menu of any song, wherever it is listed.
+    @Test(arguments: SongList.allCases) func everySongOpensItsMenu(_ list: SongList) async throws {
+        let songs = (0..<6).map { TrackRow(id: "\($0)", title: "Tema \($0)", artist: "Ana", album: "Costa", durationMs: 61_000) }
+        func mount(_ content: PageContent, _ route: Route) async -> Mounted {
+            source.page = content
+            let root = RootModel(source: source, initialRoute: route, isDebugPanelVisible: false, defaults: .temporary()), page = root.page(for: root.navigation.current)
+            page.activate(paint: nil)
+            return Mounted(PageStateView(page: page).environment(root), size: CGSize(width: 1000, height: 900), isAccessible: true)
+        }
+        let mounted: Mounted
+        var restore: () -> Void = {}
+        switch list {
+        case .playlist: mounted = await mount(.tracks(title: "Lista", songs), .playlist(id: "1", library: true))
+        case .album: mounted = await mount(.detail(DetailHeader(title: "Costa", subtitle: "Ana"), tracks: songs, more: []), .album(id: "1", library: false))
+        case .artist:
+            mounted = await mount(.artist(ArtistHeader(name: "Ana", highlights: ArtistHighlights(release: nil, title: "Populares", songs: songs, details: [])), []), .artist(id: "1", library: false))
+        case .libraryArtist:
+            let album = SavedArtist.Album(card: MediaCard(id: "1", title: "Costa", route: .album(id: "1", library: true)), tracks: songs)
+            mounted = await mount(.libraryArtist(SavedArtist(card: artist, albums: [album])), .artist(id: "1", library: true))
+        case .search:
+            source.foundInLibrary = LibrarySearchContent(songs: songs, songsRoute: .shelf(id: "library-search", title: "te"))
+            let root = RootModel(source: source, initialRoute: .search, search: source, isDebugPanelVisible: false, defaults: .temporary()), scope = root.search.scope
+            root.search.setScope(.library)
+            root.search.setText("te")
+            root.search.submit()
+            let results = try #require(root.search.resultsPage)
+            restore = { root.search.setScope(scope) }
+            mounted = Mounted(SearchResultsView(search: root.search, page: results).environment(root), size: CGSize(width: 1000, height: 900), isAccessible: true)
+        }
+        defer { mounted.close(); restore() }
+        func row() -> Mounted.Element? { mounted.elements.first { $0.role == "AXButton" && $0.label.hasPrefix("Tema 3") } }
+        #expect(await mounted.until { row() != nil })
+        let found = try #require(row()), frame = mounted.window.convertFromScreen(found.frame)
+        #expect(found.opensMenu && !found.actions.isEmpty)
+        #expect(mounted.menu(x: frame.midX, y: 900 - frame.midY).contains(L10n.getInfo.text), "the right click still finds it")
+    }
+
     @Test func enSuPropiaPáginaNoOfreceIrAlArtista() {
         #expect(MenuCommand.groups(for: .card(artist), on: .artist(id: "9", library: false), links: MusicLinks(), library: nil).isEmpty)
         #expect(MenuCommand.groups(for: .card(artist), on: .home, links: MusicLinks(), library: nil) == [[.goToArtist([ArtistLink(name: "Ana", route: .artist(id: "9", library: false))])]])
