@@ -61,6 +61,46 @@ struct EndToEndTests {
         #expect(log.contains("found 0.10.0"))
     }
 
+    /// Signed with a later key, or for a later macOS, the newest one is not for this copy. The one before it is, and it may be what brings that key.
+    @Test(arguments: [true, false]) func ifTheNewestCannotBeUsedTheNextOneIsOffered(withAnotherKey: Bool) async throws {
+        let log = try await attempt(expecting: "0.2.0") { workshop in
+            var newest = try await workshop.release("0.4.0"), next = try await workshop.release("0.3.0")
+            if withAnotherKey { newest.signer = Curve25519.Signing.PrivateKey() } else { newest.manifest.minimumSystemVersion = "99.0" }
+            next.signer = Curve25519.Signing.PrivateKey()
+            try await workshop.publish(workshop.release("0.2.0"), newest, next, workshop.release("0.1.0"))
+        }
+        #expect(log == ["open 0.1.0", "found 0.2.0", "downloaded", "staged", "installed"])
+    }
+
+    /// Nothing older is looked at, and the reason is that of the newest.
+    @Test func ifNoneCanBeUsedNothingIsOffered() async throws {
+        let log = try await attempt(expecting: "0.1.0", #"needsNewerSystem("99.0")"#) { workshop in
+            var newest = try await workshop.release("0.4.0"), next = try await workshop.release("0.3.0")
+            newest.manifest.minimumSystemVersion = "99.0"
+            next.signer = Curve25519.Signing.PrivateKey()
+            try await workshop.publish(workshop.release("0.0.9"), workshop.release("0.1.0"), next, newest)
+        }
+        #expect(log.count == 2)
+    }
+
+    @Test func aLongListDoesNotMeanManyRequests() async throws {
+        let workshop = try await Workshop()
+        defer { workshop.close() }
+        let releases = (1...40).map { ["tag_name": "v1.\($0).0", "assets": [["name": "Presto-1.\($0).0.update.json"]]] as [String: Any] }
+        workshop.server["/releases"] = .init(body: try JSONSerialization.data(withJSONObject: releases))
+        #expect(try await workshop.runApp(until: "check").log.last == "error server(status: 404)")
+        #expect(workshop.server.requests.count == 11)
+        #expect(workshop.server.requests[1].contains("/v1.40.0/"))
+    }
+
+    /// Without network in the middle, an older one is not offered in its place: it is asked again later.
+    @Test func aLimitInTheMiddleEndsTheSearch() async throws {
+        _ = try await attempt(expecting: "0.1.0", "rateLimited(until: nil)") { workshop in
+            try await workshop.publish(workshop.release("0.2.0"), workshop.release("0.3.0"))
+            workshop.server["/download/v0.3.0/Presto-0.3.0.update.json"] = .init(status: 429)
+        }
+    }
+
     @Test func aWrongSignatureIsRejectedBeforeDownloading() async throws {
         let log = try await attempt(expecting: "0.1.0", "badSignature") { workshop in
             var release = try await workshop.release("0.2.0")

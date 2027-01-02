@@ -39,7 +39,8 @@ again.
 2. A release counts if its tag is a newer version and it has a `Presto-<version>.update.json`. **Pre-releases count too**: GitHub's “latest
    release” skips them, and until now all of ours are. To publish something without offering it to everyone, leave that file out.
 3. That file says the version, the macOS it needs, the size and SHA-256 of the zip, and the notes. Nothing in it is used until its signature
-   is checked with the public key inside the app.
+   is checked with the public key inside the app. The newest release is tried first. If it is signed with another key, needs another macOS or is wrong in any other way, the one before it is, and so on: a
+   copy that skipped the version that changes the key is offered that one, and then the rest. At most one file for each of the ten. If none can be used, the window gives the reason of the newest.
 4. A line appears in the sidebar, above the account. It opens the Software Update window, with the notes and three choices: skip this version,
    install when quitting, or install and reopen. If something is playing, the window says that reopening will stop it, and the default button becomes the other one.
 5. Once chosen, the zip is downloaded, compared with what was signed, unzipped in a temporary folder and checked: one app, with our

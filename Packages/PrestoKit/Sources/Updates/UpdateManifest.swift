@@ -47,6 +47,19 @@ public struct SignedManifest: Codable, Sendable {
 
     /// The name of this file in a release, from the version.
     public static func fileName(version: String) -> String { "Presto-\(version).update.json" }
+    public static func archiveName(version: String) -> String { "Presto-\(version).zip" }
+    public static let sizeLimit = 1 << 20
+
+    /// What an installed copy asks of this file before offering that version. `UpdateSigner verify` asks the same of what is going to be published.
+    ///
+    /// An old manifest is still well signed. Under a newer tag it would bring back an old version, with its holes.
+    public static func acceptedManifest(in file: Data, publicKey: Curve25519.Signing.PublicKey, identifier: String, version: AppVersion) throws -> UpdateManifest {
+        guard file.count <= sizeLimit else { throw UpdateError.damagedDownload }
+        let manifest = try verifiedManifest(in: file, publicKey: publicKey)
+        guard manifest.bundleIdentifier == identifier, AppVersion(manifest.version) == version, manifest.archive == archiveName(version: version.description),
+              manifest.length > 0, AppVersion(manifest.minimumSystemVersion) != nil else { throw UpdateError.wrongUpdate }
+        return manifest
+    }
 }
 
 public enum UpdateKey {
