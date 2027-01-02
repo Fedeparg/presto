@@ -211,6 +211,9 @@ public final class PlayerEngine {
     static let stationRetryDelay = Duration.seconds(3)
     /// Recién puesta una cola, el sistema dice un momento que no tiene ninguna. Si dura más, es que se ha perdido.
     static let lostTime = 0.3
+    /// How long a load may go without an answer before it is given up for lost. On a bad network the system answers by itself, with the
+    /// song or with an error, and its own requests give up after 60 s: this is twice that, so as never to cut off one that is coming.
+    static let loadLimit = Duration.seconds(120)
     static let orderTimeout = 12.0
     /// Lo mismo aunque el reloj vaya y venga: la que empieza a sonar justo antes de `orderTimeout` tiene tiempo de
     /// confirmarse, y la que no acaba de arrancar no se queda así para siempre.
@@ -254,7 +257,7 @@ public final class PlayerEngine {
     /// Segundos desde que se pulsó hasta ahora, si se sabe. Solo para las medidas.
     @ObservationIgnored public var inputDelay: (@MainActor () -> Double)?
     /// Esa carga, mientras dura. Quien quiera sonar después espera a la misma: pedir otra haría empezar de nuevo al servicio.
-    @ObservationIgnored private var loadTask: (id: Int, task: Task<Void, any Error>)?
+    @ObservationIgnored private var loadTask: (id: Int, answer: LoadAnswer)?
     @ObservationIgnored private var loadCount = 0
     @ObservationIgnored private var endedLoad = 0
     /// El servicio tiene ya la orden de sonar y la cumplirá al acabar de cargar. Para que no suene hay que pausar.
@@ -1106,21 +1109,45 @@ public final class PlayerEngine {
         if playing, backend.canPlayWhileLoading { isPlayQueued = true }
         if let loadTask {
             if isPlayQueued { backend.playLoaded() }
-            return try await loadTask.task.value
+            return try await loadTask.answer.value()
         }
         loadCount += 1
-        let id = loadCount
+        let id = loadCount, answer = LoadAnswer()
         // En el acto: la cola tiene que salir con el clic.
-        let task = Task.immediate { [weak self] in
-            defer {
-                self?.endedLoad = id
-                if self?.loadTask?.id == id { self?.loadTask = nil }
+        Task.immediate { [weak self] in
+            let result: Result<Void, any Error>
+            do {
+                // Mirado ahora: han podido pausar entre que se ha pedido y que se manda.
+                if self?.isPlayQueued == true { try await backend.prepareAndPlay() } else { try await backend.prepare() }
+                result = .success(())
+            } catch {
+                result = .failure(error)
             }
-            // Mirado ahora: han podido pausar entre que se ha pedido y que se manda.
-            if self?.isPlayQueued == true { try await backend.prepareAndPlay() } else { try await backend.prepare() }
+            self?.endLoad(id)
+            answer.give(result)
         }
-        if endedLoad != id { loadTask = (id, task) }
-        try await task.value
+        guard endedLoad != id else { return try await answer.value() }
+        loadTask = (id, answer)
+        let limit = Task { [weak self, clock] in
+            try await clock.sleep(for: Self.loadLimit)
+            self?.giveUpLoad(id, answer)
+        }
+        defer { limit.cancel() }
+        try await answer.value()
+    }
+
+    private func endLoad(_ id: Int) {
+        endedLoad = id
+        if loadTask?.id == id { loadTask = nil }
+    }
+
+    /// The system has not answered, and is not going to.
+    private func giveUpLoad(_ id: Int, _ answer: LoadAnswer) {
+        // It may be heard all the same, if only the news that it has loaded was lost: then it is left alone.
+        let isHeard = isPlayQueued && backend.isPlaying
+        PlayerLog.recovery("load · no answer in \(Int(Self.loadLimit.seconds)) s, \(isHeard ? "but it plays" : "given up for lost")", cause: nil)
+        endLoad(id)
+        answer.give(isHeard ? .success(()) : .failure(PlayerError.serviceInterrupted))
     }
 
     /// Ha cargado la cola que puso esa orden. Si entretanto se ha puesto otra, no dice nada de ella.
@@ -1209,7 +1236,8 @@ public final class PlayerEngine {
                     return self.scheduleSync()
                 }
                 if error as? PlayerError == .serviceInterrupted {
-                    if playing { return self.rebuild(order) }
+                    // The place may have changed while it loaded.
+                    if playing { return self.rebuild(self.order ?? order) }
                     // No hay nada que se tenga que oír: se recuerda el sitio y, al reanudar, va con cola nueva.
                     self.heldPosition = order.base
                     self.readingCount += 1
