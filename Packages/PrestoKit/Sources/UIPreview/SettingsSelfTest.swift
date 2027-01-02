@@ -59,11 +59,14 @@ enum SettingsSelfTest {
         check("y también la abre", window != nil)
         window?.orderBack(nil)
         // El resto, con la altura que tienen donde caben.
-        if let window { window.setFrame(CGRect(origin: window.frame.origin, size: CGSize(width: window.frame.width, height: 1090)), display: true) }
+        if let window { window.setFrame(CGRect(origin: window.frame.origin, size: CGSize(width: window.frame.width, height: UIAutomation.settingsHeight(of: PreviewSettings.shared.model))), display: true) }
         await SelfTest.pause(300)
     }
 
     private static func structure() {
+        // With a scroll bar there would be four more buttons, its arrows and its two pages, and they have no name.
+        let scroller = window?.contentView?.descendants(of: NSScrollView.self).first?.verticalScroller
+        check("at the height it opens with, Settings fits without a scroll bar (\(Int(window?.frame.height ?? 0)))", scroller?.isHidden != false)
         let switches = switches()
         print("    " + switches.map(\.description).joined(separator: "\n    "))
         check("hay seis interruptores, todos con nombre (\(switches.map(\.name)))", switches.count == 6 && switches.allSatisfy { !$0.name.isEmpty })

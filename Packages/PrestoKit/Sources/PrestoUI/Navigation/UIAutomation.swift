@@ -53,6 +53,9 @@ public enum UIAutomation {
     /// Como pulsar «Cerrar sesión…» en Ajustes, para capturar la pregunta. No la contesta.
     public static func askToSignOut(in settings: SettingsModel) { settings.askToSignOut() }
 
+    /// How tall Settings opens where there is room for all of it.
+    public static func settingsHeight(of settings: SettingsModel) -> CGFloat { SettingsView.idealHeight(of: settings) }
+
     /// Como ⌘N.
     public static func askNewPlaylist() { root?.editing.ask(.newEmptyPlaylist) }
 
