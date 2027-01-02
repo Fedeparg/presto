@@ -84,11 +84,17 @@ final class PopularityFeed {
         tasks[album.id] = Task { [weak self, access, cache] in
             let ticket = cache.ticket()
             let ready = try? await access.ready()
-            let songs = if let ready { await Self.ask(album.id, ready.client) } else { nil as Set<String>? }
+            let answer = if let ready { await Self.ask(album.id, ready.client) } else { Answer.failure }
             // Another account or another country: `reset` has already forgotten this request.
             guard !Task.isCancelled, let self else { return }
             let album = asked.removeValue(forKey: album.id) ?? album
             tasks[album.id] = nil
+            let songs: Set<String>? = switch answer {
+            case .popular(let songs): songs
+            // Apple may have stopped saying it: what was known stays. It is kept again, with today's date, so as not to ask in every launch.
+            case .silence: known[album.id] ?? album.saved?.songs ?? []
+            case .failure: nil
+            }
             fresh[album.id] = .now + (songs == nil ? retryDelay : lifetime)
             guard let ready, let songs else { return }
             known[album.id] = songs
@@ -107,22 +113,29 @@ final class PopularityFeed {
         for (song, rows) in album.rows { for row in rows { marks.setPopular(track: row, songs.contains(song)) } }
     }
 
-    /// `nil` if it could not be known. It is not worth telling anyone: they are only the dots.
+    private enum Answer {
+        case popular(Set<String>)
+        /// The songs have come, and none says how popular it is.
+        case silence
+        /// It is not worth telling anyone: they are only the dots.
+        case failure
+    }
+
     @concurrent
-    private nonisolated static func ask(_ id: String, _ client: MusicAPIClient) async -> Set<String>? {
+    private nonisolated static func ask(_ id: String, _ client: MusicAPIClient) async -> Answer {
         let interval = Metrics.begin("popularity.fetch")
         do {
             let tracks = try await client.fetch(.catalogAlbumPopularity(id: id)).data
             let songs = Set(tracks.filter { DisplayMapper.isPopular($0.popularity) }.map(\.id))
             interval.end("\(songs.count) of \(tracks.count)")
-            return songs
+            return tracks.contains { $0.popularity != nil } ? .popular(songs) : .silence
         } catch MusicAPIError.http(status: 404, _) {
             // The catalog no longer has it: there is nothing to ask again.
             interval.end("gone")
-            return []
+            return .popular([])
         } catch {
             interval.end("error")
-            return nil
+            return .failure
         }
     }
 }

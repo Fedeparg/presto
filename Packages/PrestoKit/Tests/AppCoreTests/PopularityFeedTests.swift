@@ -21,6 +21,11 @@ private func answer() -> StubServer.Reply {
     return .json(["data": [song("91", 1), song("92", 0.7), song("93", 0.71), song("94", 0.9)]])
 }
 
+/// The same songs, without saying how popular they are.
+private func silence() -> StubServer.Reply {
+    .json(["data": ["91", "92", "93", "94"].map { ["id": $0, "type": "songs", "attributes": ["name": "x"]] }])
+}
+
 @MainActor
 private final class App {
     let store: LocalStore
@@ -135,6 +140,35 @@ struct PopularityFeedTests {
         #expect(await eventuallyOnMain { app.asked == 1 })
         gate.open()
         #expect(await eventuallyOnMain { app.dots == ["i.1", "i.3"] }, "the one that no longer stands out loses it")
+    }
+
+    /// The parameter is not documented: it can stop working without warning.
+    @Test func ifAppleNoLongerSaysItTheOldOnesStay() async throws {
+        let store = LocalStore.inMemory(), old = Date(timeIntervalSinceNow: -8 * 86400)
+        try await store.responses.store(Data(#"["92"]"#.utf8), forKey: key, fetchedAt: old)
+        let app = try await App(store: store) { _ in silence() }
+        app.open()
+        #expect(await eventually { ((try? store.responses.response(forKey: key))?.age ?? .infinity) < 86400 }, "asked, and not again for a week")
+        #expect(app.dots == ["i.2"] && app.asked == 1)
+        let next = try await App(store: store) { _ in silence() }
+        next.open()
+        await drain()
+        #expect(next.dots == ["i.2"] && next.asked == 0)
+    }
+
+    /// An album of which it is never said does not ask again and again.
+    @Test func anAlbumWhoseSongsHaveNoValueIsAskedOnce() async throws {
+        let app = try await App { _ in silence() }
+        app.open()
+        #expect(await app.isSaved())
+        await app.leave()
+        app.open()
+        await drain()
+        #expect(app.asked == 1 && app.dots.isEmpty)
+        let next = try await App(store: app.store) { _ in silence() }
+        next.open()
+        await drain()
+        #expect(next.asked == 0)
     }
 
     @Test func withoutNetworkNothingIsShownNorAskedAgainWithEachRow() async throws {
