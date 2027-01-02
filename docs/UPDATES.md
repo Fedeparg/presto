@@ -178,6 +178,9 @@ On another Mac, open the `.p12` file to put it in the keychain.
    Without changing their names, and all at once: create it as a draft and publish it when they are there.
    Its text comes from `Scripts/release-notes.sh 0.2.0 > build/release/notes.md`: the same section of `CHANGELOG.md`, then `docs/releases/0.2.0.md` if it exists (how to open it, what
    was tested, known limitations, Spanish), then the merged pull requests and the link to every change. GitHub adds the pictures of whoever is named with an `@`.
+4. From 0.2 on, publish it as a normal release and not as a pre-release, also while it is a beta: GitHub only shows a normal one as “Latest” at the side of the repository. The title and the text say that it is a beta.
+5. In `README.md` and `README.es.md`, the download button at the top goes straight to the zip of that version, `releases/download/v0.2.0/Presto-0.2.0.zip`. Push it once the release is published, or the button leads nowhere. The first time, add the
+   button, and take out of the installation steps that it is marked as a pre-release.
 
 Never replace the files of a published release. If something is wrong, publish another version: whoever installed the bad one only gets newer ones.
 
