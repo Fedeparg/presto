@@ -776,6 +776,8 @@ public final class PlayerEngine {
             loneComplaint = nil
             complainedAt = nil
             backend.setVolume(volume)
+            // A station turns it off. Here, and not in the click, which puts no queue and would wait for it.
+            backend.repeatsCurrent = queue.repeatMode == .one
             loadTask = nil
             try await waitForLoad(backend, playing: false)
             interval.end()

@@ -769,6 +769,23 @@ struct PlayerEngineTests {
         #expect(engine.currentTrack?.id == "B")
     }
 
+    /// A station turns the system's repeat off, and the song made ready under the pointer starts without a new queue.
+    @Test(arguments: [false, true]) func repeatOneComesBackAfterAStation(isStillLoading: Bool) async {
+        engine.setRepeatMode(.one)
+        engine.play([radio()])
+        await settle(3000)
+        #expect(!backend.repeatsCurrent)
+        engine.stop()
+        backend.clearLog()
+        if isStillLoading { backend.loadDelay = .seconds(2) }
+        engine.prepare(track("A"))
+        await clock.advance(milliseconds: 1000)
+        engine.play(tracks("AB"))
+        await settle()
+        #expect(engine.status == .playing && backend.log.filter { $0.hasPrefix("cola") } == ["cola A"], "\(backend.log)")
+        #expect(engine.repeatMode == .one && backend.repeatsCurrent)
+    }
+
     /// El servicio se cierra mientras carga: se rehace la cola una vez, y si vuelve a pasar se avisa.
     @Test(arguments: [1, 2]) func siElServicioSeCierraMientrasCarga(times: Int) async {
         backend.loadDelay = .milliseconds(200)
