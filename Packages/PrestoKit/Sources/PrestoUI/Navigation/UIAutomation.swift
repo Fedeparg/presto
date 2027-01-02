@@ -139,6 +139,10 @@ public enum UIAutomation {
     public static func forgetSorts() { ListSortMemory.forgetAll(in: .standard) }
     /// Como escribir en el campo de buscar de la página.
     public static func findInPage(_ text: String) { shownPage?.filter(text) }
+    /// What the page is filtered by.
+    public static var pageFilter: String { shownPage?.request.filter ?? "" }
+    /// Like ⌥⌘F.
+    public static func askToFindInPage() { root?.findInPage() }
     /// Está ordenando o filtrando fuera del hilo principal.
     public static var isListingPage: Bool { shownPage?.listing != nil }
     /// Las canciones o tarjetas que enseña la página, en su orden.

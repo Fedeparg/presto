@@ -13,14 +13,16 @@ enum ListSelfTest {
         if measures { await thousands() }
         await playing(source: source)
         await discs()
+        await coveredField()
         UIAutomation.forgetSorts()
     }
 
     // MARK: Barra de herramientas
 
     /// Lo que hay en la barra de la ventana, sin los separadores: el campo de buscar y cuántas cosas más.
+    /// Under Now Playing the toolbar is still mounted, hidden: what cannot be seen does not count.
     private static var toolbar: (hasField: Bool, buttons: Int) {
-        let items = SelfTest.window.toolbar?.items.filter { $0.isVisible } ?? []
+        let items = SelfTest.window.toolbar?.items.filter { $0.isVisible && ($0.view ?? ($0 as? NSSearchToolbarItem)?.searchField)?.isHiddenOrHasHiddenAncestor != true } ?? []
         let field = items.compactMap { $0 as? NSSearchToolbarItem }.first
         return (field != nil, items.count { !($0 is NSSearchToolbarItem) && !($0 is NSTrackingSeparatorToolbarItem) && ![.flexibleSpace, .space].contains($0.itemIdentifier) })
     }
@@ -44,8 +46,9 @@ enum ListSelfTest {
         }
         check("la barra mide lo mismo en todas (\(heights))", heights.count == 1)
         UIAutomation.toggleLyricsFullScreen()
-        await SelfTest.pause(600)
-        check("con la letra a pantalla completa no hay campo (\(toolbar))", !toolbar.hasField)
+        // It goes once the sheet has arrived: until then it is seen over the page.
+        await settle { !toolbar.hasField }
+        check("with the full-screen lyrics nothing of the page is seen in the toolbar (\(toolbar))", !toolbar.hasField && toolbar.buttons == 0)
         UIAutomation.toggleLyricsFullScreen()
         await SelfTest.pause(400)
     }
@@ -171,6 +174,54 @@ enum ListSelfTest {
         await SelfTest.pause(200)
         check("escribir «ma» salta a la primera que empieza así (\(UIAutomation.selectedTrackTitle ?? "-"))", UIAutomation.selectedTrackTitle?.lowercased().hasPrefix("ma") == true)
         UIAutomation.deselectTrack()
+    }
+
+    /// Hidden is not enough: nothing typed, clicked or read by VoiceOver can reach the field while Now Playing covers it.
+    private static func coveredField() async {
+        AccessibleElement.enable()
+        UIAutomation.open(.libraryAlbums)
+        await SelfTest.pause(1200)
+        guard let field = SelfTest.window.toolbar?.items.lazy.compactMap({ $0 as? NSSearchToolbarItem }).first?.searchField else { return check("the albums have a field", false) }
+        var isTyping: Bool { field.currentEditor() != nil }
+        /// The field as a click or VoiceOver finds it.
+        func isClicked() -> Bool { SelfTest.window.contentView?.superview?.hitTest(field.convert(CGPoint(x: field.bounds.midX, y: field.bounds.midY), to: nil))?.isDescendant(of: field) == true }
+        func isRead() -> Bool { SelfTest.accessibleElements().contains { $0.role == kAXTextFieldRole } }
+        UIAutomation.askToFindInPage()
+        await settle { isTyping }
+        SelfTest.key("m", code: 46)
+        await settle { UIAutomation.pageFilter == "m" }
+        check("⌥⌘F goes to the field, which can be typed in, clicked and read", isTyping && field.stringValue == "m" && UIAutomation.pageFilter == "m" && isClicked() && isRead())
+
+        UIAutomation.toggleLyricsFullScreen()
+        await settle { field.isHiddenOrHasHiddenAncestor }
+        // The focus moves one turn later.
+        await SelfTest.pause(300)
+        check("covered, the field lets go of the keyboard", field.isHiddenOrHasHiddenAncestor && !isTyping)
+        SelfTest.key("x", code: 7)
+        var entered = isTyping
+        for _ in 0..<30 {
+            SelfTest.key("\t", code: 48)
+            await SelfTest.pause(20)
+            entered = entered || isTyping
+        }
+        check("neither the letters nor the Tab key reach it", !entered && field.stringValue == "m" && UIAutomation.pageFilter == "m")
+        UIAutomation.askToFindInPage()
+        await SelfTest.pause(400)
+        check("nor ⌥⌘F, a click or VoiceOver", !isTyping && !isClicked() && !isRead() && UIAutomation.isLyricsFullScreen)
+
+        UIAutomation.toggleLyricsFullScreen()
+        await settle { !field.isHiddenOrHasHiddenAncestor && isClicked() }
+        check("uncovered, it is where it was, with what it had", field.window != nil && field.stringValue == "m" && UIAutomation.pageFilter == "m" && isClicked() && isRead())
+        UIAutomation.askToFindInPage()
+        await settle { isTyping }
+        check("and ⌥⌘F goes to it again", isTyping)
+        SelfTest.window.makeFirstResponder(nil)
+        UIAutomation.findInPage("")
+        await SelfTest.pause(300)
+    }
+
+    private static func settle(_ condition: () -> Bool) async {
+        for _ in 0..<50 where !condition() { await SelfTest.pause(100) }
     }
 
     private static func discs() async {
