@@ -63,7 +63,9 @@ It is only done while quitting because an open app keeps reading texts and image
 | No network, or GitHub's limit (60 requests an hour per address) | In the automatic check, nothing is said. If the user asked, it is explained |
 | The user cannot write in the app's folder, or the disk is not APFS | It is said before downloading, with a button to the download page |
 | Presto was opened from Downloads and macOS runs it from a read-only copy (*app translocation*) | It asks to move it to Applications |
-| It fails while quitting | The old version stays. The next time it opens, the sidebar says so, once |
+| Presto is open twice, or also in another user's session | Nothing is replaced: the other one is still reading from the app's folder. It is said before downloading and, if the other one was opened later, the next time Presto opens |
+| The disk is full | It is said, and nothing is changed |
+| It fails while quitting | The old version stays and the download is deleted. The next time it opens, the sidebar says so, once |
 | The app was replaced by hand while it was open | The one that was put there stays |
 | Killed halfway | One of the two apps is there, whole. The temporary folder is emptied by macOS |
 | Forced to quit after choosing “Install When I Quit” | Nothing is installed. It is offered again the next time Presto opens |

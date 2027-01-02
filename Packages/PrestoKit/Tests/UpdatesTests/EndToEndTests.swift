@@ -117,6 +117,50 @@ struct EndToEndTests {
         }
     }
 
+    /// Opened twice, or in the session of another user: the other one goes on reading from the app's folder.
+    @Test func whileAnotherCopyIsOpenItIsNotReplaced() async throws {
+        let workshop = try await Workshop()
+        defer { workshop.close() }
+        try await workshop.publish(workshop.release("0.2.0"))
+        let other = Process()
+        (other.executableURL, other.arguments) = (workshop.installed.appending(path: "Contents/MacOS/Presto"), [String(workshop.server.port), workshop.root.path, "wait"])
+        try other.run()
+        defer { other.terminate() }
+        #expect(await eventually { workshop.log.contains("waiting") })
+        let (status, log) = try await workshop.runApp()
+        #expect(status == 1 && log.last == "error openElsewhere", "\(log)")
+        #expect(!workshop.server.requests.contains { $0.contains(".zip") }, "said before downloading")
+        #expect(workshop.installedVersion == "0.1.0")
+
+        other.terminate()
+        other.waitUntilExit()
+        #expect(try await workshop.runApp().status == 0)
+        #expect(workshop.installedVersion == "0.2.0")
+    }
+
+    /// The other one is opened when everything was ready: the last moment counts too.
+    @Test func aCopyOpenedAtTheLastMomentAlsoStopsIt() async throws {
+        let workshop = try await Workshop()
+        defer { workshop.close() }
+        let app = InstalledApp(bundle: workshop.installed, identifier: Workshop.identifier, version: AppVersion("0.1.0")!, key: workshop.key.publicKey.rawRepresentation.base64EncodedString())
+        try await workshop.publish(workshop.release("0.2.0"))
+        let client = UpdateClient(app: app, source: .local(port: workshop.server.port)), installer = UpdateInstaller(app: app)
+        let update = try #require(try await client.check())
+        let staged = try await installer.stage(client.download(update, to: workshop.root.appending(path: "Updates")), update)
+        defer { installer.discard(staged) }
+        let other = Process()
+        (other.executableURL, other.arguments) = (workshop.installed.appending(path: "Contents/MacOS/Presto"), [String(workshop.server.port), workshop.root.path, "wait"])
+        try other.run()
+        defer { other.terminate() }
+        #expect(await eventually { workshop.log.contains("waiting") })
+        #expect(throws: UpdateError.openElsewhere) { try installer.swap(staged) }
+        #expect(workshop.installedVersion == "0.1.0")
+        other.terminate()
+        other.waitUntilExit()
+        try installer.swap(staged)
+        #expect(workshop.installedVersion == "0.2.0")
+    }
+
     @Test func aWrongSignatureIsRejectedBeforeDownloading() async throws {
         let log = try await attempt(expecting: "0.1.0", "badSignature") { workshop in
             var release = try await workshop.release("0.2.0")

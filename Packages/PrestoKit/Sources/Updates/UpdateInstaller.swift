@@ -29,6 +29,22 @@ public struct UpdateInstaller: Sendable {
         // To exchange two folders you need to be able to write in the one that holds them and in the folders themselves.
         guard access(folder.path, W_OK) == 0, access(app.bundle.path, W_OK) == 0 else { throw UpdateError.notWritable }
         guard (try? app.bundle.resourceValues(forKeys: [.volumeSupportsSwapRenamingKey]))?.volumeSupportsSwapRenaming == true else { throw UpdateError.swapFailed(code: ENOTSUP) }
+        try checkNobodyElseHasItOpen()
+    }
+
+    /// Another process of this same app, in this session or in another user's, would go on reading from a folder that has been deleted.
+    private func checkNobodyElseHasItOpen() throws {
+        guard let folder = realpath(app.bundle.path, nil) else { throw UpdateError.notWritable }
+        defer { free(folder) }
+        let inside = String(cString: folder) + "/"
+        // With room for the ones that start meanwhile.
+        var processes = [pid_t](repeating: 0, count: Int(proc_listallpids(nil, 0)) + 64)
+        let count = Int(proc_listallpids(&processes, Int32(processes.count * MemoryLayout<pid_t>.stride)))
+        var path = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
+        for process in processes.prefix(max(0, count)) where process != getpid() {
+            guard proc_pidpath(process, &path, UInt32(path.count)) > 0 else { continue }
+            if String(cString: path).hasPrefix(inside) { throw UpdateError.openElsewhere }
+        }
     }
 
     /// Unzips and checks the new app. The installed one is not touched.
@@ -57,6 +73,7 @@ public struct UpdateInstaller: Sendable {
     public func swap(_ staged: StagedUpdate) throws {
         // If the user has replaced the app by hand while it was open, theirs wins.
         guard Self.version(of: app.bundle) == app.version else { throw UpdateError.replacedMeanwhile }
+        try checkNobodyElseHasItOpen()
         // With its old date, Launch Services can keep showing the previous version and icon.
         try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: staged.app.path)
         try exchange(staged)

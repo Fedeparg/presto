@@ -15,6 +15,7 @@ extension UpdateError {
         case .translocated: Strings.text("updates.error.translocated")
         case .notWritable, .swapFailed: Strings.text("updates.error.notWritable")
         case .replacedMeanwhile: Strings.text("updates.error.replaced")
+        case .openElsewhere: Strings.text("updates.error.openElsewhere")
         case .noSpace: Strings.text("updates.error.noSpace")
         case .toolFailed: Strings.text("updates.error.generic")
         }

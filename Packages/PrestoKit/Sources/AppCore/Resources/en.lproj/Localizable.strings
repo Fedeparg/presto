@@ -125,5 +125,6 @@
 "updates.error.translocated" = "macOS is running Presto from a temporary copy. Quit, move Presto to the Applications folder, open it from there and try again.";
 "updates.error.notWritable" = "Presto isn’t allowed to replace itself in the folder it is in. Download the new version and replace it yourself, or move Presto to another folder.";
 "updates.error.replaced" = "Presto was replaced while it was open. Quit and open it again.";
+"updates.error.openElsewhere" = "Presto is open more than once on this Mac, perhaps in another user’s session. Quit the other one and try again.";
 "updates.error.noSpace" = "There isn’t enough free space on the disk.";
 "updates.error.generic" = "Something went wrong while preparing the new version. Try again, or download it and replace Presto yourself.";

@@ -415,7 +415,7 @@ struct UpdateCoordinatorTests {
     @Test func everyErrorHasItsWords() {
         let errors: [UpdateError] = [
             .noKey, .unreachable, .rateLimited(until: nil), .rateLimited(until: .now), .server(status: 500), .unexpectedAnswer, .badSignature, .wrongUpdate, .notNewer,
-            .needsNewerSystem("27.0"), .damagedDownload, .badContents, .translocated, .notWritable, .replacedMeanwhile, .swapFailed(code: 1), .noSpace, .toolFailed("x"),
+            .needsNewerSystem("27.0"), .damagedDownload, .badContents, .translocated, .notWritable, .replacedMeanwhile, .openElsewhere, .swapFailed(code: 1), .noSpace, .toolFailed("x"),
         ]
         for error in errors { #expect(!error.text.contains("updates.error") && !error.text.contains("%@"), "\(error)") }
     }
