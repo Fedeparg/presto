@@ -133,6 +133,45 @@ struct PageStackTests {
         #expect(!root.navigation.canGoBack && !root.navigation.canGoForward)
     }
 
+    @Test func theSectionsVisitedStayMountedAndStartOver() async throws {
+        let cards = (0..<60).map { MediaCard(id: "\($0)", title: "Card \($0)", route: .album(id: "\($0)", library: false)) }
+        source.page = .grid(title: "Grid", cards)
+        let previous = UIAutomation.root
+        let mounted = Mounted(RootView(source: source, initialRoute: .libraryAlbums, player: nil), size: CGSize(width: 1000, height: 700), styleMask: [.titled, .closable], isAccessible: true)
+        defer { mounted.close() }
+        #expect(await mounted.until { UIAutomation.root !== previous && mounted.elements.contains { $0.label.hasPrefix("Card 1") } })
+        let root = try #require(UIAutomation.root), page = root.page(for: root.navigation.current), first = root.navigation.current
+        func scrolls() -> [NSScrollView] { mounted.views(NSScrollView.self).filter { ($0.documentView?.frame.height ?? 0) > 1200 } }
+        let vertical = try #require(scrolls().first)
+        vertical.contentView.scroll(to: CGPoint(x: 0, y: 500))
+        #expect(await mounted.until { page.scrollOffset > 400 })
+
+        for route in [Route.home, .browse] {
+            root.select(section: route)
+            #expect(await mounted.until { root.toolbarPage?.route == route })
+        }
+        root.select(section: .libraryAlbums)
+        #expect(root.navigation.current == first && root.page(for: first) === page)
+        #expect(await mounted.until { page.scrollOffset < 1 && vertical.contentView.bounds.minY < 1 })
+        #expect(scrolls().contains { $0 === vertical }, "still mounted")
+        #expect(!root.navigation.canGoBack && !root.navigation.canGoForward)
+    }
+
+    @Test func onlySoManySectionsAreKeptAndNotAFilteredOne() {
+        let root = RootModel(source: source, initialRoute: .home, isDebugPanelVisible: false, defaults: .temporary())
+        source.page = .grid(title: "Grid", [MediaCard(id: "1", title: "Card", route: album)])
+        root.start()
+        defer { root.stop() }
+        let routes: [Route] = [.home, .browse, .radio, .recentlyAdded, .libraryAlbums, .madeForYou]
+        for route in routes { root.select(section: route) }
+        #expect(root.heldSections.count == RootModel.keptSections)
+
+        let page = root.page(for: root.navigation.current)
+        page.apply(PageState(content: source.page))
+        page.filter("card")
+        #expect(!page.canStartOver && root.heldSections.count == RootModel.keptSections - 1)
+    }
+
     /// What was chosen or searched for in a list does not survive a new visit.
     @Test func aListIsBuiltAgain() {
         let page = model(.libraryAlbums)

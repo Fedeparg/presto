@@ -84,6 +84,9 @@ final class RootModel {
     @ObservationIgnored let prefetcher: HoverPrefetcher
     @ObservationIgnored private let lists = ListShelf()
     @ObservationIgnored private var pages: [NavigationModel.Entry.ID: PageModel] = [:]
+    /// The first entry of the last sections chosen, the most recent last. Their pages stay in memory.
+    @ObservationIgnored private var sections: [NavigationModel.Entry] = []
+    static let keptSections = 5
     @ObservationIgnored private var active: PageModel?
     @ObservationIgnored private var queuePaint: Metrics.Interval?
     /// La de lo que hay en pantalla y en el historial (`PageSource.pageGeneration`).
@@ -145,6 +148,9 @@ final class RootModel {
         return page
     }
 
+    /// The sections whose pages are kept mounted: those that can be shown again as new.
+    var heldSections: Set<NavigationModel.Entry.ID> { Set(sections.map(\.id).filter { pages[$0]?.canStartOver == true }) }
+
     // MARK: Navegación
 
     func open(_ route: Route) {
@@ -155,10 +161,10 @@ final class RootModel {
         selectedPin = nil
         selectedFolder = nil
         move {
-            // Choosing in the sidebar the section just left: its page is still mounted underneath, and showing it takes a
-            // third of building it again. To the history and to the eye it is a new visit.
-            guard navigation.index == 1, route == navigation.section, pages[navigation.entries[0].id]?.startOver() == true else { return navigation.select(section: route) }
-            navigation.returnToSection()
+            // A section seen a moment ago still has its page mounted underneath, and showing it takes a fraction of
+            // building it again. To the history and to the eye it is a new visit.
+            guard route != navigation.section || navigation.index > 0, let entry = sections.last(where: { $0.route == route }), pages[entry.id]?.startOver() == true else { return navigation.select(section: route) }
+            navigation.select(section: entry)
             return true
         }
     }
@@ -509,6 +515,7 @@ final class RootModel {
         selectedPin = nil
         selectedFolder = nil
         pages = [:]
+        sections = []
         lists.clear()
         search.reset()
         artists.reset()
@@ -571,8 +578,12 @@ final class RootModel {
 
     private func discardOldPages() {
         let positions = Dictionary(uniqueKeysWithValues: navigation.entries.enumerated().map { ($1.id, $0) })
-        pages = pages.filter { positions[$0.key] != nil }
-        for (id, page) in pages where abs(positions[id, default: 0] - navigation.index) > Self.retainedDistance {
+        let section = navigation.entries[0]
+        sections.removeAll { $0.route == section.route }
+        sections = sections.suffix(Self.keptSections - 1) + [section]
+        let kept = Set(sections.map(\.id))
+        pages = pages.filter { positions[$0.key] != nil || kept.contains($0.key) }
+        for (id, page) in pages where !kept.contains(id) && abs(positions[id, default: 0] - navigation.index) > Self.retainedDistance {
             page.releaseContent()
         }
     }
