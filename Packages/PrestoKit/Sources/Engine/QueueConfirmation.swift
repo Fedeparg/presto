@@ -27,6 +27,17 @@ struct QueueConfirmation {
         (last, setAt) = ((tracks, index), now)
     }
 
+    /// Changes the system's entries and notes it. All or nothing: with an entry that cannot be made, neither of the two changes. If it
+    /// were noted without being done, the queue would wait for ever for an answer to something that was never sent.
+    mutating func apply<Entries: RangeReplaceableCollection>(_ edits: [QueueWindow.Edit], to entries: inout Entries, making entry: (PlayableTrack) throws -> Entries.Element) throws
+    where Entries.Index == Int, Entries.Element: Identifiable, Entries.Element.ID == String {
+        let added = try edits.map { try $0.slots.map { try entry($0.track) } }
+        for (change, new) in zip(edits, added) {
+            edit(removed: entries[change.range].map(\.id), added: new.map(\.id))
+            entries.replaceSubrange(change.range, with: new)
+        }
+    }
+
     mutating func edit(removed: [String], added: [String]) {
         unconfirmed.formUnion(removed + added)
         resent.subtract(removed)
