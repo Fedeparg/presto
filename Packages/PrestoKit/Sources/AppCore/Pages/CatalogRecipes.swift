@@ -1,6 +1,7 @@
 import Foundation
 import MusicAPI
 import PrestoUI
+import Store
 
 // Recetas de las páginas de catálogo.
 
@@ -10,13 +11,16 @@ struct SingleRecipe<Response: Decodable & Sendable>: PageRecipe {
     let freshness: Duration
     /// Lanza `RecipeError.notFound` si la respuesta no trae lo que se pedía.
     let render: @Sendable (Response) throws -> PageContent
-    /// Whether the answer may stay in the cache. Asked when the request is about to be made.
-    var isSaved: @Sendable () -> Bool = { true }
+    /// Whether the answer may stay in the cache (`RecipeStep.isSaved`).
+    var isSaved: (@Sendable (APIContext, ResponseCache) -> Bool)?
 
     func start() -> PageContent? { nil }
 
     func pendingSteps(after progress: PageContent?, context: APIContext) -> [RecipeStep] {
-        progress == nil ? [RecipeStep(id: 0, request: RawRequest(request, context: context), isSaved: isSaved())] : []
+        guard progress == nil else { return [] }
+        var step = RecipeStep(id: 0, request: RawRequest(request, context: context))
+        if let isSaved { step.isSaved = { cache in isSaved(context, cache) } }
+        return [step]
     }
 
     func absorb(_ body: Data, step: Int, into progress: inout PageContent?) throws {

@@ -39,9 +39,9 @@ enum Recipes {
             return SingleRecipe(request: .catalogConcert(id: id), freshness: catalogFreshness) {
                 guard let concert = $0.data.first(where: { !$0.isReference }) else { throw RecipeError.notFound }
                 return DisplayMapper.concert(concert)
-            } isSaved: {
-                // It says where the concert is: with concerts off, what was saved has been deleted and must not come back.
-                concerts() != nil
+            } isSaved: { context, cache in
+                // It says where the concert is: what was saved of an earlier place, or before turning concerts off, has been deleted and must not come back.
+                concerts()?.hasSaved(concert: id, context: context, in: cache) ?? false
             }
         case .recentlyAdded:
             let title = Strings.text("page.recentlyAdded")

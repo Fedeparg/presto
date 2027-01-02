@@ -47,7 +47,7 @@ private final class ConcertServer: Sendable {
                 ]))
                 if homeWaits.withLock({ $0 }) { reply.gate = homeGate }
                 return reply
-            case let path where path.hasPrefix("/v1/catalog/es/concerts/"): return .json(Sample.page([Self.concert("Ana Ruiz")]))
+            case let path where path.hasPrefix("/v1/catalog/es/concerts/"): return .json(Sample.page([Self.concert(path.hasSuffix("ce.2") ? "Kobo Lane" : "Ana Ruiz")]))
             default: return .init(status: 404)
             }
         }
@@ -62,7 +62,7 @@ private final class ConcertServer: Sendable {
     }
 
     static func concert(_ artist: String) -> [String: Any] {
-        ["id": "ce.\(artist)", "type": "concerts", "attributes": ["name": "\(artist) @ Sala Farola", "startISODateTime": "2027-01-10T19:00:00Z", "timezone": "Europe/Lisbon"],
+        ["id": artist.hasPrefix("Kobo") ? "ce.2" : "ce.1", "type": "concerts", "attributes": ["name": "\(artist) @ Sala Farola", "startISODateTime": "2027-01-10T19:00:00Z", "timezone": "Europe/Lisbon"],
          "relationships": ["artists": ["data": [["id": "9", "type": "artists", "attributes": ["name": artist]]]]]]
     }
 
@@ -86,6 +86,11 @@ private extension PageContent {
 
 private extension PageContent {
     var isAwaitingConcerts: Bool { if case .shelves(_, let shelves) = self { shelves.contains(where: \.isLoading) } else { false } }
+}
+
+/// The concerts of the place have been saved: from then on, so are their pages.
+private func hasSavedConcerts(_ store: LocalStore) async -> Bool {
+    await eventually { (try? await keys(store).contains { $0.hasPrefix(RawRequest.concertsPrefix) }) == true }
 }
 
 /// Las claves de todo lo guardado.
@@ -347,6 +352,7 @@ struct ConcertPageTests {
         let first = makeSource(music, store: store)
         first.searchConcerts(search)
         _ = await settled(first)
+        #expect(await hasSavedConcerts(store))
         _ = await settled(first, .concert(id: "ce.1"))
         @Sendable func concerts() async -> Int { ((try? await keys(store)) ?? []).count { $0.contains("concerts") } }
         #expect(await eventually { await concerts() == 2 })
@@ -367,6 +373,8 @@ struct ConcertPageTests {
         let source = makeSource(music, store: store), concert = Route.concert(id: "ce.1")
         @Sendable func isSaved() async -> Bool { ((try? await keys(store)) ?? []).contains { $0.contains("/concerts/ce.1") } }
         source.searchConcerts(ConcertSearch(zone: .here))
+        _ = await settled(source)
+        #expect(await hasSavedConcerts(store))
         _ = await settled(source, concert)
         #expect(await eventually { await isSaved() })
         source.searchConcerts(nil)
@@ -381,6 +389,32 @@ struct ConcertPageTests {
         #expect(await !isSaved())
     }
 
+    /// The page of a concert of the earlier place is still behind, in the history.
+    @Test func afterChangingPlaceTheEarlierConcertsAreNotSavedAgain() async throws {
+        let music = ConcertServer(), store = LocalStore.inMemory()
+        try store.state.set(testContext, for: .apiContext)
+        let source = makeSource(music, store: store)
+        @Sendable func isSaved(_ id: String) async -> Bool { ((try? await keys(store)) ?? []).contains { $0.contains("/concerts/\(id)") } }
+        source.searchConcerts(ConcertSearch(zone: .here, id: "uno"))
+        _ = await settled(source)
+        #expect(await hasSavedConcerts(store))
+        _ = await settled(source, .concert(id: "ce.1"))
+        #expect(await eventually { await isSaved("ce.1") })
+
+        source.searchConcerts(ConcertSearch(zone: .there, id: "dos"))
+        #expect(await eventually { await !isSaved("ce.1") })
+        _ = await settled(source)
+        #expect(await eventually { (try? await keys(store).contains { $0.contains("concerts/dos") }) == true })
+        source.reload(.concert(id: "ce.1"))
+        #expect(await settled(source, .concert(id: "ce.1")) != nil)
+        #expect(music.server.count(path: "/v1/catalog/es/concerts/ce.1") == 2)
+        // Those of the new place are, and this one was asked for after the other.
+        _ = await settled(source, .concert(id: "ce.2"))
+        #expect(await eventually { await isSaved("ce.2") })
+        await drain()
+        #expect(await !isSaved("ce.1"))
+    }
+
     @Test func cerrarLaSesiónBorraTambiénLasFichasAbiertas() async throws {
         for change in [LibraryService.AccountChange.closed, .another, .unknown(isNewToken: false)] {
             let music = ConcertServer(), store = LocalStore.inMemory()
@@ -388,6 +422,7 @@ struct ConcertPageTests {
             let library = makeLibrary(store, access: makeAccess(music.server, store: store)), source = makeSource(music, store: store, library: library)
             source.searchConcerts(ConcertSearch(zone: .here))
             _ = await settled(source)
+            #expect(await hasSavedConcerts(store))
             _ = await settled(source, .concert(id: "ce.1"))
             #expect(await eventually { (try? await keys(store).contains { $0.contains("/concerts/ce.1") }) == true })
             await library.willForgetAccount?(change)
