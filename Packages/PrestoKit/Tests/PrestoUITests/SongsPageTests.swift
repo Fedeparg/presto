@@ -60,6 +60,30 @@ struct SongsPageTests {
         #expect(await point(mounted, at: 5) { source.prepared == ["5"] }, "al pararse, la que haya quedado debajo")
     }
 
+    /// The real keys: ⌘A chooses the whole list, whatever is drawn of it, and ⇧⌘A none.
+    @Test func theKeysChooseAllAndNone() async throws {
+        let (mounted, _, page) = mount()
+        defer { mounted.close() }
+        page.say = { _ in }
+        func key(_ text: String, _ modifiers: NSEvent.ModifierFlags) throws {
+            let event = try #require(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: mounted.window.windowNumber, context: nil,
+                characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: 0
+            ))
+            mounted.window.sendEvent(event)
+        }
+        #expect(await mounted.until { !source.askedTracks.isEmpty })
+        // Choosing one gives the list the keyboard.
+        page.click(3)
+        await mounted.settle(10)
+        for letter in ["a", "A"] {
+            try key("a", .command)
+            #expect(await mounted.until { page.selection.count == tracks.count })
+            try key(letter, [.command, .shift])
+            #expect(await mounted.until { page.selection.isEmpty })
+        }
+    }
+
     /// Elegir repinta los trozos que cambian, y elegirlas todas, los que se ven. Como el contador es de todas las pruebas, se
     /// repite hasta que sale.
     @Test func elegirSoloRepintaLoQueCambia() async {

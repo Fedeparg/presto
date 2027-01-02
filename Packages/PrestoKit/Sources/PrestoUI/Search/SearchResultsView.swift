@@ -43,7 +43,7 @@ struct SearchResultsView: View {
                 // Con ⌘ son del menú Controles; con ⇧ extienden lo elegido en la lista de canciones.
                 press.modifiers.contains(.command) ? .ignored : move(press.key == .downArrow ? 1 : -1, extending: press.modifiers.contains(.shift), reader)
             }
-            .onSelectAll { search.selectAllSongs() }
+            .onSelectAll { search.selectAllSongs() } deselect: { page.deselectAll() }
             .onKeyPress(.return) {
                 search.playInResults()
                 return .handled

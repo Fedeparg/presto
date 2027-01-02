@@ -27,6 +27,7 @@ Todos están también junto a su orden en la barra de menús. Si la app Música 
 | Nueva playlist | ⌘N |
 | Nueva playlist con la selección | ⇧⌘N |
 | Elegir todas las canciones de una lista | ⌘A |
+| No elegir ninguna | ⇧⌘A |
 
 ## Moverse
 

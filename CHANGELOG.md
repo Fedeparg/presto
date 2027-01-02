@@ -5,6 +5,10 @@ The app shows the section of a version when it offers it, and so does its [relea
 
 ## [Unreleased]
 
+### New
+
+- ⇧⌘A deselects all the songs in a list, as in Music.
+
 ### Changed
 
 - Songs opens three times faster, and Albums in about half the time.

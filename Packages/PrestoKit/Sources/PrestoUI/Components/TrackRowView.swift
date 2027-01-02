@@ -521,6 +521,8 @@ struct TrackKeyboard: ViewModifier {
             .onSelectAll {
                 page.selectAll(count: tracks.count)
                 return true
+            } deselect: {
+                page.deselectAll()
             }
             .background(SelectionFocus(page: page, isFocused: $isFocused))
     }
@@ -576,6 +578,11 @@ enum TrackKeys {
     /// ⌘A, sin más teclas.
     static func isSelectAll(_ modifiers: EventModifiers) -> Bool {
         modifiers.intersection([.command, .shift, .option, .control]) == .command
+    }
+
+    /// ⇧⌘A, and nothing else.
+    static func isDeselectAll(_ modifiers: EventModifiers) -> Bool {
+        modifiers.intersection([.command, .shift, .option, .control]) == [.command, .shift]
     }
 
     /// La canción que reproduce Intro: de las elegidas, la primera que se pueda reproducir y, si no

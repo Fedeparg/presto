@@ -366,6 +366,13 @@ final class PageModel {
     /// Escape.
     func clearSelection() { change { $0.clear() } }
 
+    /// ⇧⌘A. `false` if nothing was chosen.
+    func deselectAll() -> Bool {
+        guard !selection.isEmpty else { return false }
+        clearSelection()
+        return true
+    }
+
     /// La selección que había sobre `old`, puesta sobre `new`: la lista ha cambiado o es otra página
     /// con las mismas canciones. No se anuncia: no la ha cambiado el usuario.
     func adopt(_ selection: TrackSelection, from old: [TrackRow], to new: [TrackRow]) {
