@@ -47,7 +47,9 @@ struct MenuScrollTests {
     @Test func enUnaLista() async throws {
         let root = root(.librarySongs, playing: "50")
         let page = root.page(for: root.navigation.current)
-        let mounted = await mount(TracksPage(title: "Canciones", tracks: songs, page: page), root, height: 300)
+        page.activate(paint: nil)
+        // The page chooses its own view, as in the app: Songs has one of its own.
+        let mounted = await mount(PageStateView(page: page), root, height: 300)
         defer { mounted.close() }
         let scroll = try scroll(mounted)
         #expect(offset(scroll) < 1)
