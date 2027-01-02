@@ -22,7 +22,8 @@ struct CardRowSketch: View {
 
     /// Las imágenes que se están pintando. No se observa: las que ya estaban en memoria no repintan nada.
     @MainActor private final class Covers {
-        var images: [Int: NSImage] = [:]
+        /// By place in the row, each one with the cover it is: the cards of a row can change.
+        var images: [Int: (artwork: ArtworkSpec?, image: NSImage)] = [:]
         var isWaiting = false
     }
 
@@ -49,7 +50,7 @@ struct CardRowSketch: View {
     @ViewBuilder private func cover(_ index: Int, _ card: MediaCard, _ size: CGSize) -> some View {
         let isCircle = card.shape == .circle
         let shape = RoundedRectangle(cornerRadius: isCircle ? size.width / 2 : ArtworkView.cornerRadius, style: isCircle ? .circular : .continuous)
-        if let image = covers.images[index] {
+        if let image = covers.images[index]?.image {
             Image(nsImage: image).resizable().scaledToFill().frame(width: size.width, height: size.height).clipShape(shape).overlay { ArtworkBorder(shape: shape) }
         } else if card.artwork?.urlTemplate.isEmpty == false {
             ArtworkView.background(of: card.artwork).frame(width: size.width, height: size.height).clipShape(shape).overlay { ArtworkBorder(shape: shape) }
@@ -69,8 +70,8 @@ struct CardRowSketch: View {
     private func request(_ card: MediaCard) -> ArtworkRequest? { ArtworkRequest(card.artwork, size: card.shape.size(width: ArtworkStep.size(side)), scale: displayScale) }
 
     private func fill() {
-        for (index, card) in cards.enumerated() where covers.images[index] == nil {
-            covers.images[index] = request(card)?.cachedImage ?? LastArtwork.shared.image(of: card.artwork)
+        for (index, card) in cards.enumerated() where covers.images[index].map({ $0.artwork != card.artwork }) ?? true {
+            covers.images[index] = (request(card)?.cachedImage ?? LastArtwork.shared.image(of: card.artwork)).map { (card.artwork, $0) }
         }
     }
 
@@ -80,19 +81,19 @@ struct CardRowSketch: View {
         guard !missing.isEmpty else { return }
         let tasks = missing.map { index, artwork, request in
             Task { @MainActor in
-                let image = try? await request.load { show($0, at: index) }
+                let image = try? await request.load { show($0, of: artwork, at: index) }
                 guard let image, !Task.isCancelled else { return }
                 LastArtwork.shared.keep(image, of: artwork)
-                show(image, at: index)
+                show(image, of: artwork, at: index)
             }
         }
         await withTaskCancellationHandler { for task in tasks { await task.value } } onCancel: { for task in tasks { task.cancel() } }
     }
 
     /// Las que llegan juntas se pintan de una vez.
-    private func show(_ image: NSImage, at index: Int) {
+    private func show(_ image: NSImage, of artwork: ArtworkSpec?, at index: Int) {
         guard !Task.isCancelled else { return }
-        covers.images[index] = image
+        covers.images[index] = (artwork, image)
         guard !covers.isWaiting else { return }
         covers.isWaiting = true
         Task { @MainActor in
