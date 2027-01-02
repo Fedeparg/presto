@@ -165,6 +165,11 @@ public protocol SongFactOrders: AnyObject {
 }
 
 extension FavoriteOrders {
+    /// Whether the row has a dot. In an album of the library it may be known after the row is on screen. Elsewhere the same song has none.
+    func isPopular(_ track: TrackRow, in route: Route) -> Bool {
+        track.isPopular || (route.isAlbum && favorites?.isPopular(track: track.id) == true)
+    }
+
     /// Una tarjeta suelta.
     public func loadFavorite(of card: MediaCard) { loadFavorite(of: card, at: 0, among: [card]) }
 }
