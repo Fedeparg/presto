@@ -29,12 +29,23 @@ final class Mounted {
         method_setImplementation(method, imp_implementationWithBlock(isHidden))
     }()
 
+    /// The tests are seen as the Mac is, which may change by itself in the evening. With `PRESTO_TEST_APPEARANCE=light` or `dark` they can be run in
+    /// both without waiting for it. Only in this process.
+    private static let withChosenAppearance: Void = {
+        switch ProcessInfo.processInfo.environment["PRESTO_TEST_APPEARANCE"] {
+        case "light": NSApp.appearance = NSAppearance(named: .aqua)
+        case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+        default: break
+        }
+    }()
+
     /// - Parameter isAccessible: hace falta para mirar `elements`. SwiftUI no prepara lo que lee VoiceOver hasta que
     ///   se pide, y frena a las demás pruebas: solo se enciende donde se mira.
     init(_ view: some View, size: CGSize = CGSize(width: 900, height: 600), styleMask: NSWindow.StyleMask = .borderless, isAccessible: Bool = false, isKey: Bool = false) {
         _ = NSApplication.shared
         _ = Self.withoutAutofill
         _ = Self.withVisiblePointer
+        _ = Self.withChosenAppearance
         // Que el tabulador llegue también a los botones, lo tenga puesto el Mac o no.
         if isKey { UserDefaults.standard.register(defaults: ["AppleKeyboardUIMode": 3]) }
         self.isAccessible = isAccessible
@@ -71,13 +82,22 @@ final class Mounted {
         return window.contentView.map(all) ?? []
     }
 
+    /// What is behind what is painted, as in a window. Where nothing is painted the picture is transparent black, and black text on it, which
+    /// is what there is in light mode, could not be told apart: the tests passed at night and failed by day.
+    var backdrop: NSColor {
+        var color = NSColor.white
+        window.effectiveAppearance.performAsCurrentDrawingAppearance { color = NSColor.windowBackgroundColor.usingColorSpace(.sRGB) ?? .white }
+        return color
+    }
+
     /// Lo que se pinta, sin el cristal: uno de cada nueve puntos, que mirarlos todos tarda segundos.
     func pixels() throws -> [HexColor] {
         guard let view = window.contentView, let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { throw CocoaError(.featureUnsupported) }
         view.cacheDisplay(in: view.bounds, to: bitmap)
+        let background = backdrop
         return stride(from: 0, to: bitmap.pixelsHigh, by: 3).flatMap { y in
             stride(from: 0, to: bitmap.pixelsWide, by: 3).compactMap { x in
-                bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB).map { HexColor(red: $0.redComponent, green: $0.greenComponent, blue: $0.blueComponent) }
+                bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB).map { HexColor($0, over: background) }
             }
         }
     }
@@ -309,4 +329,13 @@ final class RecordingSource: PageSource, SearchSource {
     var resultsRoute: Route?
     func results(for text: String) -> Route? { resultsRoute }
     func loadFavorite(of card: MediaCard, at index: Int, among cards: [MediaCard]) { asked.append(card) }
+}
+
+extension HexColor {
+    /// A point of a picture, as it is seen. Both colors, in sRGB.
+    init(_ color: NSColor, over background: NSColor) {
+        let alpha = color.alphaComponent
+        func seen(_ part: KeyPath<NSColor, CGFloat>) -> CGFloat { color[keyPath: part] * alpha + background[keyPath: part] * (1 - alpha) }
+        self.init(red: seen(\.redComponent), green: seen(\.greenComponent), blue: seen(\.blueComponent))
+    }
 }

@@ -201,17 +201,18 @@ extension Mounted {
     func color(x: CGFloat, y: CGFloat) throws -> HexColor {
         guard let view = window.contentView, let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { throw CocoaError(.featureUnsupported) }
         view.cacheDisplay(in: view.bounds, to: bitmap)
-        return try Self.color(of: bitmap, x: x, y: y, scale: CGFloat(bitmap.pixelsWide) / view.bounds.width)
+        return try Self.color(of: bitmap, over: backdrop, x: x, y: y, scale: CGFloat(bitmap.pixelsWide) / view.bounds.width)
     }
 
     /// Las filas, de arriba abajo, donde hay algo de otro color que el de la esquina de abajo.
     func inkedRows(in region: CGRect) throws -> Set<Int> {
         guard let view = window.contentView, let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { throw CocoaError(.featureUnsupported) }
         view.cacheDisplay(in: view.bounds, to: bitmap)
+        let background = backdrop
         let scale = CGFloat(bitmap.pixelsWide) / view.bounds.width
-        let plain = try Self.color(of: bitmap, x: 1, y: view.bounds.height - 2, scale: scale).red
+        let plain = try Self.color(of: bitmap, over: background, x: 1, y: view.bounds.height - 2, scale: scale).red
         return try Set((Int(region.minY)..<Int(region.maxY)).filter { y in
-            try (Int(region.minX)..<Int(region.maxX)).contains { x in try abs(Self.color(of: bitmap, x: CGFloat(x), y: CGFloat(y), scale: scale).red - plain) > 0.3 }
+            try (Int(region.minX)..<Int(region.maxX)).contains { x in try abs(Self.color(of: bitmap, over: background, x: CGFloat(x), y: CGFloat(y), scale: scale).red - plain) > 0.3 }
         })
     }
 
@@ -219,10 +220,11 @@ extension Mounted {
     func lights(in region: CGRect) throws -> [Double] {
         guard let view = window.contentView, let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { throw CocoaError(.featureUnsupported) }
         view.cacheDisplay(in: view.bounds, to: bitmap)
+        let background = backdrop
         let scale = CGFloat(bitmap.pixelsWide) / view.bounds.width
         var found: [Double] = []
         for y in stride(from: region.minY, to: region.maxY, by: 0.5) {
-            for x in stride(from: region.minX, to: region.maxX, by: 0.5) { try found.append(Self.color(of: bitmap, x: x, y: y, scale: scale).green) }
+            for x in stride(from: region.minX, to: region.maxX, by: 0.5) { try found.append(Self.color(of: bitmap, over: background, x: x, y: y, scale: scale).green) }
         }
         return found
     }
@@ -239,8 +241,8 @@ extension Mounted {
         return most
     }
 
-    private static func color(of bitmap: NSBitmapImageRep, x: CGFloat, y: CGFloat, scale: CGFloat) throws -> HexColor {
+    private static func color(of bitmap: NSBitmapImageRep, over background: NSColor, x: CGFloat, y: CGFloat, scale: CGFloat) throws -> HexColor {
         guard let color = bitmap.colorAt(x: Int(x * scale), y: Int(y * scale))?.usingColorSpace(.sRGB) else { throw CocoaError(.featureUnsupported) }
-        return HexColor(red: color.redComponent, green: color.greenComponent, blue: color.blueComponent)
+        return HexColor(color, over: background)
     }
 }

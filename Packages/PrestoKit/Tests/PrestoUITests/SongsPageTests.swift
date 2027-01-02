@@ -39,6 +39,12 @@ struct SongsPageTests {
         #expect(await point(mounted, at: 5) { source.prepared == ["5"] })
         #expect(await mounted.until { !mounted.menu(x: 300, y: middle(5)).isEmpty })
         #expect(await point(mounted, at: 9) { source.prepared == ["5", "9"] })
+        // The counter belongs to every test, and another one may set it to zero after this row has got its buttons: each new row gets its own.
+        var row = 10
+        while BodyCount.counts["SongHands", default: 0] == 0, row < 20 {
+            _ = await point(mounted, at: row) { source.prepared.last == "\(row)" }
+            row += 1
+        }
         #expect(BodyCount.counts["SongHands", default: 0] > 0)
     }
 
