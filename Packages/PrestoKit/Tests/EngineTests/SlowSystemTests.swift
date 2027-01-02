@@ -82,6 +82,60 @@ struct SlowSystemTests {
         #expect(engine.status == .stopped)
     }
 
+    // MARK: Playing another version
+
+    /// Apple swaps some songs for other versions, with another number and title. Until the rest of the queue shows, nothing says that
+    /// it is the one asked for.
+    @Test("A song that Apple swaps for another version goes on playing if the rest of the queue takes seconds to show", arguments: [1500, 2500, 4500], [1, 2])
+    func swappedAndSlow(delay: Int, shown: Int) async {
+        for list in ["AB", "ABCD"] {
+            let backend = FakeBackend(clock: clock), engine = PlayerEngine(backend: backend, clock: clock.engineClock)
+            backend.replacements = ["A": ("other", "Another title")]
+            (backend.neighborsDelay, backend.shownAtFirst) = (.milliseconds(delay), shown)
+            engine.play(tracks(list))
+            await clock.advance(by: .seconds(15))
+            #expect(engine.failureCount == 0 && engine.status == .playing && backend.isPlaying && !engine.hasPendingOrder, "\(list)")
+            #expect(backend.log.count { $0.hasPrefix("cola") } == 1 && engine.queue.text == "|A|" + list.dropFirst())
+        }
+    }
+
+    /// The time it took to load is not time that the system has had to show the queue. It loads when preparing and when playing: 6 s.
+    @Test("A song that Apple swaps for another version plays after a slow load too")
+    func swappedAfterSlowLoad() async {
+        backend.replacements = ["B": ("other", "Another title")]
+        (backend.loadDelay, backend.neighborsDelay, backend.shownAtFirst) = (.seconds(3), .milliseconds(6950), 2)
+        engine.play(tracks("ABC"), startingAt: 1)
+        await clock.advance(by: .seconds(15))
+        #expect(engine.failureCount == 0 && engine.status == .playing && !engine.hasPendingOrder && engine.queue.text == "A|B|C")
+    }
+
+    struct Rejection: Sendable {
+        let list: String, index: Int
+        /// The song that plays instead is another version too.
+        let isNextSwapped: Bool
+        let limit: Int
+    }
+
+    /// Only with nothing else to go by does it take longer: one song left of two, and with a title that is neither.
+    @Test("A song that cannot be played still says so, and what played in its place stops", arguments: [
+        Rejection(list: "ABC", index: 1, isNextSwapped: false, limit: 1200), Rejection(list: "ABC", index: 1, isNextSwapped: true, limit: 1200),
+        Rejection(list: "ABBC", index: 0, isNextSwapped: false, limit: 1200),
+        Rejection(list: "ABCDE", index: 1, isNextSwapped: true, limit: 1200), Rejection(list: "ABCDE", index: 0, isNextSwapped: true, limit: 1200),
+        Rejection(list: "AB", index: 0, isNextSwapped: true, limit: 6500),
+    ])
+    func rejected(_ song: Rejection) async {
+        let list = tracks(song.list), asked = list[song.index].id
+        backend.unknown = [asked]
+        if song.isNextSwapped { backend.replacements = [list[song.index + 1].id: ("other", "Another title")] }
+        engine.play(list, startingAt: song.index)
+        var waited = 0
+        while engine.lastError == nil, waited < 20_000 {
+            await clock.advance(milliseconds: 20)
+            waited += 20
+        }
+        #expect(waited <= song.limit && engine.lastError == .notPlayable(title: asked) && engine.status == .paused && !backend.isPlaying, "\(waited) ms")
+    }
+
     // MARK: Loading
 
     /// A load that never answers, as far as anybody is going to wait.

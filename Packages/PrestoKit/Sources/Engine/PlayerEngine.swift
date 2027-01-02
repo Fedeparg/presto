@@ -191,7 +191,7 @@ public final class PlayerEngine {
     /// Lo que se le da al servicio para que quite de su cola las pistas que no reconoce.
     static let rejectionTime = Duration.seconds(1)
     /// The same while it does not show the last song that it was sent: a slow system looks just like that, and taking what is missing for
-    /// rejected would lose it from the user's queue.
+    /// rejected would lose it from the user's queue, or stop a song that plays.
     static let slowTime = Duration.seconds(5)
     static let preparationDelay = Duration.milliseconds(120)
     /// Lo mismo para cambiar la que ya hay preparada sin nada sonando: cada una es una cola nueva.
@@ -1336,6 +1336,8 @@ public final class PlayerEngine {
         var detector = StartDetector(base: order.base, isAnywhere: isResume)
         // Ha llegado a sonar en esta orden, y desde cuándo ha dejado de hacerlo.
         var soundsSince: Double?, hasSounded = false, leftSince: Double?, lostSince: Double?
+        // Since when it plays something without a known name that may still turn out to be the song.
+        var unknownSince: Double?
         // Desde cuándo se espera a que suene: lo que haya tardado el sistema en aceptar la orden, cargando con una red
         // lenta, no cuenta, y mientras el reloj avance tampoco.
         let accepted = (clock.now - start).seconds
@@ -1396,7 +1398,11 @@ public final class PlayerEngine {
                     }
                     // Están todas, así que Apple no ha quitado ninguna: han pasado a otra desde fuera mientras cargaba.
                     if systemIndex == index, index != order.index { return release(order, at: sample.position, wasHeard: false) }
-                    if isNeighbor(at: index) || lastEdit.map({ clock.now - $0 > Self.rejectionTime }) ?? true {
+                    let isNeighbor = isNeighbor(at: index)
+                    if !isNeighbor, isMostlyHidden { unknownSince = unknownSince ?? elapsed } else { unknownSince = nil }
+                    let isLate = unknownSince.map { elapsed - $0 > Self.slowTime.seconds }
+                        ?? lastEdit.map { clock.now - max($0, start + .seconds(accepted)) > Self.rejectionTime } ?? true
+                    if isNeighbor || isLate {
                         return fail(.notPlayable(title: title), step: "suena otra")
                     }
                 }
@@ -1459,12 +1465,18 @@ public final class PlayerEngine {
 
     /// Lo que suena es lo pedido: se le parece, o el sistema tiene toda la ventana y va por su sitio. Esto último porque
     /// Apple cambia unas versiones por otras, y entonces ni el número ni el título son los que se le dieron. Si falta
-    /// alguna no vale: puede ser la pedida, y sonar en su lugar la siguiente con otro nombre.
+    /// alguna no vale: puede ser la pedida, y sonar en su lugar la siguiente con otro nombre. Unless the one after it is the one that goes
+    /// after the song: then it can only be the song.
     private func isAsked(at index: Int, of order: Order) -> Bool {
         let entries = backend.entryNames
         guard entries.indices.contains(index), let currentTrack else { return false }
-        return currentTrack.matches(id: entries[index].id, title: entries[index].title) || index == order.index && entries.count == window.slots.count
+        if currentTrack.matches(id: entries[index].id, title: entries[index].title) || index == order.index && entries.count == window.slots.count { return true }
+        guard !isNeighbor(at: index), entries.indices.contains(index + 1), window.slots.indices.contains(order.index + 1) else { return false }
+        return window.slots[order.index + 1].track.matches(id: entries[index + 1].id, title: entries[index + 1].title)
     }
+
+    /// It shows only what plays, or several songs less than it was given: a slow system, and not one song that Apple has rejected.
+    private var isMostlyHidden: Bool { backend.entryCount < window.slots.count && (backend.entryCount == 1 || backend.entryCount < window.slots.count - 1) }
 
     /// Lo que suena es otra de la ventana.
     private func isNeighbor(at index: Int) -> Bool {
