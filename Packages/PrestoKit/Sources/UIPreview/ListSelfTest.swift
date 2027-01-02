@@ -57,7 +57,8 @@ enum ListSelfTest {
 
     /// Da una orden y espera a que lo nuevo esté pintado. Devuelve lo que ha gastado el hilo principal, que es lo
     /// que puede quitarle fotogramas a la ventana, y lo que ha tardado en verse.
-    private static func change(_ action: () -> Void) async -> (main: Double, total: Double) {
+    private static func change(_ action: () -> Void) async -> (main: Double, total: Double, work: Double) {
+        let instructions = MainInstructions.now
         let old = UIAutomation.shownItemIDs, start = ContinuousClock.now
         var main = 0.0
         /// Con lo que se pinta, sin ceder el turno.
@@ -72,8 +73,8 @@ enum ListSelfTest {
         turn(action)
         while UIAutomation.isListingPage { try? await Task.sleep(for: .milliseconds(1)) }
         turn {}
-        if UIAutomation.shownItemIDs == old { return (.infinity, .infinity) }
-        return (main, (ContinuousClock.now - start) / .milliseconds(1))
+        if UIAutomation.shownItemIDs == old { return (.infinity, .infinity, .infinity) }
+        return (main, (ContinuousClock.now - start) / .milliseconds(1), (MainInstructions.now - instructions) / 1e6)
     }
 
     private static var threadTime: Double { Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)) / 1e6 }
@@ -95,18 +96,28 @@ enum ListSelfTest {
             ("ordenar", ["title", "artist", "album", "time"].map { field in { UIAutomation.pressColumn(field) } }),
             ("buscar", ["m", "ma", "mar", "", "f", "fa", ""].map { text in { UIAutomation.findInPage(text) } }),
         ] {
-            var main: [Double] = [], total: [Double] = []
+            var main: [Double] = [], total: [Double] = [], work: [Double] = [], drowsiness: [Double] = []
             for turn in 0..<16 {
                 BodyCount.reset()
+                drowsiness.append(LoadGauge.drowsiness())
                 let time = await change(steps[turn % steps.count])
                 await SelfTest.pause(120)
                 main.append(time.main)
                 total.append(time.total)
+                work.append(time.work)
             }
             main.sort()
             total.sort()
+            work.sort()
+            drowsiness.sort()
             print("  \(name) entre 3.000: hilo principal, mediana \(format(main[8])), máximo \(format(main[15])); en verse, mediana \(format(total[8])), máximo \(format(total[15]))")
-            check("\(name) entre 3.000 cabe normalmente en un fotograma de 60 Hz (mediana de \(format(main[8])))", main[8] < 16.7)
+            let slowdown = drowsiness[8]
+            print("  \(Int(work[8])) million instructions; the processor, \(slowdown.formatted(.number.precision(.fractionLength(2)))) times slower than it can go")
+            let fits = "\(name) entre 3.000 cabe normalmente en un fotograma de 60 Hz (mediana de \(format(main[8])))"
+            // As with the keys of Search: over the limit only because the processor was not at full speed is neither right nor wrong.
+            if main[8] >= 16.7, main[8] / slowdown < 16.7 { SelfTest.skip(fits, "the processor was not at full speed") } else { check(fits, main[8] < 16.7) }
+            // This does not depend on the speed: 202 to 212 now, and 175 to 186 before the actions of each row were named ones.
+            check("\(name) takes no more work than before (\(Int(work[8])) million instructions)", work[8] < 230)
             SelfTest.checkFewBodies("SongDrawing", atMost: 30, "\(name) solo hace las filas que se ven")
         }
         UIAutomation.findInPage("")
