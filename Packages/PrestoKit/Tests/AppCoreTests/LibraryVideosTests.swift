@@ -3,7 +3,7 @@ import LibrarySync
 import LibraryTestSupport
 import MusicAPI
 import PrestoUI
-import Store
+@testable import Store
 import Synchronization
 import Testing
 @testable import AppCore
@@ -211,6 +211,20 @@ struct LibraryVideosTests {
         #expect(Set(app.writes) == ["POST /v1/me/library ids[music-videos]=12", "DELETE /v1/me/library/music-videos/i.ana"], "what was never added is not removed")
         #expect(app.titles == ["Ana", "Eva"])
         #expect(await collect(notices, turns: 30) { _ in false }.count { !$0.isSpokenOnly } == 2, "one for each order that Apple turned down")
+    }
+
+    /// The local database cannot be read: nothing is sent, so nothing may look as if it had been.
+    @Test(arguments: [LibraryCommand.addToLibrary, .removeFromLibrary]) func whatCannotBeSentIsNotLeftOnScreen(_ command: LibraryCommand) async throws {
+        let app = try await App()
+        await app.load()
+        try await app.store.connection.writeAsync { try $0.execute(sql: "ALTER TABLE libraryInfo RENAME TO parked") }
+        let notices = app.pages.libraryNotices()
+        app.pages.editLibrary(command, on: found(command == .addToLibrary ? "12" : "11"))
+        await app.editor.applied()
+        await app.editor.idle()
+        #expect(app.titles == ["Ana", "Eva"])
+        #expect(app.writes.isEmpty)
+        #expect(await collect(notices, turns: 30) { _ in false }.count { !$0.isSpokenOnly } == 1)
     }
 
     /// Cuando la lista de Apple ya lo trae, no sale dos veces.

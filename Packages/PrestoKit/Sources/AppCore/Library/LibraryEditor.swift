@@ -633,6 +633,7 @@ final class LibraryEditor {
         } catch {
             Self.logger.error("No se ha podido aplicar un cambio en la base local: \(error)")
             interval.end("error")
+            undone?()
             return notify(Strings.text(failure))
         }
         if !changes.isEmpty { changed(changes) }
