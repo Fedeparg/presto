@@ -138,9 +138,8 @@ public final class MotionSettings {
 
     /// Los sitios libres de cada ventana son para las que más se ven, empezando por arriba.
     ///
-    /// Quien ya se mueve y se sigue viendo casi entera conserva el suyo aunque lleguen otras por encima: si no, con
-    /// cada desplazamiento se pararían unas y arrancarían otras. Una que se ha quedado asomando, o fuera, lo deja solo
-    /// si hay a quién dárselo.
+    /// Quien ya se mueve y se sigue viendo conserva el suyo aunque lleguen otras por encima: si no, con cada
+    /// desplazamiento se pararían unas y arrancarían otras. One that shows less than half gives it up only if another wants it.
     private func arrange() {
         waiting.removeAll { $0.player == nil }
         for window in Set(waiting.map { $0.player?.spot.window }) {
@@ -148,8 +147,8 @@ public final class MotionSettings {
             let next = waiting.compactMap(\.player).filter { $0.spot.window == window }.enumerated()
                 .sorted { $0.element.spot == $1.element.spot ? $0.offset < $1.offset : $0.element.spot.comes(before: $1.element.spot) }.map(\.element)
             let chosen = next.prefix(max(0, maximumVideos - holders.count))
-            let better = next.dropFirst(chosen.count).count { $0.spot.visibility == .mostly } - holders.count(where: \.isYielding)
-            let worst = holders.filter { !$0.isYielding && $0.spot.visibility < .mostly }.sorted { $1.spot.comes(before: $0.spot) }.prefix(max(0, better))
+            let better = next.dropFirst(chosen.count).count { $0.spot.isOnScreen } - holders.count(where: \.isYielding)
+            let worst = holders.filter { !$0.isYielding && !$0.spot.isOnScreen }.sorted { $1.spot.comes(before: $0.spot) }.prefix(max(0, better))
             waiting.removeAll { waiting in chosen.contains { $0 === waiting.player } }
             players += chosen
             chosen.forEach { $0.gotPlace() }
@@ -226,26 +225,18 @@ public final class MotionSettings {
 
 /// Dónde está una carátula que se puede mover, para saber a cuáles les toca.
 struct MotionSpot: Equatable {
-    enum Visibility: Int, Comparable {
-        case hidden, peeking, mostly
-        static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
-    }
-
     var window: ObjectIdentifier?
+    /// At least half of it shows.
     var isOnScreen = true
-    /// Se ve al menos la mitad.
-    var isMostlyOnScreen = true
     /// En la página, no en la pantalla: no cambia al desplazarla.
     var origin = CGPoint.zero
 
     /// La de una vista que aún no sabe si se ve.
-    static let unseen = MotionSpot(isOnScreen: false, isMostlyOnScreen: false)
+    static let unseen = MotionSpot(isOnScreen: false)
 
-    var visibility: Visibility { !isOnScreen ? .hidden : isMostlyOnScreen ? .mostly : .peeking }
-
-    /// Primero las que se ven más, y después de arriba abajo y de izquierda a derecha.
+    /// Primero las que se ven, y después de arriba abajo y de izquierda a derecha.
     func comes(before other: MotionSpot) -> Bool {
-        if visibility != other.visibility { return visibility > other.visibility }
+        if isOnScreen != other.isOnScreen { return isOnScreen }
         return origin.y == other.origin.y ? origin.x < other.origin.x : origin.y < other.origin.y
     }
 }

@@ -183,19 +183,25 @@ struct AnimatedArtworkWiringTests {
     }
 
     /// En una ventana de 400×600: caben dos columnas de 160 y se ven tres filas y parte de la cuarta.
-    @Test("Solo pregunta por las que están a la vista, también la que asoma por abajo en el margen del reproductor")
+    @Test("It only asks for the covers that show at least half, also in the margin of the player bar")
     func onlyWhatIsVisible() async {
         let cards = (0..<60).map { MediaCard(id: "\($0)", title: "Disco", motion: MotionSource(kind: .album, id: "\($0)")) }
         let columns = Array(repeating: GridItem(.fixed(160)), count: 2)
         let grid = LazyVGrid(columns: columns, spacing: 0) { ForEach(cards, id: \.id) { MediaCardView(card: $0, side: 130) } }
-        // Filas de 170: la cuarta empieza en 510 y enseña 90 puntos de carátula.
+        // Filas de 170: la cuarta empieza en 510 y enseña 90 puntos de carátula, de 130.
         #expect(Set(await asked(by: grid, count: 8).map(\.id)) == Set((0..<8).map(String.init)))
         // También si la página las construye todas, se vean o no.
         let all = VStack(spacing: 0) { ForEach(cards.prefix(12), id: \.id) { MediaCardView(card: $0, side: 130) } }
         #expect(Set(await asked(by: all, count: 4).map(\.id)) == Set((0..<4).map(String.init)))
-        // Y en una fila horizontal dentro de la página: dos enteras y 40 puntos de la tercera.
-        let row = ScrollView(.horizontal) { LazyHStack(spacing: 20) { ForEach(cards, id: \.id) { MediaCardView(card: $0, side: 160) } } }.frame(height: 200)
-        #expect(Set(await asked(by: row, count: 3).map(\.id)) == ["0", "1", "2"])
+        // With 20 points more above, the fourth row still shows 70 of 130; with 40, 50, which is less than half.
+        #expect(Set(await asked(by: all.padding(.top, 20), count: 4).map(\.id)) == Set((0..<4).map(String.init)))
+        #expect(Set(await asked(by: all.padding(.top, 40), count: 3).map(\.id)) == Set((0..<3).map(String.init)))
+        // In a horizontal row inside the page: two whole ones and 40 points of the third, which stays still. With narrower gaps it shows 100, and moves.
+        func row(spacing: CGFloat, leading: CGFloat) -> some View {
+            ScrollView(.horizontal) { LazyHStack(spacing: spacing) { ForEach(cards, id: \.id) { MediaCardView(card: $0, side: 130) } }.padding(.leading, leading) }.frame(height: 200)
+        }
+        #expect(Set(await asked(by: row(spacing: 50, leading: 0), count: 2).map(\.id)) == ["0", "1"])
+        #expect(Set(await asked(by: row(spacing: 20, leading: 0), count: 3).map(\.id)) == ["0", "1", "2"])
     }
 
     @Test("Una tarjeta se mueve en una fila normal, en una grande y con imagen vertical; sin vídeo posible ni pregunta")
