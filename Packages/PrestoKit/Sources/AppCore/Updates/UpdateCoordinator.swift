@@ -137,13 +137,11 @@ final class UpdateCoordinator {
         return passed < 0 ? 0 : Self.interval - passed
     }
 
-    /// Nothing is being done and there is nothing that the user still has to read. A failure of something they asked for was read when it
-    /// happened; one while quitting stays in the sidebar until they look at it, and looking at it asks again.
+    /// Nothing is being done. What the window or the sidebar say, a failure included, stays until there is something to offer.
     private var canCheckQuietly: Bool {
         guard job == nil else { return false }
         return switch model.phase {
-        case .idle, .upToDate, .available: true
-        case .failed: !model.failedWhileQuitting
+        case .idle, .upToDate, .available, .failed: true
         case .checking, .preparing, .ready, .unavailable: false
         }
     }

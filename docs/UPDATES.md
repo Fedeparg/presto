@@ -36,7 +36,7 @@ again.
 
 1. Three minutes after the first page, if a day has passed since the last time, Presto asks GitHub for the last ten releases. Without
    an answer it tries again three hours later. The timer lets macOS choose the moment, within a margin. It goes on for as long as Presto is open, also after a failure and with a version already on
-   offer, which only gives way to a later one. It stops once an update has been accepted, and while the sidebar says that one could not be installed.
+   offer, which only gives way to a later one. It stops once an update has been accepted.
 2. A release counts if its tag is a newer version and it has a `Presto-<version>.update.json`. **Pre-releases count too**: GitHub's “latest
    release” skips them, and until now all of ours are. To publish something without offering it to everyone, leave that file out.
 3. That file says the version, the macOS it needs, the size and SHA-256 of the zip, and the notes. Nothing in it is used until its signature

@@ -358,15 +358,18 @@ struct UpdateCoordinatorTests {
         let failure = (whileSwapping ? UpdateError.swapFailed(code: 1) : .noSpace).text
         #expect(rig.defaults.string(forKey: UpdateCoordinator.Key.failure) == failure)
 
-        let next = Rig(.success(nil), previous: [UpdateCoordinator.Key.failure: failure, UpdateCoordinator.Key.lastCheck: Date(timeIntervalSince1970: 1_800_000_000)])
+        let next = Rig(.success(nil), .success(update("0.2.0")), previous: [UpdateCoordinator.Key.failure: failure, UpdateCoordinator.Key.lastCheck: Date(timeIntervalSince1970: 1_800_000_000)])
         next.coordinator.start()
         await next.fire()
         #expect(next.model.phase == .failed(failure) && next.model.notice == L10n.updateFailed.text)
         #expect(next.defaults.string(forKey: UpdateCoordinator.Key.failure) == nil, "only once")
-        // It stays until the user looks at it, and a check that nobody asked for does not take it away.
+        // A check that finds nothing does not take it away, and nobody has to look at it for the checks to go on.
         next.date += UpdateCoordinator.interval
         await next.fire()
-        #expect(next.model.phase == .failed(failure) && next.model.notice == L10n.updateFailed.text)
+        #expect(next.updater.calls == ["check"] && next.model.phase == .failed(failure) && next.model.notice == L10n.updateFailed.text)
+        next.date += UpdateCoordinator.interval
+        await next.fire()
+        #expect(next.model.notice == L10n.updateAvailable.text("0.2.0"))
     }
 
     /// “Install and Reopen” quits from a task. AppKit then waits, holding the thread, for another task that has to be able to run.
