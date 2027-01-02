@@ -8,6 +8,8 @@ The app shows the section of a version when it offers it, and so does its [relea
 ### Changed
 
 - Songs opens three times faster, and Albums in about half the time.
+- The lyrics and queue buttons of the player are as large as in Music.
+- When they are on, and shuffle and repeat too, their color is stronger over the dark player, and no longer easy to take for the buttons that are off.
 - On Home, only the covers that Music moves are moving: your large cards such as your station and your mixes. The small cards and editorial playlists stay still, which uses less network, memory and processor.
 - The order of Songs is kept up to date in the background, so a new song, a favorite or a play is in its place before you open the page.
 

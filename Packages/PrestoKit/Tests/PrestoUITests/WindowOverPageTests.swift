@@ -66,7 +66,7 @@ struct WindowOverPageTests {
         environment.colorScheme = .dark
         environment.darkCapsule = try #require(glass(.dark))
         let ink = HexColor(GlassInk(color: Color(red: 0, green: 0x7a / 255, blue: 1)).resolve(in: environment), in: environment)
-        #expect(ink.contrast(with: try #require(HexColor("353c47"))) >= 4.5, "\(ink)")
+        #expect(ink.contrast(with: try #require(HexColor("353c47"))) >= 3.5 && ink.blue - ink.red >= 0.4, "\(ink)")
     }
 
     /// Como en Música: encendido cambia de color y nada más. Con los ajustes que piden no fiarse del color, lleva un fondo.

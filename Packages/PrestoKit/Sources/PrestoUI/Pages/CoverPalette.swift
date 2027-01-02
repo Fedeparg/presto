@@ -203,13 +203,17 @@ struct GlassInk: ShapeStyle {
 
     /// La luminancia que no pasan los iconos: la de 0055d1.
     private static let icon = 0.11
-    /// Lo más que se aclara en la cápsula: más blanco, lo encendido no se distinguiría de lo apagado.
-    private static let palest = 0.65
+    /// What a lit icon has to stand out on the dark capsule: above the 3:1 that WCAG asks of an icon, with room
+    /// because the real glass differs from the estimate. It used to ask for the 4.5:1 of text, which washed the
+    /// accent out until it looked like the unlit white.
+    private static let onDarkCapsule = 3.5
+    /// The most it is whitened there: that of the palest lit icon of Music (97b9f6).
+    private static let palest = 0.55
 
     func resolve(in environment: EnvironmentValues) -> Color {
         if let glass = environment.darkCapsule {
             let own = HexColor(color, in: environment), steps = stride(from: 0, through: Self.palest, by: 0.05).lazy.map { own.mixed(with: .white, by: $0) }
-            return (steps.first { $0.contrast(with: glass) >= 4.5 } ?? own.mixed(with: .white, by: Self.palest)).color
+            return (steps.first { $0.contrast(with: glass) >= Self.onDarkCapsule } ?? own.mixed(with: .white, by: Self.palest)).color
         }
         guard let page = environment.pageUnderGlass else { return color }
         if isText { return HexColor(color, in: environment).dimmed(to: page.brightestOnLightGlass).color }

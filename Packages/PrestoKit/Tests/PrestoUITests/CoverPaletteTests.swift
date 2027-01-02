@@ -98,15 +98,18 @@ struct CoverPaletteTests {
         for (one, other) in [(icon.red, music.red), (icon.green, music.green), (icon.blue, music.blue)] { #expect(abs(one - other) <= 6.0 / 255, "\(icon)") }
     }
 
-    /// En Música, 97b9f6, 589fe2 y 6eb0ec según el cristal: siempre entre 4,6:1 y 4,8:1.
+    /// In Music 97b9f6, 589fe2 and 6eb0ec, depending on the glass. What matters is that it is seen on the glass and,
+    /// most of all, that it is not taken for the white of what is off.
     @Test func elÉnfasisSeLeeEnLaCápsulaOscura() throws {
         var environment = EnvironmentValues()
         environment.colorScheme = .dark
         // Medidos en capturas de `UIPreview`, sobre 080d1e, 5a0c00 y 1a68c1.
-        for (glass, least) in [("262d43", 4.5), ("872816", 4.4), ("2271cc", 3)] {
+        for (glass, least) in [("262d43", 3.5), ("872816", 3.5), ("404040", 3.5), ("2271cc", 2.4)] {
             environment.darkCapsule = HexColor(glass)
             let ink = HexColor(GlassInk(color: Color(red: 0, green: 0x7a / 255, blue: 1)).resolve(in: environment), in: environment)
-            #expect(ink.contrast(with: try #require(HexColor(glass))) >= least && ink.contrast(with: .white) > 1.3, "\(glass): \(ink)")
+            #expect(ink.contrast(with: try #require(HexColor(glass))) >= least, "\(glass): \(ink)")
+            // No paler than Music's palest.
+            #expect(ink.red <= 0x97 / 255.0 && ink.blue - ink.red >= 0.4, "\(glass): \(ink)")
         }
     }
 
