@@ -190,6 +190,9 @@ public final class PlayerEngine {
     static let queueSettleTime = Duration.milliseconds(1500)
     /// Lo que se le da al servicio para que quite de su cola las pistas que no reconoce.
     static let rejectionTime = Duration.seconds(1)
+    /// The same while it does not show the last song that it was sent: a slow system looks just like that, and taking what is missing for
+    /// rejected would lose it from the user's queue.
+    static let slowTime = Duration.seconds(5)
     static let preparationDelay = Duration.milliseconds(120)
     /// Lo mismo para cambiar la que ya hay preparada sin nada sonando: cada una es una cola nueva.
     static let replacementDelay = Duration.milliseconds(300)
@@ -267,6 +270,10 @@ public final class PlayerEngine {
     @ObservationIgnored private var recheckTask: Task<Void, Never>?
     @ObservationIgnored private var reconcileTask: Task<Void, Never>?
     @ObservationIgnored private var lastEdit: ContinuousClock.Instant?
+    /// The last song of the last change to what comes next in the system's queue. Once it shows it, it is not going to show any more.
+    @ObservationIgnored private var lastSent: QueueWindow.Slot?
+    /// The songs that the system does not show, and since when it has been exactly those.
+    @ObservationIgnored private var missing: (slots: [QueueWindow.Slot], since: ContinuousClock.Instant)?
     /// Se ha retocado la cola y aún no se sabe que el servicio lo tenga.
     @ObservationIgnored private var hasEditOut = false
     /// Lo que hay que llevar sin cambiar de canción para retocar la cola, si no corre prisa: quien pasa canciones pulsaría
@@ -1003,7 +1010,7 @@ public final class PlayerEngine {
         window.index = before.count
         let index = window.index
         isWindowSent = false
-        let tracks = window.slots.map(\.track)
+        let tracks = window.slots.map(\.track), last = next.last.map(slot)
         let seconds = isStation ? 0 : seconds
         // Un cambio que vaya de camino se apoya en la cola de ahora: si al llegar se encuentra otra, el servicio se cierra.
         let editWait = hasEditOut && !backend.hasConfirmedQueue ? timeToSettle : .zero
@@ -1031,6 +1038,8 @@ public final class PlayerEngine {
             self?.loadTask = nil
             self?.complainedAt = nil
             self?.lastEdit = self?.clock.now
+            self?.lastSent = last
+            self?.missing = nil
             self?.hasEditOut = false
             self?.isWindowSent = true
             let id = self?.order?.id
@@ -1580,7 +1589,7 @@ public final class PlayerEngine {
         guard isWindowSent, lastError == nil, heldPosition == nil else { return }
         let edits = window.edits(for: queue, prepared: prepared, lookahead: refill)
         let matches = backend.entryCount == window.slots.count
-        if !matches, let lastEdit, clock.now - lastEdit > Self.rejectionTime { return dropRejected() }
+        if matches { missing = nil } else if let rejected = rejectedSongs() { return drop(rejected) }
         guard !edits.isEmpty || !matches else { return }
         if matches, prepared == nil, let lastMove, clock.now - lastMove < quietTime,
            window.hasRightNext(for: queue, ignoringPrepared: !isPreparationRisky(at: backend.time)) {
@@ -1594,8 +1603,9 @@ public final class PlayerEngine {
             reconcileTask = Task { [weak self, clock] in
                 try? await clock.sleep(for: .milliseconds(100))
                 guard !Task.isCancelled else { return }
-                // Mientras quede algo por contestar no se está aclarando nada.
-                self?.reconcile(attempt: self?.ordersOut == 0 ? attempt + 1 : attempt)
+                // Mientras quede algo por contestar no se está aclarando nada. Nor does it count while songs are missing: that wait has
+                // its own end.
+                self?.reconcile(attempt: self?.ordersOut == 0 && self?.missing == nil ? attempt + 1 : attempt)
             }
             return
         }
@@ -1606,6 +1616,8 @@ public final class PlayerEngine {
     private func apply(_ edits: [QueueWindow.Edit]) -> Bool {
         do {
             try backend.apply(edits)
+            lastSent = edits.first { $0.range.lowerBound > window.index }?.slots.last
+            missing = nil
             for edit in edits { window.apply(edit) }
             lastEdit = clock.now
             hasEditOut = true
@@ -1632,12 +1644,25 @@ public final class PlayerEngine {
         PlayerLog.failure("cola · \(what) · \(why.joined(separator: ", ")) · \(place)", cause: nil)
     }
 
-    /// El sistema ha quitado de su cola pistas que Apple no reconoce: fuera también de la nuestra.
-    private func dropRejected() {
-        guard let missing = window.dropMissing(comparedTo: backend.entryNames) else {
-            return logStuckQueue("el sistema tiene otra", edits: 0)
+    /// The songs that the system has taken out of its queue because Apple does not recognize them. `nil` if there are none, or if it
+    /// may still be about to show them.
+    private func rejectedSongs() -> [QueueWindow.Slot]? {
+        var shown = window
+        // Unconfirmed, what it shows is not what the service has; and while it loads, it may not show the ones around yet.
+        guard loadTask == nil, backend.hasConfirmedQueue, let slots = shown.dropMissing(comparedTo: backend.entryNames), !slots.isEmpty else {
+            missing = nil
+            return nil
         }
-        for slot in missing {
+        if missing?.slots != slots { missing = (slots, clock.now) }
+        let hasAnswered = lastSent.map { !slots.contains($0) } ?? false
+        return clock.now - missing!.since >= (hasAnswered ? Self.rejectionTime : Self.slowTime) ? slots : nil
+    }
+
+    /// Fuera también de la nuestra.
+    private func drop(_ rejected: [QueueWindow.Slot]) {
+        _ = window.dropMissing(comparedTo: backend.entryNames)
+        missing = nil
+        for slot in rejected {
             PlayerLog.recovery("rejected · el sistema la ha quitado de la cola · \(slot.track.kind.rawValue)", cause: nil)
             if let id = slot.item { queue.remove(id) }
         }
@@ -1711,7 +1736,9 @@ public final class PlayerEngine {
             stationNowPlaying = backend.currentTitle.map { [$0.title, $0.subtitle].compactMap(\.self).joined(separator: " — ") }
             return syncStation(isPlaying: isPlaying, reading: reading)
         }
-        guard backend.entryCount == window.slots.count, let index = backend.currentIndex else { return }
+        // With songs missing, nothing it does can be followed until it is known whether they are coming.
+        guard backend.entryCount == window.slots.count else { return reconcile() }
+        guard let index = backend.currentIndex else { return }
         if isLanding {
             // Al volver el salto se mira otra vez.
             if let returnedAt = landing?.returnedAt { scheduleRecheck(after: Self.landingTime - (clock.now - returnedAt)) }
