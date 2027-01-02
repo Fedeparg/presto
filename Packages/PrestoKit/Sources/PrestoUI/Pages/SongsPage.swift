@@ -399,6 +399,7 @@ private struct SongDrawing: View, Equatable {
     @Environment(\.isSelectionEmphasized) private var isEmphasized
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @State private var texts = SongTexts()
 
     nonisolated static func == (a: SongDrawing, b: SongDrawing) -> Bool { a.looks == b.looks && a.columns == b.columns && a.tracks == b.tracks }
 
@@ -408,19 +409,25 @@ private struct SongDrawing: View, Equatable {
         let _ = (isEmphasized, scheme, contrast)
         let font = Font.body.scaled(by: columns.scale), height = columns.rowHeight
         Canvas { context, size in
-            let more = context.resolve(Image(systemName: "ellipsis")), line = context.resolve(Text(verbatim: "X").font(font)).measure(in: size).height
+            texts.begin(scale: columns.scale, in: context)
+            defer { texts.end() }
+            let plain = Color.primary.resolve(in: context.environment), white = SelectionInk.text.resolve(in: context.environment)
+            let more = context.resolve(Image(systemName: "ellipsis")), line = texts.text("X", font: font, color: plain, in: context).measure(in: size).height
             for (index, track) in tracks.enumerated() {
                 let look = looks[index], top = CGFloat(index) * height, middle = top + height / 2
                 let isWhite = look.isSelected && isEmphasized
                 let stripe = Path(CGRect(x: 0, y: top, width: size.width, height: height))
                 if look.isSelected || look.isOdd { context.fill(stripe, with: .style(look.isSelected ? SelectionInk.fill : .stripe)) }
-                let ink = isWhite ? AnyShapeStyle(SelectionInk.main) : AnyShapeStyle(.primary)
+                let ink = isWhite ? AnyShapeStyle(SelectionInk.main) : AnyShapeStyle(.primary), color = isWhite ? white : plain
                 var row = context
                 // Lo que no se puede reproducir va apagado, como en las demás listas.
                 if !track.isPlayable { row.opacity = 0.4 }
-                func draw(_ text: String, _ column: SongColumns.Column, less: CGFloat = 0) {
-                    let text = row.resolve(Text(verbatim: text).font(SongColumns.isTrailing(column.field) ? font.monospacedDigit() : font).foregroundStyle(ink))
-                    if SongColumns.isTrailing(column.field) { return row.draw(text, at: CGPoint(x: column.text.upperBound, y: middle), anchor: .trailing) }
+                @MainActor func draw(_ string: String, _ column: SongColumns.Column, less: CGFloat = 0) {
+                    let isTrailing = SongColumns.isTrailing(column.field)
+                    let text = texts.text(string, font: font, hasFixedDigits: isTrailing, color: color, in: row)
+                    var row = row
+                    row.opacity *= Double(color.opacity)
+                    if isTrailing { return row.draw(text, at: CGPoint(x: column.text.upperBound, y: middle), anchor: .trailing) }
                     row.draw(text, in: CGRect(x: column.text.lowerBound, y: (middle - line / 2).rounded(), width: column.text.upperBound - column.text.lowerBound - less, height: line))
                 }
                 for column in columns.columns {
@@ -449,6 +456,56 @@ private struct SongDrawing: View, Equatable {
                 }
             }
         }
+    }
+}
+
+/// The texts of a block, already laid out. Laying them out is most of what drawing it costs, and choosing a row only changes
+/// their color. Only those of the last drawing are kept.
+///
+/// The system draws light text a little bolder, and decides it when laying it out: each text is laid out once per opaque color,
+/// and the opacity is for whoever draws it. In dark mode, chosen or not, it is the same white.
+@MainActor
+private final class SongTexts {
+    private struct Key: Hashable {
+        let string: String
+        let hasFixedDigits: Bool
+    }
+    /// What a text is laid out with, besides its font.
+    private struct Setting: Equatable {
+        let scale: CGFloat, pixels: CGFloat
+        let weight: LegibilityWeight?
+        let locale: Locale
+        let scheme: ColorScheme, contrast: ColorSchemeContrast
+    }
+
+    private var setting: Setting?
+    private var old: [Key: [Color.Resolved: GraphicsContext.ResolvedText]] = [:], new: [Key: [Color.Resolved: GraphicsContext.ResolvedText]] = [:]
+
+    func begin(scale: CGFloat, in context: GraphicsContext) {
+        let environment = context.environment
+        let setting = Setting(
+            scale: scale, pixels: environment.displayScale, weight: environment.legibilityWeight, locale: environment.locale,
+            scheme: environment.colorScheme, contrast: environment.colorSchemeContrast
+        )
+        old = setting == self.setting ? new : [:]
+        new = [:]
+        self.setting = setting
+    }
+
+    func end() { old = [:] }
+
+    /// - Parameter color: its opacity is not in the text.
+    func text(_ string: String, font: Font, hasFixedDigits: Bool = false, color: Color.Resolved, in context: GraphicsContext) -> GraphicsContext.ResolvedText {
+        let key = Key(string: string, hasFixedDigits: hasFixedDigits)
+        var opaque = color
+        opaque.opacity = 1
+        var known = new[key] ?? old[key] ?? [:]
+        defer { new[key] = known }
+        if let text = known[opaque] { return text }
+        BodyCount.add("SongText")
+        let text = context.resolve(Text(verbatim: string).font(hasFixedDigits ? font.monospacedDigit() : font).foregroundStyle(Color(opaque)))
+        known[opaque] = text
+        return text
     }
 }
 

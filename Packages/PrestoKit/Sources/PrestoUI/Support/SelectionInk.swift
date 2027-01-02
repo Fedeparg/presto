@@ -31,7 +31,7 @@ enum SelectionInk: ShapeStyle {
         }
     }
 
-    private static let text = Color(nsColor: .alternateSelectedControlTextColor)
+    static let text = Color(nsColor: .alternateSelectedControlTextColor)
     /// El fondo sobre el color de una carátula: el de énfasis, con la luminancia con la que el blanco llega a 4,5:1.
     static func onCover(_ accent: HexColor) -> HexColor { accent.dimmed(to: 1.05 / 4.5 - 0.05) }
 }

@@ -79,6 +79,28 @@ struct SongsPageTests {
         #expect(one == 2 && (5..<15).contains(all), "\(one), \(all)")
     }
 
+    /// Laying out the texts is most of what a drawing costs, and choosing rows only changes their color.
+    @Test func choosingAllLaysOutNoTextAgain() async {
+        let (mounted, _, page) = mount()
+        defer { mounted.close() }
+        page.say = { _ in }
+        #expect(await mounted.until { !source.askedTracks.isEmpty && BodyCount.counts["SongText", default: 0] > 0 })
+        await mounted.settle(10)
+        // The counters are shared with the other tests: once is enough.
+        var results: [(drawings: Int, texts: Int)] = []
+        for _ in 0..<10 {
+            page.clearSelection()
+            await mounted.settle(3)
+            let before = BodyCount.counts
+            page.selectAll(count: 200)
+            await mounted.settle(5)
+            func new(_ name: String) -> Int { BodyCount.counts[name, default: 0] - before[name, default: 0] }
+            results.append((new("SongDrawing"), new("SongText")))
+            if results.last! == (results.last!.drawings, 0), results.last!.drawings >= 5 { break }
+        }
+        #expect(results.last.map { $0.drawings >= 5 && $0.texts == 0 } == true, "\(results)")
+    }
+
     /// Solo se monta lo que se ve, tenga la biblioteca lo que tenga.
     @Test func soloSePidenLasQueSeVen() async {
         let (mounted, _, _) = mount()
