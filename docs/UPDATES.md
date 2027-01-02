@@ -101,7 +101,7 @@ Measured on January 2, 2027, on an M1 Pro, against the commit before the updater
 | Of that, creating everything the app needs | 12.1 ms | 12.5 ms |
 
 The difference in launch is within the noise. Measured with a development build that had no access to Apple Music, so up to the window and not to the first page; the updater does nothing between one
-and the other. Afterwards there is one timer, and one request a day of a few kilobytes, off the main thread.
+and the other. Afterwards there is one timer, and about one request a day of a few kilobytes, off the main thread.
 
 ## The key
 

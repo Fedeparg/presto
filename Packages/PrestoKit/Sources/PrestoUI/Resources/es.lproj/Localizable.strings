@@ -477,4 +477,4 @@
 "updates.opensWindow" = "Abre Actualización de software";
 "settings.updates" = "Actualizaciones";
 "settings.updates.automatic" = "Buscar actualizaciones automáticamente";
-"settings.updates.footer" = "Una vez al día como mucho, Presto pregunta a GitHub si hay una versión nueva. GitHub ve tu dirección IP y que usas Presto, y nada de tu cuenta ni de tu biblioteca. No se descarga ni se instala nada sin preguntarte.";
+"settings.updates.footer" = "Más o menos una vez al día, Presto pregunta a GitHub si hay una versión nueva. GitHub ve tu dirección IP y que usas Presto, y nada de tu cuenta ni de tu biblioteca. No se descarga ni se instala nada sin preguntarte.";

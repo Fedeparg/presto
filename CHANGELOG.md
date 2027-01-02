@@ -6,7 +6,7 @@ Notable changes in each version. The format follows [Keep a Changelog](https://k
 
 ### Added
 
-- Presto tells you when there is a new version, and installs it when you quit or right away. It asks GitHub once a day at most; you can turn it off in Settings.
+- Presto tells you when there is a new version, and installs it when you quit or right away. It asks GitHub about once a day; you can turn it off in Settings.
 
 ## [0.1.0] beta - 2026-12-31
 

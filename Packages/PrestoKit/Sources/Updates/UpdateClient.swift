@@ -14,7 +14,7 @@ public struct UpdateClient: Sendable {
 
     public init(app: InstalledApp, source: UpdateSource = .presto) { (self.app, self.source) = (app, source) }
 
-    /// One for each time, since there is one a day at most and a session keeps memory while it exists.
+    /// One for each time, since there is about one a day and a session keeps memory while it exists.
     private static func makeSession() -> URLSession {
         // No cookies and no cache on disk, and the same headers for everyone: GitHub does not learn the version of
         // Presto or of macOS, nor the languages of the Mac, which are what the system sends by default.
