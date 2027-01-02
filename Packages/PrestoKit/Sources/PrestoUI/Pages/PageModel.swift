@@ -48,6 +48,8 @@ final class PageModel {
     private(set) var hasSelection = false
     /// Lo elegido al soltar el contenido, con la lista de entonces: al volver puede haber cambiado.
     @ObservationIgnored private var released: (selection: TrackSelection, tracks: [TrackRow.ID])?
+    /// ⌘A was pressed with part of the list still to come.
+    @ObservationIgnored private var choosesAll = false
     /// Cómo se le dice a VoiceOver qué página ha llegado y qué se elige en ella. Las pruebas que no lo miran lo callan.
     @ObservationIgnored var say: (String) -> Void = { Announcer.postPage($0) }
 
@@ -300,9 +302,13 @@ final class PageModel {
     private func show(_ new: PageContent?, isNewRequest: Bool = false) {
         shownAs = (request, state.isPartial)
         showsFirstRows = false
+        // Another order keeps what was chosen; looking for something in the list, only what is found.
+        defer { if !state.isPartial || (isNewRequest && request.isFiltering) || new == nil { choosesAll = false } }
         guard new != shown else { return }
         if released != nil {
             if let new { recover(in: new) }
+        } else if choosesAll, !request.isFiltering, let new {
+            selection.selectAll(count: new.tracks.count)
         } else if !selection.isEmpty, let new {
             adopt(selection, from: shown?.tracks ?? [], to: new.tracks)
         }
@@ -350,7 +356,12 @@ final class PageModel {
     }
 
     /// ⌘A. La página no siempre sabe cuántas filas tiene su lista: lo dice quien la pinta.
-    func selectAll(count: Int) { change { $0.selectAll(count: count) } }
+    ///
+    /// With only part of the list here, what comes next is chosen too: ⌘A is for the whole of it.
+    func selectAll(count: Int) {
+        change { $0.selectAll(count: count) }
+        choosesAll = shownAs.isPartial && count == shown?.tracks.count
+    }
 
     /// Escape.
     func clearSelection() { change { $0.clear() } }
@@ -376,6 +387,7 @@ final class PageModel {
     private func change(naming track: TrackRow? = nil, _ edit: (inout TrackSelection) -> Void) {
         var new = selection
         edit(&new)
+        choosesAll = false
         guard new != selection else { return }
         released = nil
         let old = selection.count

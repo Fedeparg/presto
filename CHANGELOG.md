@@ -13,6 +13,7 @@ The app shows the section of a version when it offers it, and so does its [relea
 ### Fixed
 
 - The first click in the sidebar just after opening Presto no longer gets lost, which left the old page on screen until the next click.
+- Pressing ⌘A right after opening a long list chooses all of it, not only the songs that had loaded so far.
 
 ## [0.2.0] beta - 2027-01-02
 

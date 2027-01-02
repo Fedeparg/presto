@@ -302,6 +302,34 @@ struct PageListingTests {
         #expect(ids(again.shown).count == many.count && again.arrangement?.isWhole == true)
     }
 
+    /// ⌘A with only the beginning on screen is for the whole list, not for the songs that happened to be there.
+    @Test func choosingAllBeforeTheRestArrivesChoosesAll() async {
+        let many = (0..<ListIndex.inlineLimit + 50).map { song("\($0)", "Título \($0)", "Artista \($0 % 50)") }
+        page(many).press(.artist)
+        source.first = [ListSort(.artist): .tracks(title: "Canciones", Array(many.prefix(2)))]
+        let all = page(many), one = page(many), some = page(many)
+        all.selectAll(count: 2)
+        one.click(1)
+        // Changing one's mind before the rest arrives.
+        some.selectAll(count: 2)
+        some.click(0, .toggle)
+        for page in [all, one, some] { await page.listing?.value }
+        #expect(all.selection.count == many.count && ids(all.shown).count == many.count)
+        #expect(one.selection.count == 1 && some.selection.count == 1)
+
+        // Also when what is missing comes from the library or from Apple, in several parts.
+        source.cached = PageState(content: .tracks(title: "Lista", Array(songs.prefix(2))), isRefreshing: true, isPartial: true)
+        let arriving = PageModel(route: .playlist(id: "p", library: false), source: source, defaults: defaults)
+        arriving.selectAll(count: 2)
+        arriving.apply(PageState(content: .tracks(title: "Lista", Array(songs.prefix(3))), isRefreshing: true, isPartial: true))
+        #expect(arriving.selection.count == 3)
+        arriving.apply(PageState(content: .tracks(title: "Lista", songs)))
+        #expect(arriving.selection.count == 4)
+        // Once whole, a song added later is not chosen.
+        arriving.apply(PageState(content: .tracks(title: "Lista", songs + [song("x", "Nueva")])))
+        #expect(arriving.selection.count == 4)
+    }
+
     /// What is being put in order takes a moment: no placeholder. It comes if it takes longer, and only one that has been seen for a while fades.
     @Test func thePlaceholderWaitsForWhatIsBeingSorted() async {
         page().press(.genre)
