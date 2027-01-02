@@ -110,11 +110,12 @@ final class NowPlayingMotion {
 
     private func slide() {
         let now = clock(), isOpening = stage == .rising
-        let travel = SheetTravel(from: self.travel?.position(at: now) ?? (isOpening ? 1 : 0), velocity: self.travel?.velocity(at: now) ?? 0, to: isOpening ? 0 : 1, start: now)
+        let end = isOpening ? 0.0 : 1
+        let travel = self.travel?.turned(to: end, at: now) ?? SheetTravel(from: 1 - end, to: end, start: now)
         self.travel = travel
         animate(travel)
         let order = orders
-        later(SheetTravel.duration) { [weak self] in
+        later(travel.duration) { [weak self] in
             guard let self, orders == order else { return }
             finish()
         }
@@ -210,8 +211,8 @@ final class NowPlayingMotion {
     }
 }
 
-/// El botón de cerrar, mientras la hoja sube. Lo que se mueve es su capa, y para AppKit el botón ya está arriba, debajo de la
-/// barra de título, que se queda los clics: se miran aquí, donde se ve el botón en ese momento.
+/// A button at the top of the sheet, while it rises. Only its layer moves: for AppKit the button is already at the top, under
+/// the title bar, which keeps the clicks. They are read here, where the button is seen at that moment.
 struct RisingButton: NSViewRepresentable {
     let motion: NowPlayingMotion
     let action: @MainActor () -> Void
@@ -270,32 +271,53 @@ struct SheetTravel: Equatable {
     private static let stiffness = 18.0
     private static let step = 1.0 / 120
 
+    /// How long a turn keeps to the old path. The window server goes on with it until the new one reaches it, so a turn that
+    /// started at once was already behind when it got there, and the sheet stepped back. In keyframes: it must end on one.
+    static let handover = 4 * step
+
     let from: Double
     var velocity = 0.0
     let to: Double
     let start: TimeInterval
+    /// Where it was going, when this is a turn.
+    private(set) var old: Double?
 
-    func position(at time: TimeInterval) -> Double { position(after: max(0, time - start)) }
+    init(from: Double, velocity: Double = 0, to: Double, start: TimeInterval) { (self.from, self.velocity, self.to, self.start) = (from, velocity, to, start) }
 
-    private func position(after t: TimeInterval) -> Double {
-        guard t < Self.duration else { return to }
-        let away = from - to
-        return min(max(to + (away + (velocity + Self.stiffness * away) * t) * exp(-Self.stiffness * t), 0), 1)
+    var duration: TimeInterval { Self.duration + (old == nil ? 0 : Self.handover) }
+
+    /// Changes its mind: the same path for a moment, so it does not matter when the server picks it up, and then `to`.
+    func turned(to: Double, at time: TimeInterval) -> SheetTravel {
+        var turn = SheetTravel(from: position(at: time), velocity: velocity(at: time), to: to, start: time)
+        turn.old = old.flatMap { time - start < Self.handover ? $0 : nil } ?? self.to
+        return turn
     }
 
-    func velocity(at time: TimeInterval) -> Double {
-        let t = max(0, time - start)
-        guard t < Self.duration else { return 0 }
-        let push = velocity + Self.stiffness * (from - to)
-        return (velocity - Self.stiffness * push * t) * exp(-Self.stiffness * t)
+    func position(at time: TimeInterval) -> Double { position(after: max(0, time - start)) }
+    func velocity(at time: TimeInterval) -> Double { state(after: max(0, time - start)).velocity }
+
+    private func position(after t: TimeInterval) -> Double { min(max(state(after: t).position, 0), 1) }
+
+    private func state(after t: TimeInterval) -> (position: Double, velocity: Double) {
+        guard let old else { return Self.spring((from, velocity), to: to, after: t) }
+        guard t > Self.handover else { return Self.spring((from, velocity), to: old, after: t) }
+        return Self.spring(Self.spring((from, velocity), to: old, after: Self.handover), to: to, after: t - Self.handover)
+    }
+
+    private static func spring(_ start: (position: Double, velocity: Double), to: Double, after t: TimeInterval) -> (position: Double, velocity: Double) {
+        guard t < duration else { return (to, 0) }
+        let away = start.position - to, push = start.velocity + stiffness * away, left = exp(-stiffness * t)
+        return (to + (away + push * t) * left, (start.velocity - stiffness * push * t) * left)
     }
 
     /// - Parameter value: lo que vale la propiedad con la hoja en una posición.
     func animation(_ path: String, _ value: (Double) -> Any) -> CAKeyframeAnimation {
         let animation = CAKeyframeAnimation(keyPath: path)
-        let steps = Int((Self.duration / Self.step).rounded())
-        animation.values = (0...steps).map { value(position(after: Self.duration * Double($0) / Double(steps))) }
-        animation.duration = Self.duration
+        let steps = Int((duration / Self.step).rounded())
+        animation.values = (0...steps).map { value(position(after: duration * Double($0) / Double(steps))) }
+        animation.duration = duration
+        // By the same clock as `position(at:)`, and not from whenever it is delivered.
+        animation.beginTime = start
         // Desde antes de empezar, que si no se ve un fotograma de cómo queda, y hasta que se quite lo que se va.
         animation.fillMode = .both
         animation.isRemovedOnCompletion = false

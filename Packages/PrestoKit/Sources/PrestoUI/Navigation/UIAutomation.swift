@@ -176,6 +176,13 @@ public enum UIAutomation {
     /// Como pulsar el botón de pantalla completa de la letra, o cerrarla.
     public static func toggleLyricsFullScreen() { root?.toggleLyricsFullScreen() }
 
+    /// While «Now Playing» rises, where its buttons are seen, from the top left of the window: close, and go to the mini player.
+    public static var risingButtons: [CGPoint] {
+        guard let motion = root?.nowPlaying, motion.stage == .rising, let sheet = motion.sheet, let height = sheet.window?.contentView?.bounds.height else { return [] }
+        func readers(in view: NSView) -> [RisingButton.Reader] { ((view as? RisingButton.Reader).map { [$0] } ?? []) + view.subviews.flatMap(readers) }
+        return readers(in: sheet).map { motion.shown($0.convert($0.bounds, to: nil)) }.sorted { $0.minX < $1.minX }.map { CGPoint(x: $0.midX, y: height - $0.midY) }
+    }
+
     public static var isLyricsVisible: Bool { root?.isLyricsVisible == true }
     public static var isLyricsFullScreen: Bool { root?.isLyricsFullScreen == true }
     public static var isFullScreenQueue: Bool { isLyricsFullScreen && root?.fullScreenPanel == .queue }

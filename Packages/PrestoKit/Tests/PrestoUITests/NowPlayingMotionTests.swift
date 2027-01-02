@@ -26,6 +26,28 @@ struct SheetTravelTests {
         #expect(abs(speed - opening.velocity(at: turn)) < 0.01)
     }
 
+    /// The server goes on with the old motion until the new one reaches it. Up to then both say the same.
+    @Test(arguments: [0.03, 0.08, 0.15, 0.3]) func aTurnIsSeamlessWheneverItIsPickedUp(turn: TimeInterval) {
+        for (from, to) in [(1.0, 0.0), (0, 1)] {
+            let old = SheetTravel(from: from, to: to, start: 50), new = old.turned(to: from, at: 50 + turn)
+            func shown(_ travel: SheetTravel, at time: TimeInterval) -> Double {
+                let animation = travel.animation("transform.translation.y") { $0 * 826 }, values = animation.values as? [Double] ?? []
+                // Without a start of its own it begins when it is delivered, at the earliest when it was made.
+                let step = (time - (animation.beginTime == 0 ? travel.start : animation.beginTime)) / animation.duration * Double(values.count - 1)
+                let index = min(max(Int(step), 0), values.count - 2)
+                return values[index] + (values[index + 1] - values[index]) * (step - Double(index))
+            }
+            for late in stride(from: 0, through: SheetTravel.handover, by: 0.002) {
+                let time = 50 + turn + late
+                #expect(abs(shown(old, at: time) - shown(new, at: time)) < 2, "\(late * 1000) ms late")
+            }
+            let after = stride(from: SheetTravel.handover, through: new.duration, by: 0.004).map { new.position(at: 50 + turn + $0) }
+            let turns = zip(zip(after, after.dropFirst()), after.dropFirst(2)).filter { ($0.0 - $0.1) * ($0.1 - $1) < 0 }
+            #expect(turns.count <= 1, "it turns once")
+            #expect(new.position(at: 50 + turn + new.duration + 0.001) == from && new.velocity(at: 50 + turn) == old.velocity(at: 50 + turn))
+        }
+    }
+
     @Test func showsWhereItStartsUntilItMoves() {
         let animation = SheetTravel(from: 1, to: 0, start: 0).animation("transform.translation.y") { $0 * 800 }
         #expect(animation.fillMode == .both, "sin esto se ve un fotograma de cómo queda")
@@ -168,11 +190,29 @@ struct NowPlayingMotionTests {
         #expect(stage.motion.covers && root.isLyricsFullScreen)
     }
 
+    /// With the mouse, on the way up: a button is pressed where it is seen, and not where it will end up.
+    @Test func theMiniPlayerButtonWorksOnItsWayUpToo() async throws {
+        let stage = try #require(await Stage()), root = stage.root, window = stage.mounted.window
+        defer { stage.mounted.close() }
+        func buttons() -> [RisingButton.Reader] { stage.mounted.views(RisingButton.Reader.self).sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX } }
+        root.toggleLyricsFullScreen()
+        #expect(await stage.deliver { buttons().count == 2 && buttons().allSatisfy { $0.bounds.width > 10 } })
+        stage.now += 0.15
+        let position = try #require(stage.motion.travel?.position(at: stage.now))
+        let (close, mini) = (try #require(buttons().first), try #require(buttons().last))
+        let places = [close, mini].map { $0.convert($0.bounds, to: nil).offsetBy(dx: 0, dy: -position * 700) }
+        #expect(!places[0].intersects(places[1]))
+        let seen = CGPoint(x: places[1].midX, y: places[1].midY)
+        #expect(!close.takes(.leftMouseDown, at: seen, in: window), "each one only takes its own")
+        #expect(mini.takes(.leftMouseDown, at: seen, in: window) && mini.takes(.leftMouseUp, at: seen, in: window))
+        #expect(root.isLyricsFullScreen, "it does not close the sheet: the window goes as a whole")
+    }
+
     /// Con el ratón, mientras sube: el botón se pulsa donde se ve, y no donde va a quedar.
     @Test func theCloseButtonWorksOnItsWayUp() async throws {
         let stage = try #require(await Stage()), root = stage.root, window = stage.mounted.window
         defer { stage.mounted.close() }
-        func button() -> RisingButton.Reader? { stage.mounted.views(RisingButton.Reader.self).first }
+        func button() -> RisingButton.Reader? { stage.mounted.views(RisingButton.Reader.self).min { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX } }
         func open() async throws -> (RisingButton.Reader, CGPoint) {
             root.toggleLyricsFullScreen()
             #expect(await stage.deliver { button().map { $0.bounds.width > 10 } ?? false })
