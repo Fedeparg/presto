@@ -10,12 +10,16 @@ extension MotionSource {
         case .album: .albums
         case .playlist: .playlists
         case .artist: .artists
+        case .station: .stations
         }
     }
 }
 
 extension EditorialVideos {
-    fileprivate func video(for source: MotionSource) -> URL? { source.isTall ? tallCard : header }
+    fileprivate func video(for source: MotionSource) -> URL? {
+        if source.needsTallVideo { return playlists[.tall] }
+        return source.isTall ? tallCard : header
+    }
 }
 
 /// Averigua qué carátulas tienen versión en movimiento y dónde está.
@@ -61,7 +65,8 @@ final class MotionVideoRepository {
     /// Las que irán en la próxima, y la tarea que la hará.
     private var gathered: [Key] = []
     private var next: Task<Void, Never>?
-    private var quietUntil: ContinuousClock.Instant?
+    /// Of each type: what Apple does not accept of one does not silence the others.
+    private var quietUntil: [ResourceType: ContinuousClock.Instant] = [:]
     /// Lo último que se está guardando en disco.
     private(set) var saving: Task<Void, Never>?
 
@@ -126,7 +131,7 @@ final class MotionVideoRepository {
         // Los artistas solo salen en su página, de uno en uno.
         let size = type == .artists ? 1 : APIRequest.editorialVideosLimit
         for start in stride(from: 0, to: keys.count, by: size) {
-            if let quietUntil, quietUntil > .now { return }
+            if let quiet = quietUntil[type], quiet > .now { return }
             await fetch(Array(keys[start..<min(start + size, keys.count)]), type: type, ready: ready)
         }
     }
@@ -145,7 +150,7 @@ final class MotionVideoRepository {
                 for (key, body) in entries { try? await cache.store(body, forKey: key) }
             }
         } catch {
-            quietUntil = .now + retryDelay
+            quietUntil[type] = .now + retryDelay
         }
     }
 

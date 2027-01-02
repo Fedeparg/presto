@@ -31,6 +31,14 @@ final class PaintMonitor {
         lastActivity = .now
     }
 
+    /// Waits for the covers of a page that has just been drawn: those on this Mac take one or two frames. Those still to be downloaded are not waited for.
+    func coversDrawn(limit: Duration = .milliseconds(100)) async {
+        let end = ContinuousClock.now + limit
+        // They are asked for once the page is drawn.
+        repeat { try? await Task.sleep(for: .milliseconds(8)) } while isLoadingArtworks && .now < end
+        await withCheckedContinuation { drawn in AfterCommit.run { drawn.resume() } }
+    }
+
     /// Espera a que se haya pintado al menos `phase` y a que lleve `quiet` sin actividad.
     /// Devuelve `false` si vence el plazo.
     func waitUntilSettled(_ phase: Phase, quiet: Duration, timeout: Duration) async -> Bool {

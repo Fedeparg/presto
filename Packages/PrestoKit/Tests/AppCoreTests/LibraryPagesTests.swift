@@ -108,6 +108,33 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
         #expect(fixture.pages.cachedState(for: .librarySongs)?.content == whole)
     }
 
+    /// The first frame of a section left in another order is its beginning, as the library has it: the page then sorts the whole list by itself, and
+    /// if both did not agree the rows would jump.
+    @Test func theLibraryGivesTheBeginningInTheOrderThePageSorts() async throws {
+        var content = FakeLibrary.Content.small()
+        // Each with its own place in its album, as the real ones.
+        content.songs = (0..<250).map { FakeLibrary.Content.song($0, album: $0 % 120, artist: $0 % 30, track: $0 / 120 + 1) }
+        let fixture = try await Fixture(content).synced()
+        for route in [Route.librarySongs, .libraryAlbums] {
+            let whole = try #require(await collect(fixture.pages.states(for: route)) { !$0.isRefreshing }.last?.content)
+            for sort in [ListSort.Field.title, .artist].flatMap({ [ListSort($0), ListSort($0, reversed: true)] }) {
+                let first = try #require(fixture.pages.firstRows(of: route, by: sort))
+                var index = ListIndex(whole, natural: ListSort(.title))
+                #expect(Self.ids(first).count == 100)
+                #expect(Self.ids(first) == Array(Self.ids(index.list(ListRequest(sort: sort))).prefix(100)), "\(route.name) \(sort.code)")
+            }
+        }
+        for field in [ListSort.Field.genre, .time, .album] { #expect(fixture.pages.firstRows(of: .librarySongs, by: ListSort(field)) == nil) }
+        #expect(fixture.pages.firstRows(of: .libraryArtists, by: ListSort(.title, reversed: true)) == nil)
+        // With part of it still to be read from Apple, a page does not come from here.
+        #expect(try Fixture().pages.firstRows(of: .librarySongs, by: ListSort(.artist)) == nil)
+    }
+
+    private static func ids(_ content: PageContent) -> [String] {
+        if case .grid(_, let cards) = content { return cards.map(\.id) }
+        return content.tracks.map(\.id)
+    }
+
     @Test func recentlyAddedMixesAlbumsAndPlaylistsByDate() async throws {
         let store = LocalStore.inMemory()
         try await store.library.write { transaction in

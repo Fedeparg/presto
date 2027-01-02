@@ -22,7 +22,7 @@ private final class IdleWindow {
     /// de una vista, la prueba seguiría pasando sin vigilarla.
     private static let watched: Set<String> = [
         "RootView", "ContentArea", "PlayerOverlay", "AnimatedArtwork",
-        "SidebarView", "SidebarLabel", "SidebarPins", "SidebarAccountRow", "SidebarPlaylistRow",
+        "SidebarView", "SidebarRows", "SidebarLabel", "SidebarPins", "SidebarAccountRow", "SidebarPlaylistRow",
         "PageView", "DetailPage", "TrackRowView", "TrackLeadingCell", "MediaCardView",
         "PlayerBarView", "TransportControls", "PlayingSong", "PanelControls", "PlaybackLine",
     ]

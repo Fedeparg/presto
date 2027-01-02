@@ -1,8 +1,8 @@
 import Foundation
 
 /// Por qué se ordena una lista.
-struct ListSort: Hashable, Sendable {
-    enum Field: String, CaseIterable, Sendable {
+public struct ListSort: Hashable, Sendable {
+    public enum Field: String, CaseIterable, Sendable {
         case title, artist, album, genre, time, favorite, plays
 
         /// De estas interesa antes lo que más tiene: las favoritas y lo más escuchado.
@@ -17,10 +17,10 @@ struct ListSort: Hashable, Sendable {
         }
     }
 
-    var field: Field
-    var isReversed = false
+    public var field: Field
+    public var isReversed = false
 
-    init(_ field: Field, reversed: Bool = false) {
+    public init(_ field: Field, reversed: Bool = false) {
         self.field = field
         isReversed = reversed
     }
@@ -199,6 +199,13 @@ struct ListIndex: Sendable {
         if request.isFiltering { filter(&order, elements, request.filter) }
         if let sort = request.sort { self.sort(&order, elements, by: sort) }
         return order.map { elements[$0] }
+    }
+
+    /// Where each row of the list in that order is.
+    mutating func order(of tracks: [TrackRow], by sort: ListSort) -> [Int] {
+        var order = Array(tracks.indices)
+        self.sort(&order, tracks, by: sort)
+        return order
     }
 
     /// Las que tengan todo lo escrito, en cualquier orden y aunque sea a medias.

@@ -182,6 +182,8 @@ struct TrackSelectionTests {
     @Test func comandoAEsSoloEso() {
         #expect(TrackKeys.isSelectAll(.command) && TrackKeys.isSelectAll([.command, .capsLock]))
         for other: EventModifiers in [[], .shift, [.command, .shift], [.command, .option], [.command, .control]] { #expect(!TrackKeys.isSelectAll(other)) }
+        #expect(TrackKeys.isDeselectAll([.command, .shift]) && TrackKeys.isDeselectAll([.command, .shift, .capsLock]))
+        for other: EventModifiers in [[], .shift, .command, [.command, .shift, .option]] { #expect(!TrackKeys.isDeselectAll(other)) }
     }
 
     @Test func introReproduceLaPrimeraQueSePueda() {

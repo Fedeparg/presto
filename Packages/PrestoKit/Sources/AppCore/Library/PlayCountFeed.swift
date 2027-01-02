@@ -24,28 +24,47 @@ final class PlayCountFeed {
     private var loading: Task<Void, Never>?
     /// Lo guardado se lee una vez.
     private var saved: Task<Void, Never>?
+    private var hasSaved = false
+    /// Goes up when the songs change: what was being read is for the ones before.
+    private var version = 0
 
     init(cache: ResponseCache, store: LibraryStore, lifetime: Duration = .seconds(900)) {
         (self.cache, self.store, self.lifetime) = (cache, store, lifetime)
     }
 
+    /// The table is about to be drawn for the first time. What was saved is a small file, and it is read at once: coming a moment later, its column
+    /// pushed all the others aside with the list already in view.
+    func showSaved() {
+        guard !hasSaved else { return }
+        hasSaved = true
+        let interval = Metrics.begin("plays.fromCache")
+        marks.set((try? cache.response(forKey: Self.cacheKey)).flatMap { $0 }.flatMap(Self.counts) ?? [:])
+        interval.end("\(marks.counts.count)")
+    }
+
+    /// The same, before anyone opens it and off the main thread.
+    func warm() {
+        guard saved == nil, !hasSaved else { return }
+        saved = Task { [weak self, cache] in
+            let counts = await Self.saved(in: cache)
+            guard let self, !Task.isCancelled, !hasSaved else { return }
+            hasSaved = true
+            // Lo recién leído del Mac manda.
+            if !marks.isKnown { marks.set(counts) }
+        }
+    }
+
     /// Se ve la tabla.
     func show() {
-        if saved == nil {
-            saved = Task { [marks, cache] in
-                let counts = await Self.saved(in: cache)
-                // Lo recién leído del Mac manda.
-                if !Task.isCancelled, !marks.isKnown { marks.set(counts) }
-            }
-        }
+        warm()
         guard loading == nil, fresh.map({ $0 < .now }) ?? true else { return }
-        loading = Task { [saved, cache, store, read, lifetime] in
+        loading = Task { [saved, cache, store, read, lifetime, version] in
             await saved?.value
             let ticket = cache.ticket()
             let counts = await Self.counts(read, in: store)
             guard !Task.isCancelled else { return }
             loading = nil
-            fresh = .now + lifetime
+            fresh = version == self.version ? .now + lifetime : nil
             // Sin respuesta se queda lo que había.
             guard let counts else { return }
             marks.set(counts)
@@ -68,11 +87,17 @@ final class PlayCountFeed {
         }
     }
 
+    /// There are songs whose plays have not been looked up. They are read again the next time someone needs them.
+    func songsChanged() {
+        version += 1
+        fresh = nil
+    }
+
     /// Otra cuenta.
     func reset() {
         loading?.cancel()
         saved?.cancel()
-        (loading, saved, fresh) = (nil, nil, nil)
+        (loading, saved, fresh, hasSaved) = (nil, nil, nil, false)
         marks.set([:])
     }
 
@@ -80,8 +105,10 @@ final class PlayCountFeed {
 
     @concurrent
     private static func saved(in cache: ResponseCache) async -> [String: Int] {
-        (try? await cache.loadResponse(forKey: cacheKey)).flatMap { $0 }.flatMap { try? JSONDecoder().decode([String: Int].self, from: $0.body) } ?? [:]
+        (try? await cache.loadResponse(forKey: cacheKey)).flatMap { $0 }.flatMap(counts) ?? [:]
     }
+
+    private nonisolated static func counts(_ response: CachedResponse) -> [String: Int]? { try? JSONDecoder().decode([String: Int].self, from: response.body) }
 
     @concurrent
     private static func counts(_ read: @Sendable () async -> [PlayedSong]?, in store: LibraryStore) async -> [String: Int]? {

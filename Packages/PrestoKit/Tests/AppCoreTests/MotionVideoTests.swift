@@ -82,6 +82,25 @@ struct MotionVideoRepositoryTests {
         }
     }
 
+    @Test("A large card of Home moves only with the video made for a vertical card, a station too")
+    func onlyTheTallOne() async throws {
+        for (type, kind, names, expected) in [
+            ("stations", MotionSource.Kind.station, ["motionDetailSquare", "motionTallVideo3x4"], "motionTallVideo3x4.m3u8"),
+            ("playlists", .playlist, ["motionDetailSquare", "motionSquareVideo1x1", "motionDetailTall"], nil),
+        ] as [(String, MotionSource.Kind, [String], String?)] {
+            let slots = Dictionary(uniqueKeysWithValues: names.map { ($0, ["video": "https://example.com/\($0).m3u8"]) })
+            let answer = StubServer.Reply.json(["data": [["id": "x.1", "type": type, "attributes": ["editorialVideo": slots]]]])
+            let server = StubServer { _, _ in answer }
+            let store = LocalStore.inMemory()
+            try store.state.set(testContext, for: .apiContext)
+            let videos = MotionVideoRepository(access: APIAccess(state: store.state) { makeClient(server, context: $0) }, cache: store.responses)
+            var source = MotionSource(kind: kind, id: "x.1", isTall: true)
+            source.needsTallVideo = true
+            #expect(await videos.video(for: source)?.lastPathComponent == expected)
+            #expect(server.received.map(\.path) == ["/v1/catalog/es/\(type)/x.1"])
+        }
+    }
+
     @Test("Sin red vale la copia caducada, y un fallo no se guarda")
     func offline() async throws {
         let videos = try repository(StubServer { _, _ in .offline })
@@ -193,6 +212,15 @@ struct MotionVideoRepositoryTests {
             await patient.saving?.value
             try await store.responses.removeAll()
         }
+    }
+
+    @Test func whatFailsForOneTypeDoesNotSilenceTheOthers() async throws {
+        let server = StubServer { url, _ in url.path().contains("stations") ? StubServer.Reply(status: 400, body: Data("{}".utf8)) : Self.batch(url) }
+        try store.state.set(testContext, for: .apiContext)
+        let videos = MotionVideoRepository(access: APIAccess(state: store.state) { makeClient(server, context: $0) }, cache: store.responses, retryDelay: .seconds(600))
+        #expect(await videos.video(for: MotionSource(kind: .station, id: "ra.1")) == nil)
+        #expect(await ask(videos, [2, 4].map { MotionSource(kind: .album, id: "\($0)") }) == ["2": "albums-2.m3u8", "4": "albums-4.m3u8"])
+        await videos.saving?.value
     }
 
     @Test("Las playlists de la gente y lo que no está en el catálogo no se preguntan")

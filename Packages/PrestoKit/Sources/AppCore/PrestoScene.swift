@@ -107,7 +107,7 @@ struct LaunchOptions {
 /// Ciclo de vida de la app.
 @MainActor
 public final class PrestoAppDelegate: NSObject, NSApplicationDelegate {
-    public func applicationWillFinishLaunching(_ notification: Notification) { PlayerKeyGuard.shared.start() }
+    public func applicationWillFinishLaunching(_ notification: Notification) { ClickOrder.keep(); PlayerKeyGuard.shared.start() }
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
         AppBootstrap.watchFirstContent()

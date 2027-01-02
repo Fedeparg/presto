@@ -38,9 +38,16 @@ extension View {
     /// ⌘A en una lista que tiene el teclado. Llega por «Seleccionar todo» del menú Edición y, si ese menú no lo
     /// atiende, por la tecla. SwiftUI no tiene nombre para esa orden: es la de `NSResponder`.
     ///
+    /// ⇧⌘A chooses none, as in Music.
+    ///
     /// - Parameter action: devuelve `false` si no hay nada que elegir.
-    func onSelectAll(_ action: @escaping () -> Bool) -> some View {
+    /// - Parameter deselect: `false` if nothing was chosen.
+    func onSelectAll(_ action: @escaping () -> Bool, deselect: @escaping () -> Bool) -> some View {
+        // With ⇧, the key can arrive in capitals.
         onCommand(#selector(NSResponder.selectAll(_:))) { _ = action() }
-            .onKeyPress(keys: ["a"]) { TrackKeys.isSelectAll($0.modifiers) && action() ? .handled : .ignored }
+            .onKeyPress(keys: ["a", "A"]) { press in
+                if TrackKeys.isSelectAll(press.modifiers) { return action() ? .handled : .ignored }
+                return TrackKeys.isDeselectAll(press.modifiers) && deselect() ? .handled : .ignored
+            }
     }
 }

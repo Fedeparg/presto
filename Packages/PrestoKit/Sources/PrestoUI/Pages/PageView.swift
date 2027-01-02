@@ -32,12 +32,15 @@ struct PageStateView: View {
             } else if let message = page.state.errorMessage, !page.state.isRefreshing {
                 PageErrorView(message: message, fix: page.state.errorFix) { page.reload() }
                     .onAppear { page.errorAppeared() }
+            } else if page.wait == .brief {
+                Color.clear.transition(.identity).task { await page.keepWaiting() }
             } else {
                 PageSkeletonView(route: page.route)
                     .onAppear { page.skeletonAppeared() }
+                    .task(id: page.wait) { await page.keepWaiting() }
                     .allowsHitTesting(false)
                     .zIndex(1)
-                    .transition(Motion.fade)
+                    .transition(page.wait == .long ? Motion.fade : .identity)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -64,8 +67,6 @@ private struct PageContentView: View {
     @Environment(\.textScale) private var textScale
     @Environment(\.displayScale) private var displayScale
 
-    private struct PrefetchKey: Hashable { let version: Int; let side: CGFloat }
-
     var body: some View {
         Group {
             switch content {
@@ -81,7 +82,7 @@ private struct PageContentView: View {
             case .placeholder(let title, let message, let symbol): PlaceholderPage(title: title, message: message, symbol: symbol)
             }
         }
-        .task(id: PrefetchKey(version: page.contentVersion, side: ArtworkForecast.gridSide(of: page.route, layout: layout, textScale: textScale))) { await prefetchArtwork() }
+        .modifier(ArtworkPrefetch(version: page.contentVersion, side: ArtworkForecast.gridSide(of: page.route, layout: layout, textScale: textScale), run: prefetchArtwork))
     }
 
     /// Cuando la página ya está quieta, baja al disco lo que aparecerá con el primer scroll.
@@ -96,6 +97,20 @@ private struct PageContentView: View {
         // Se mantiene hasta que se sale de la página o cambia el contenido.
         while !Task.isCancelled { try? await Task.sleep(for: .seconds(3600)) }
         prefetcher.stop()
+    }
+}
+
+/// Only while the page is seen: one that is kept mounted does not take the network from it.
+private struct ArtworkPrefetch: ViewModifier {
+    let version: Int, side: CGFloat
+    let run: () async -> Void
+
+    @Environment(\.isPageShown) private var isPageShown
+
+    private struct Key: Hashable { let version: Int, side: CGFloat, isPageShown: Bool }
+
+    func body(content: Content) -> some View {
+        content.task(id: Key(version: version, side: side, isPageShown: isPageShown)) { if isPageShown { await run() } }
     }
 }
 

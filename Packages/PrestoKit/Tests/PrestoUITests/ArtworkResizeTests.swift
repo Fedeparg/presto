@@ -65,6 +65,29 @@ extension MountedTests {
             #expect(asked.count == 1 && asked.allSatisfy { last.duration(to: $0) >= PageResizing.settling })
         }
 
+        @Observable final class Seen { var isShown = true }
+
+        private struct OnPage: View {
+            let seen: Seen, artwork: ArtworkSpec
+            var body: some View { ArtworkView(artwork, side: 100).environment(\.isPageShown, seen.isShown) }
+        }
+
+        /// The host does not exist: as when the network drops while a page is loading.
+        @Test func aCoverThatFailedIsAskedForAgainOnComingBackToItsPage() async {
+            let host = "\(UUID()).invalid".lowercased(), seen = Seen()
+            var asked = 0
+            ArtworkPipeline.onLoad = { if $0.host() == host { asked += 1 } }
+            defer { ArtworkPipeline.onLoad = nil }
+            let mounted = Mounted(OnPage(seen: seen, artwork: ArtworkSpec(urlTemplate: "https://\(host)/{w}x{h}.jpg", width: 1000, height: 1000)), size: CGSize(width: 300, height: 300))
+            defer { mounted.close() }
+            #expect(await mounted.until { asked == 1 })
+            seen.isShown = false
+            await mounted.settle()
+            #expect(asked == 1, "not while it is not seen")
+            seen.isShown = true
+            #expect(await mounted.until { asked == 2 })
+        }
+
         @Observable final class Shown {
             var artwork: ArtworkSpec?
             init(_ artwork: ArtworkSpec?) { self.artwork = artwork }

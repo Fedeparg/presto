@@ -16,6 +16,8 @@ struct LibraryPage: Sendable {
     var item: Item?
     /// `nil` si no está en la biblioteca. El segundo parámetro es el máximo de elementos.
     let read: @Sendable (LibraryStore, Int?) throws -> PageContent?
+    /// The beginning of the list in another order. The library has an index for each of these, so only what is shown is read.
+    private var readSorted: (@Sendable (LibraryStore, ListSort, Int) throws -> PageContent?)?
 
     enum Item: Sendable {
         case album(String), artist(String), playlist(String)
@@ -72,6 +74,10 @@ struct LibraryPage: Sendable {
             self.init(requires: [.albums], dependsOn: [.albums, .songs], firstLimit: 100) { library, limit in
                 .grid(title: title, try library.albums(limit: limit).map(LibraryMapper.card))
             }
+            readSorted = { library, sort, limit in
+                try Self.first(limit, of: .albums(.title), by: sort, in: library, byArtist: { try library.albums(by: .artist, reversed: $0, limit: limit) }, byTitle: { try library.albums(offset: $0, limit: limit) })
+                    .map { .grid(title: title, $0.map(LibraryMapper.card)) }
+            }
         case .libraryArtists:
             let title = Strings.text("page.artists")
             // Un artista sin nada suyo en la biblioteca no sale: también depende de lo que haya.
@@ -83,6 +89,10 @@ struct LibraryPage: Sendable {
             // Leer y traducir unas 3.000 cuesta unos 10 ms; las 100 primeras, menos de uno.
             self.init(requires: [.songs], dependsOn: [.songs], firstLimit: 100) { library, limit in
                 .tracks(title: title, try library.songs(limit: limit).map { LibraryMapper.track($0, showsArtwork: true, showsNumber: false) })
+            }
+            readSorted = { library, sort, limit in
+                try Self.first(limit, of: .songs(.title), by: sort, in: library, byArtist: { try library.songs(by: .artist, reversed: $0, limit: limit) }, byTitle: { try library.songs(offset: $0, limit: limit) })
+                    .map { .tracks(title: title, $0.map { LibraryMapper.track($0, showsArtwork: true, showsNumber: false) }) }
             }
         case .libraryPlaylists:
             let title = Strings.text("page.allPlaylists")
@@ -127,6 +137,19 @@ struct LibraryPage: Sendable {
         }
     }
 
+    /// Only the orders that come out row for row as the page sorts them: with any other, such as the length, where the library and the page
+    /// do not put equals in the same order, some would change places when the rest arrived.
+    private static func first<Element>(
+        _ limit: Int, of list: LibraryList, by sort: ListSort, in library: LibraryStore, byArtist: (_ isReversed: Bool) throws -> [Element], byTitle: (_ offset: Int) throws -> [Element]
+    ) throws -> [Element]? {
+        switch sort.field {
+        case .artist: try byArtist(sort.isReversed)
+        // The page turns the list round, equals included: it is its end.
+        case .title: sort.isReversed ? try byTitle(max(0, library.count(of: list) - limit)).reversed() : try byTitle(0)
+        case .album, .genre, .time, .favorite, .plays: nil
+        }
+    }
+
     /// Las tarjetas de un tipo que casan con lo buscado.
     private init(foundIn changes: Set<LibraryChange>, title: String, term: Substring, cards: @escaping @Sendable (LibrarySearchResults) -> [MediaCard]) {
         let term = String(term)
@@ -149,5 +172,10 @@ struct LibraryPage: Sendable {
     /// Lo que se puede enseñar ya. `nil` si falta por leer de Apple o no está en la biblioteca.
     func content(from library: LibraryStore, limit: Int? = nil) throws -> PageContent? {
         try library.isComplete(requires) ? try read(library, limit) : nil
+    }
+
+    func firstRows(from library: LibraryStore, by sort: ListSort) throws -> PageContent? {
+        guard let readSorted, let firstLimit, try library.isComplete(requires) else { return nil }
+        return try readSorted(library, sort, firstLimit)
     }
 }

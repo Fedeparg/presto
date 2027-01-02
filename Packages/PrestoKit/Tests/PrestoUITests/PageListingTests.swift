@@ -5,10 +5,13 @@ import Testing
 @MainActor
 private final class Source: PageSource {
     var cached: PageState?
+    /// What the library has ready in another order.
+    var first: [ListSort: PageContent] = [:]
     /// Cada orden de reproducir: qué lista, desde cuál y si barajada. Sin lista, la de la página.
     private(set) var orders: [(tracks: [String]?, from: String?, isShuffled: Bool)] = []
 
     func cachedState(for route: Route) -> PageState? { cached }
+    func firstRows(of route: Route, by sort: ListSort) -> PageContent? { first[sort] }
     func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
     func prefetch(_ route: Route) {}
     func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { AsyncStream { $0.finish() } }
@@ -270,6 +273,75 @@ struct PageListingTests {
         // En su orden no hay nada que esperar.
         page.sort(by: nil)
         #expect(ids(PageModel(route: .librarySongs, source: source, defaults: defaults).shown) == ["a", "b"])
+    }
+
+    /// The library keeps its own orders: the beginning is seen at once, without the placeholder, and the rest comes in behind it.
+    @Test func inARememberedOrderTheBeginningIsSeenAtOnce() {
+        page().press(.artist)
+        source.cached = PageState(content: .tracks(title: "Canciones", Array(songs.prefix(2))), isRefreshing: true, isPartial: true)
+        source.first = [ListSort(.artist): .tracks(title: "Canciones", [songs[3], songs[1]]), ListSort(.artist, reversed: true): .tracks(title: "Canciones", [songs[2], songs[0]])]
+        let page = PageModel(route: .librarySongs, source: source, defaults: defaults)
+        #expect(ids(page.shown) == ["d", "b"] && page.arrangement?.isWhole == false)
+        // Another order before the rest arrives, and more of it in the order of the library: neither mixes the two.
+        page.press(.artist)
+        #expect(ids(page.shown) == ["c", "a"])
+        page.apply(PageState(content: .tracks(title: "Canciones", Array(songs.prefix(3))), isRefreshing: true, isPartial: true))
+        #expect(ids(page.shown) == ["c", "a"] && page.arrangement?.isWhole == false)
+        page.apply(PageState(content: .tracks(title: "Canciones", songs)))
+        #expect(ids(page.shown) == ["c", "a", "d", "b"] && page.arrangement?.isWhole == true)
+    }
+
+    /// With everything in memory but not in this order, its beginning is seen while it is sorted.
+    @Test func aLongListShowsItsBeginningWhileItIsSorted() async {
+        let many = (0..<ListIndex.inlineLimit + 50).map { song("\($0)", "Título \($0)", "Artista \($0 % 50)") }
+        page(many).press(.artist)
+        source.first = [ListSort(.artist): .tracks(title: "Canciones", [many[0]])]
+        let again = page(many)
+        #expect(ids(again.shown) == ["0"] && again.listing != nil && again.arrangement?.isWhole == false)
+        await again.listing?.value
+        #expect(ids(again.shown).count == many.count && again.arrangement?.isWhole == true)
+    }
+
+    /// ⌘A with only the beginning on screen is for the whole list, not for the songs that happened to be there.
+    @Test func choosingAllBeforeTheRestArrivesChoosesAll() async {
+        let many = (0..<ListIndex.inlineLimit + 50).map { song("\($0)", "Título \($0)", "Artista \($0 % 50)") }
+        page(many).press(.artist)
+        source.first = [ListSort(.artist): .tracks(title: "Canciones", Array(many.prefix(2)))]
+        let all = page(many), one = page(many), some = page(many)
+        all.selectAll(count: 2)
+        one.click(1)
+        // Changing one's mind before the rest arrives.
+        some.selectAll(count: 2)
+        some.click(0, .toggle)
+        for page in [all, one, some] { await page.listing?.value }
+        #expect(all.selection.count == many.count && ids(all.shown).count == many.count)
+        #expect(one.selection.count == 1 && some.selection.count == 1)
+
+        // Also when what is missing comes from the library or from Apple, in several parts.
+        source.cached = PageState(content: .tracks(title: "Lista", Array(songs.prefix(2))), isRefreshing: true, isPartial: true)
+        let arriving = PageModel(route: .playlist(id: "p", library: false), source: source, defaults: defaults)
+        arriving.selectAll(count: 2)
+        arriving.apply(PageState(content: .tracks(title: "Lista", Array(songs.prefix(3))), isRefreshing: true, isPartial: true))
+        #expect(arriving.selection.count == 3)
+        arriving.apply(PageState(content: .tracks(title: "Lista", songs)))
+        #expect(arriving.selection.count == 4)
+        // Once whole, a song added later is not chosen.
+        arriving.apply(PageState(content: .tracks(title: "Lista", songs + [song("x", "Nueva")])))
+        #expect(arriving.selection.count == 4)
+    }
+
+    /// What is being put in order takes a moment: no placeholder. It comes if it takes longer, and only one that has been seen for a while fades.
+    @Test func thePlaceholderWaitsForWhatIsBeingSorted() async {
+        page().press(.genre)
+        source.cached = PageState(content: .tracks(title: "Canciones", Array(songs.prefix(2))), isRefreshing: true, isPartial: true)
+        let page = PageModel(route: .librarySongs, source: source, defaults: defaults)
+        #expect(page.shown == nil && page.wait == .brief)
+        await page.keepWaiting()
+        #expect(page.wait == .placeholder)
+        await page.keepWaiting()
+        #expect(page.wait == .long)
+        source.cached = nil
+        #expect(PageModel(route: .home, source: source, defaults: defaults).wait == .placeholder)
     }
 
     /// Ordenada ya con la página a la vista, lo que llega se va poniendo en su sitio.

@@ -23,13 +23,16 @@ public struct ArtworkSpec: Hashable, Sendable, Codable {
 /// Recurso del catálogo cuya carátula puede tener una versión en movimiento. Que la tenga o no se
 /// averigua al ir a enseñarla: ver `PageSource.motionVideo(for:)`.
 public struct MotionSource: Hashable, Sendable {
-    public enum Kind: Hashable, Sendable { case album, playlist, artist }
+    public enum Kind: Hashable, Sendable { case album, playlist, artist, station }
 
     public var kind: Kind
     /// Identificador del catálogo, aunque la página sea de la biblioteca.
     public var id: String
     /// Para una tarjeta con imagen vertical: el vídeo vertical, si lo hay.
     public var isTall = false
+    /// Moves only with the video Apple made for a vertical card: one without it stays still, instead of cropping
+    /// the video of its page. The large cards of Home, as in Music.
+    public var needsTallVideo = false
 
     public init(kind: Kind, id: String, isTall: Bool = false) {
         self.kind = kind

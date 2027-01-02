@@ -27,6 +27,7 @@ All of them are also next to their command in the menu bar. Where the Music app 
 | New playlist | ⌘N |
 | New playlist from the selection | ⇧⌘N |
 | Select all the songs in a list | ⌘A |
+| Deselect them all | ⇧⌘A |
 
 ## Getting around
 

@@ -153,14 +153,10 @@ extension PageModel {
         contrast == .standard ? coverPalette(in: window)?.scheme ?? window : window
     }
 
-    /// El cristal de la cápsula cuando es oscura, que se ve algo más claro que la página. `nil`: es clara.
-    func darkCapsule(in window: ColorScheme, contrast: ColorSchemeContrast) -> HexColor? {
-        guard contrast == .standard, capsuleScheme(in: window, contrast: contrast) == .dark else { return nil }
-        return (coverPalette(in: window)?.background ?? Self.darkWindow).shifted(by: 0.13)
+    /// A dark capsule: what is lit on it is added to what is behind (`GlassInk`).
+    func isOnDarkCapsule(in window: ColorScheme, contrast: ColorSchemeContrast) -> Bool {
+        contrast == .standard && capsuleScheme(in: window, contrast: contrast) == .dark
     }
-
-    /// El fondo de la ventana en modo oscuro: el de una página sin color.
-    private static let darkWindow = HexColor(red: 0.12, green: 0.12, blue: 0.12)
 }
 
 extension View {
@@ -190,12 +186,15 @@ private struct MatchesCurrentPage: ViewModifier {
     func body(content: Content) -> some View {
         let page = root.page(for: root.navigation.current)
         content.floats(over: page).environment(\.colorScheme, page.capsuleScheme(in: scheme, contrast: contrast))
-            .environment(\.darkCapsule, page.darkCapsule(in: scheme, contrast: contrast))
+            .environment(\.isOnDarkCapsule, page.isOnDarkCapsule(in: scheme, contrast: contrast))
     }
 }
 
 /// Un color vivo en un cristal claro con el de la página debajo. Sobre un álbum oscuro el cristal se queda en un tono
-/// medio, y ahí Música oscurece el azul hasta 0055d1; sobre uno claro lo deja como es. En la cápsula oscura lo aclara.
+/// medio, y ahí Música oscurece el azul hasta 0055d1; sobre uno claro lo deja como es.
+///
+/// On the dark capsule Music does not paint a color: it adds one to what is behind. Over a dark page that is its blue
+/// (69ace7), and over a light or colorful cover it turns pale and bright, where a solid blue of any shade is lost.
 struct GlassInk: ShapeStyle {
     var color = Color.accentColor
     /// Un texto se oscurece lo justo para llegar a 4,5:1. Los iconos llevan su nombre al lado o su sitio fijo.
@@ -203,13 +202,24 @@ struct GlassInk: ShapeStyle {
 
     /// La luminancia que no pasan los iconos: la de 0055d1.
     private static let icon = 0.11
-    /// Lo más que se aclara en la cápsula: más blanco, lo encendido no se distinguiría de lo apagado.
-    private static let palest = 0.65
+    /// How light a lit icon of Music is on its dark capsule over a dark page (69ace7).
+    private static let litLuminance = 0.37
+    /// The most the accent is whitened to get there: that of the palest lit icon of Music (97b9f6).
+    private static let palest = 0.55
+    /// The glass of the dark capsule over the window (3e3d40), which is there before anything is added.
+    private static let darkGlass = HexColor(red: 62 / 255, green: 61 / 255, blue: 64 / 255)
 
-    func resolve(in environment: EnvironmentValues) -> Color {
-        if let glass = environment.darkCapsule {
+    func resolve(in environment: EnvironmentValues) -> some ShapeStyle {
+        ink(in: environment).blendMode(environment.isOnDarkCapsule ? .plusLighter : .normal)
+    }
+
+    /// The color painted; on the dark capsule, the one added to what is behind.
+    func ink(in environment: EnvironmentValues) -> Color {
+        if environment.isOnDarkCapsule {
             let own = HexColor(color, in: environment), steps = stride(from: 0, through: Self.palest, by: 0.05).lazy.map { own.mixed(with: .white, by: $0) }
-            return (steps.first { $0.contrast(with: glass) >= 4.5 } ?? own.mixed(with: .white, by: Self.palest)).color
+            let seen = steps.first { $0.luminance >= Self.litLuminance } ?? own.mixed(with: .white, by: Self.palest)
+            let glass = Self.darkGlass
+            return HexColor(red: max(0, seen.red - glass.red), green: max(0, seen.green - glass.green), blue: max(0, seen.blue - glass.blue)).color
         }
         guard let page = environment.pageUnderGlass else { return color }
         if isText { return HexColor(color, in: environment).dimmed(to: page.brightestOnLightGlass).color }
@@ -237,8 +247,8 @@ extension EnvironmentValues {
     @Entry var isOnTintedGlass = false
     /// Y ese color.
     @Entry var pageUnderGlass: CoverPalette?
-    /// El color del cristal de la cápsula, cuando es oscura.
-    @Entry var darkCapsule: HexColor?
+    /// It is on the dark capsule.
+    @Entry var isOnDarkCapsule = false
     /// El modo de la ventana, para lo que se abre desde una página teñida y no va sobre su color.
     @Entry var windowColorScheme = ColorScheme.light
 }

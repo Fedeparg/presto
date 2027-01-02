@@ -60,7 +60,15 @@ struct PageStackTests {
         _ = held.show(model(.home), in: history, width: 900)
         history.open(album)
         _ = held.show(page, in: history, width: 900)
-        #expect(held.show(page, in: history, width: 700).map(\.id) == [history.current.id])
+        // The one behind is not laid out again, and goes when it is in nobody's way.
+        let items = held.show(page, in: history, width: 700)
+        #expect(items.map(\.width) == [900, 700] && items.last?.id == history.current.id)
+        #expect(held.trim(in: history) && held.items.map(\.id) == [history.current.id])
+        // Coming back to it before that, it is laid out like any other.
+        history.open(.album(id: "8", library: false))
+        _ = held.show(model(history.current.route), in: history, width: 900)
+        history.goBack()
+        #expect(held.show(page, in: history, width: 800).first { $0.page === page }?.width == 800)
     }
 
     @Test(arguments: [Route.search, .librarySongs, .libraryArtists]) func lasQueSueltanLoSuyoNoSeConservan(_ route: Route) {
@@ -80,11 +88,10 @@ struct PageStackTests {
 
     @Test("En la ventana: volver enseña la misma, y mientras no se ve no se lee, no se pulsa ni tiene el teclado") func enLaVentana() async throws {
         source.page = content("Inicio")
-        let previous = UIAutomation.root
-        let mounted = Mounted(RootView(source: source, initialRoute: .libraryAlbums, player: nil), size: CGSize(width: 1000, height: 700), styleMask: [.titled, .closable], isAccessible: true, isKey: true)
+        let root = RootModel(source: source, initialRoute: .libraryAlbums, isDebugPanelVisible: false, defaults: .temporary())
+        let mounted = Mounted(RootView(root: root), size: CGSize(width: 1000, height: 700), styleMask: [.titled, .closable], isAccessible: true, isKey: true)
         defer { mounted.close() }
-        #expect(await mounted.until { UIAutomation.root !== previous && mounted.elements.contains { $0.label.hasPrefix("Inicio 1") } })
-        let root = try #require(UIAutomation.root)
+        #expect(await mounted.until { mounted.elements.contains { $0.label.hasPrefix("Inicio 1") } })
         func scrolls() -> [NSScrollView] { mounted.views(NSScrollView.self).filter { ($0.documentView?.frame.height ?? 0) > 1500 } }
         let first = try #require(scrolls().first)
         // El teclado, en la lista: si se quedara allí, las flechas la moverían sin verse.
@@ -100,6 +107,7 @@ struct PageStackTests {
         #expect(await mounted.until { mounted.window.firstResponder !== focused }, "las flechas no la mueven: \(String(describing: focused)) \(String(describing: mounted.window.firstResponder))")
         #expect(await mounted.until { root.toolbarPage?.route == album && root.toolbarPage?.hasPageBehind == true }, "la barra llega con la página ya puesta")
 
+        source.page = content("Inicio")
         root.goBack()
         #expect(await mounted.until { mounted.elements.contains { $0.label.hasPrefix("Inicio 1") } && !mounted.elements.contains { $0.label.hasPrefix("Disco 1") } })
         #expect(scrolls().contains { $0 === first }, "es la misma")
@@ -111,11 +119,11 @@ struct PageStackTests {
     @Test func choosingTheSectionJustLeftShowsItsPageFromTheTop() async throws {
         let cards = (0..<20).map { MediaCard(id: "\($0)", title: "Card \($0)", route: .album(id: "\($0)", library: false)) }
         source.page = .shelves(title: "Shelves", (0..<8).map { shelf in Shelf(id: "s\(shelf)", title: "Shelf \(shelf)", items: cards.map { MediaCard(id: "\(shelf).\($0.id)", title: $0.title, route: $0.route) }) })
-        let previous = UIAutomation.root
-        let mounted = Mounted(RootView(source: source, initialRoute: .home, player: nil), size: CGSize(width: 1000, height: 700), styleMask: [.titled, .closable], isAccessible: true)
+        let root = RootModel(source: source, initialRoute: .home, isDebugPanelVisible: false, defaults: .temporary())
+        let mounted = Mounted(RootView(root: root), size: CGSize(width: 1000, height: 700), styleMask: [.titled, .closable], isAccessible: true)
         defer { mounted.close() }
-        #expect(await mounted.until { UIAutomation.root !== previous && mounted.elements.contains { $0.label.hasPrefix("Card 1") } })
-        let root = try #require(UIAutomation.root), page = root.page(for: root.navigation.current)
+        #expect(await mounted.until { mounted.elements.contains { $0.label.hasPrefix("Card 1") } })
+        let page = root.page(for: root.navigation.current)
         func scrolls(_ isIt: (CGSize) -> Bool) -> [NSScrollView] { mounted.views(NSScrollView.self).filter { isIt($0.documentView?.frame.size ?? .zero) } }
         let vertical = try #require(scrolls { $0.height > 1200 }.first), horizontal = try #require(scrolls { $0.width > 2000 }.first)
         horizontal.contentView.scroll(to: CGPoint(x: 600, y: 0))
@@ -123,14 +131,85 @@ struct PageStackTests {
         vertical.contentView.scroll(to: CGPoint(x: 0, y: 500))
         #expect(await mounted.until { page.scrollOffset > 400 })
 
+        let shelves = source.page
         source.page = content("Disco")
         root.open(album)
         #expect(await mounted.until { mounted.elements.contains { $0.label.hasPrefix("Disco 1") } })
+        source.page = shelves
         root.select(section: .home)
         #expect(await mounted.until { mounted.elements.contains { $0.label.hasPrefix("Card 1") } && !mounted.elements.contains { $0.label.hasPrefix("Disco 1") } })
         #expect(root.page(for: root.navigation.current) === page && scrolls { $0.height > 1200 }.contains { $0 === vertical }, "the same one, still mounted")
         #expect(await mounted.until { page.scrollOffset < 1 && page.shelfOffsets.values.allSatisfy { $0 < 1 } && horizontal.contentView.bounds.minX < 1 })
         #expect(!root.navigation.canGoBack && !root.navigation.canGoForward)
+    }
+
+    @Test func theSectionsVisitedStayMountedAndStartOver() async throws {
+        let cards = (0..<60).map { MediaCard(id: "\($0)", title: "Card \($0)", route: .album(id: "\($0)", library: false)) }
+        source.page = .grid(title: "Grid", cards)
+        let root = RootModel(source: source, initialRoute: .libraryAlbums, isDebugPanelVisible: false, defaults: .temporary())
+        let mounted = Mounted(RootView(root: root), size: CGSize(width: 1000, height: 700), styleMask: [.titled, .closable], isAccessible: true)
+        defer { mounted.close() }
+        #expect(await mounted.until { mounted.elements.contains { $0.label.hasPrefix("Card 1") } })
+        let page = root.page(for: root.navigation.current), first = root.navigation.current
+        func scrolls() -> [NSScrollView] { mounted.views(NSScrollView.self).filter { ($0.documentView?.frame.height ?? 0) > 1200 } }
+        let vertical = try #require(scrolls().first)
+        vertical.contentView.scroll(to: CGPoint(x: 0, y: 500))
+        #expect(await mounted.until { page.scrollOffset > 400 })
+
+        for route in [Route.home, .browse] {
+            root.select(section: route)
+            #expect(await mounted.until { root.toolbarPage?.route == route })
+        }
+        root.select(section: .libraryAlbums)
+        #expect(root.navigation.current == first && root.page(for: first) === page)
+        #expect(await mounted.until { page.scrollOffset < 1 && vertical.contentView.bounds.minY < 1 })
+        #expect(scrolls().contains { $0 === vertical }, "still mounted")
+        #expect(!root.navigation.canGoBack && !root.navigation.canGoForward)
+    }
+
+    @Test func onlySoManySectionsAreKeptAndNotAFilteredOne() {
+        let root = RootModel(source: source, initialRoute: .home, isDebugPanelVisible: false, defaults: .temporary())
+        source.page = .grid(title: "Grid", [MediaCard(id: "1", title: "Card", route: album)])
+        let routes: [Route] = [.home, .browse, .radio, .recentlyAdded, .libraryAlbums, .madeForYou]
+        for route in routes { root.select(section: route) }
+        #expect(root.heldSections.count == RootModel.keptSections)
+
+        let page = root.page(for: root.navigation.current)
+        page.apply(PageState(content: source.page))
+        page.filter("card")
+        #expect(!page.canStartOver && root.heldSections.count == RootModel.keptSections - 1)
+    }
+
+    /// Taking a page down is not done while the next one is being waited for.
+    @Test func theSectionThatNoLongerFitsLeavesAfterwards() {
+        let held = HeldPages(), history = NavigationModel(section: .home)
+        var kept: [NavigationModel.Entry.ID] = []
+        func visit(_ route: Route) -> [NavigationModel.Entry.ID] {
+            history.select(section: route)
+            kept = (kept + [history.current.id]).suffix(3)
+            return held.show(model(route), in: history, width: 900, sections: Set(kept)).map(\.id)
+        }
+        let first = history.current.id
+        kept = [first]
+        _ = held.show(model(.home), in: history, width: 900, sections: [first])
+        for route in [Route.browse, .radio] { _ = visit(route) }
+        #expect(visit(.recentlyAdded).contains(first), "still there when the new one is drawn")
+        #expect(held.trim(in: history, sections: Set(kept)) && !held.items.contains { $0.id == first })
+        // Without stopping, they do not pile up.
+        for step in 0..<20 { #expect(visit(step.isMultiple(of: 2) ? .home : .browse).count <= 3 + HeldPages.maximumLeaving + 1) }
+    }
+
+    /// The library changed while the page was not seen: its first frame is already the new one.
+    @Test func whatChangedMeanwhileIsThereFromTheStart() {
+        let page = model(.libraryAlbums)
+        func grid(_ count: Int) -> PageContent { .grid(title: "Grid", (0..<count).map { MediaCard(id: "\($0)", title: "Card \($0)") }) }
+        source.page = grid(3)
+        page.activate(paint: nil)
+        page.deactivate()
+        source.page = grid(4)
+        #expect(page.startOver())
+        page.activate(paint: nil)
+        #expect(page.shown == grid(4))
     }
 
     /// What was chosen or searched for in a list does not survive a new visit.

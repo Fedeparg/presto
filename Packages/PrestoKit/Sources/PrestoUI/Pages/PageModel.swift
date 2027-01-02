@@ -27,6 +27,8 @@ final class PageModel {
     let abilities: ListAbilities
     /// Con qué se hizo lo que se pinta, que mientras se ordena no es lo último que se ha pedido, y si faltaba parte.
     @ObservationIgnored private var shownAs = (request: ListRequest(), isPartial: false)
+    /// What is seen is only the beginning of the list, straight from the library.
+    @ObservationIgnored private var showsFirstRows = false
     /// Cómo se ve la lista, si no es como viene.
     var arrangement: ListArrangement? {
         shownAs.request.isPlain ? nil : ListArrangement(request: shownAs.request, natural: abilities.natural, isWhole: !shownAs.isPartial, facts: index?.facts ?? SongFacts())
@@ -46,6 +48,8 @@ final class PageModel {
     private(set) var hasSelection = false
     /// Lo elegido al soltar el contenido, con la lista de entonces: al volver puede haber cambiado.
     @ObservationIgnored private var released: (selection: TrackSelection, tracks: [TrackRow.ID])?
+    /// ⌘A was pressed with part of the list still to come.
+    @ObservationIgnored private var choosesAll = false
     /// Cómo se le dice a VoiceOver qué página ha llegado y qué se elige en ella. Las pruebas que no lo miran lo callan.
     @ObservationIgnored var say: (String) -> Void = { Announcer.postPage($0) }
 
@@ -96,6 +100,7 @@ final class PageModel {
         origin = cached?.content == nil ? .waited : .cache
         request.sort = memory.sort(for: abilities)
         relist()
+        if shown == nil, state.content != nil { wait = .brief }
         checkReordering()
     }
 
@@ -118,6 +123,9 @@ final class PageModel {
             relist()
             checkReordering()
             origin = .cache
+        } else if subscribes, state.content != nil, let cached = source.cachedState(for: route), cached.content != nil {
+            // It may have changed while the page was not seen: its first frame is already the new one.
+            apply(cached)
         }
         if subscribes { subscribe() }
     }
@@ -131,9 +139,19 @@ final class PageModel {
         if state.content != nil { origin = .retained }
     }
 
-    /// Leaves it as if it had just been opened. `false` if it has more to forget than where its shelves were.
+    /// Whether all there is to forget is where it was scrolled to: shelves and grids. A list of songs has what was
+    /// chosen in it, and a header what was unfolded.
+    var canStartOver: Bool {
+        guard route.canBeHeld, state.errorMessage == nil, !request.isFiltering else { return false }
+        return switch shown {
+        case .shelves, .grid: true
+        default: false
+        }
+    }
+
+    /// Leaves it as if it had just been opened. `false` if it has to be built again for that.
     func startOver() -> Bool {
-        guard route != .search, case .shelves = shown else { return false }
+        guard canStartOver else { return false }
         scrollOffset = 0
         shelfOffsets = [:]
         rewinds += 1
@@ -175,7 +193,8 @@ final class PageModel {
         guard merged != state else { return }
         let contentChanged = merged.content != state.content
         state = merged
-        if !contentChanged, listing == nil { shownAs.isPartial = state.isPartial }
+        // Or it was all there is, and it is all here already.
+        if !contentChanged, listing == nil { (shownAs.isPartial, showsFirstRows) = (state.isPartial, showsFirstRows && state.isPartial) }
         // O se esperaba a que llegara entera.
         if contentChanged || (shown == nil && listing == nil) { relist() } else if released != nil, let shown { recover(in: shown) }
         if contentChanged { checkReordering() }
@@ -217,9 +236,9 @@ final class PageModel {
             return show(nil)
         }
         guard !request.isPlain else { return show(content, isNewRequest: isNewRequest) }
-        if shown == nil, request.sort != nil, state.isPartial, state.errorMessage == nil { return }
+        if shown == nil || showsFirstRows, request.sort != nil, state.isPartial, state.errorMessage == nil { return showFirstRows(isNewRequest: isNewRequest) }
         var index = (index?.content == content ? index : lists.index(of: content, for: route)) ?? ListIndex(content, natural: abilities.natural)
-        let facts = request.sort?.field.facts.map { source.songFacts($0, of: content.tracks) }
+        let facts = request.sort?.field.facts.map { source.songFacts($0, of: content.tracks) }, orders = source.savedOrder(of: route)
         if !request.isFiltering, let known = lists.list(of: content, by: request.sort, for: route) {
             self.index = index
             show(known, isNewRequest: isNewRequest)
@@ -227,13 +246,13 @@ final class PageModel {
             return
         }
         if let facts {
-            listing = Task { [request] in
+            listing = Task { [request, orders] in
                 var known: SongFacts?
                 for await facts in facts {
                     known = facts
                     break
                 }
-                let (list, index) = await Self.list(index.with(known ?? index.facts), request)
+                let (list, index) = await Self.list(index.with(known ?? index.facts), request, orders)
                 guard !Task.isCancelled else { return }
                 keep(list, index)
                 listing = nil
@@ -247,8 +266,10 @@ final class PageModel {
             keep(result, index)
             return show(result, isNewRequest: isNewRequest)
         }
-        listing = Task { [request, index] in
-            let (list, index) = await Self.list(index, request)
+        if shown == nil { showFirstRows() }
+        // At once: it is not the main thread that does it, and it would only wait for it to finish drawing.
+        listing = Task.immediate { [request, index, orders] in
+            let (list, index) = await Self.list(index, request, orders)
             guard !Task.isCancelled else { return }
             keep(list, index)
             listing = nil
@@ -256,10 +277,18 @@ final class PageModel {
         }
     }
 
+    /// Until the whole list is in the order it was left in, its beginning, which the library has ready.
+    private func showFirstRows(isNewRequest: Bool = false) {
+        guard let sort = request.sort, !request.isFiltering, let first = source.firstRows(of: route, by: sort) else { return }
+        show(first, isNewRequest: isNewRequest)
+        showsFirstRows = true
+        shownAs.isPartial = true
+    }
+
     private func refine(_ index: ListIndex, with facts: AsyncStream<SongFacts>) {
-        refining = Task { [request] in
+        refining = Task { [request, orders = source.savedOrder(of: route)] in
             for await facts in facts where facts != self.index?.facts {
-                let (list, index) = await Self.list(index.with(facts), request)
+                let (list, index) = await Self.list(index.with(facts), request, orders)
                 guard !Task.isCancelled else { return }
                 keep(list, index)
                 show(list)
@@ -273,10 +302,11 @@ final class PageModel {
     }
 
     @concurrent
-    private static func list(_ index: ListIndex, _ request: ListRequest) async -> (PageContent, ListIndex) {
+    private static func list(_ index: ListIndex, _ request: ListRequest, _ orders: SavedOrderStore?) async -> (PageContent, ListIndex) {
         let interval = Metrics.begin("page.list", "\(index.content.elementCount)")
         defer { interval.end() }
         var index = index
+        if let orders, let sort = request.sort, !request.isFiltering { return (await index.list(by: sort, savedIn: orders), index) }
         let list = index.list(request)
         return (list, index)
     }
@@ -284,9 +314,14 @@ final class PageModel {
     /// Si la lista cambia, la selección sigue a las canciones, no a las filas.
     private func show(_ new: PageContent?, isNewRequest: Bool = false) {
         shownAs = (request, state.isPartial)
+        showsFirstRows = false
+        // Another order keeps what was chosen; looking for something in the list, only what is found.
+        defer { if !state.isPartial || (isNewRequest && request.isFiltering) || new == nil { choosesAll = false } }
         guard new != shown else { return }
         if released != nil {
             if let new { recover(in: new) }
+        } else if choosesAll, !request.isFiltering, let new {
+            selection.selectAll(count: new.tracks.count)
         } else if !selection.isEmpty, let new {
             adopt(selection, from: shown?.tracks ?? [], to: new.tracks)
         }
@@ -334,10 +369,22 @@ final class PageModel {
     }
 
     /// ⌘A. La página no siempre sabe cuántas filas tiene su lista: lo dice quien la pinta.
-    func selectAll(count: Int) { change { $0.selectAll(count: count) } }
+    ///
+    /// With only part of the list here, what comes next is chosen too: ⌘A is for the whole of it.
+    func selectAll(count: Int) {
+        change { $0.selectAll(count: count) }
+        choosesAll = shownAs.isPartial && count == shown?.tracks.count
+    }
 
     /// Escape.
     func clearSelection() { change { $0.clear() } }
+
+    /// ⇧⌘A. `false` if nothing was chosen.
+    func deselectAll() -> Bool {
+        guard !selection.isEmpty else { return false }
+        clearSelection()
+        return true
+    }
 
     /// La selección que había sobre `old`, puesta sobre `new`: la lista ha cambiado o es otra página
     /// con las mismas canciones. No se anuncia: no la ha cambiado el usuario.
@@ -360,6 +407,7 @@ final class PageModel {
     private func change(naming track: TrackRow? = nil, _ edit: (inout TrackSelection) -> Void) {
         var new = selection
         edit(&new)
+        choosesAll = false
         guard new != selection else { return }
         released = nil
         let old = selection.count
@@ -403,6 +451,30 @@ final class PageModel {
     private func finishPainting() {
         whenPainted?()
         whenPainted = nil
+    }
+
+    /// What there is to do while nothing can be shown yet.
+    enum Wait {
+        /// Its list is on this Mac and is being put in order: it takes a moment, and a placeholder would only flash and delay it.
+        case brief
+        case placeholder
+        /// Seen for long enough to notice it go: it fades. Before that, fading it would only cover a page that is already finished.
+        case long
+    }
+
+    private(set) var wait = Wait.placeholder
+    private static let briefWait = Duration.milliseconds(150), longWait = Duration.milliseconds(400)
+
+    /// Called while nothing is shown, and again when the kind of wait changes.
+    func keepWaiting() async {
+        let next: Wait, time: Duration
+        switch wait {
+        case .brief: (next, time) = (.placeholder, Self.briefWait)
+        case .placeholder: (next, time) = (.long, Self.longWait)
+        case .long: return
+        }
+        try? await Task.sleep(for: time)
+        if !Task.isCancelled, shown == nil { wait = next }
     }
 
     func skeletonAppeared() {
