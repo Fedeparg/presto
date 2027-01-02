@@ -18,16 +18,19 @@ struct TitleBarReader: NSViewRepresentable {
         private var watch: NSKeyValueObservation?
 
         override func viewDidMoveToWindow() {
-            watch = window?.observe(\.contentLayoutRect, options: .initial) { [weak self] _, _ in MainActor.assumeIsolated { self?.read() } }
+            watch = window?.observe(\.contentLayoutRect) { [weak self] _, _ in MainActor.assumeIsolated { self?.read() } }
+            // Later: SwiftUI is still placing this view.
+            Task { [weak self] in self?.read() }
         }
 
+        /// A new height is told at once, while the toolbar comes or goes: SwiftUI measures the window again right after, and told
+        /// later it did so with the old one. The window jumped the difference and came back.
         private func read() {
             guard let window else { return }
             let height = window.frame.height - window.contentLayoutRect.height
             guard height != self.height else { return }
             self.height = height
-            // Después: la ventana avisa en mitad de una pasada de SwiftUI.
-            Task { [weak self] in self?.action?(height) }
+            action?(height)
         }
     }
 }

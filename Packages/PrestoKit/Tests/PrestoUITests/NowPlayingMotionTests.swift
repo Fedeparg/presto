@@ -282,6 +282,27 @@ struct NowPlayingMotionTests {
         #expect(toolbar.animationKeys()?.contains { $0.hasPrefix(NowPlayingMotion.key) } != true && !view.clipsToBounds, "y luego se queda como estaba")
     }
 
+    enum Ending: CaseIterable { case closed, windowClosed }
+
+    /// Minimised, nothing moves and nothing is delivered: what was left on the toolbar when it opened has to go anyway.
+    @Test(arguments: Ending.allCases) func closedUnseenItLeavesTheToolbarWhole(_ ending: Ending) async throws {
+        let stage = try #require(await Stage()), root = stage.root
+        defer { stage.mounted.close() }
+        #expect(await stage.mounted.until { stage.motion.toolbar != nil })
+        let view = try #require(stage.motion.toolbar), toolbar = try #require(view.layer)
+        root.openNowPlaying()
+        #expect(await stage.deliver { stage.motion.sheet?.window != nil })
+        stage.endings[0]()
+        #expect(view.isHidden && view.clipsToBounds && toolbar.animation(forKey: NowPlayingMotion.key + ".bounds") != nil)
+        stage.motion.movesUnseen = false
+        switch ending {
+        case .closed: root.escape()
+        case .windowClosed: stage.motion.reset()
+        }
+        #expect(stage.motion.stage == .closed && !view.isHidden)
+        #expect(toolbar.animationKeys()?.contains { $0.hasPrefix(NowPlayingMotion.key) } != true && !view.clipsToBounds, "drawn with no height, its buttons could not be seen")
+    }
+
     @Test(arguments: [true, false, nil] as [Bool?]) func theCoverOpensItWithWhatTheSongHas(hasLyrics: Bool?) async throws {
         let stage = try #require(await Stage(hasLyrics: hasLyrics)), root = stage.root
         defer { stage.mounted.close() }

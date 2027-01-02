@@ -80,7 +80,7 @@ final class NowPlayingMotion {
             change()
         }
         if !isShown, !slides { closed() }
-        if pending != nil { end.setNeedsDisplay() }
+        if pending != nil { end.setNeedsDisplay() } else { stopAnimating() }
     }
 
     /// Se ha cerrado la ventana.
@@ -88,6 +88,7 @@ final class NowPlayingMotion {
         orders += 1
         (stage, travel, pending) = (.closed, nil, nil)
         hideToolbar(false)
+        stopAnimating()
     }
 
     private func instantly(_ change: () -> Void) {

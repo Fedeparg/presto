@@ -67,6 +67,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static let isParked = (snapshot != nil || isSelfTest) && ProcessInfo.processInfo.environment["PRESTO_SELFTEST_FRONT"] != "1"
     static let showsOnlyMiniPlayer = snapshot != nil && MiniPlayerSnapshot.isRequested
     static let parkingX: CGFloat = -30000
+    /// Off while a test has a window where it needs it.
+    static var parksWindows = true
     private var parking: (any NSObjectProtocol)?
     private var parked: [Int: CGPoint] = [:]
 
@@ -99,7 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // acaba de crear se va fuera de la pantalla sin llegar a verse.
             parking = NotificationCenter.default.addObserver(forName: NSApplication.didUpdateNotification, object: nil, queue: nil) { _ in
                 MainActor.assumeIsolated {
-                    for window in NSApp.windows where window.styleMask.contains(.titled) && window.frame.origin != self.parked[window.windowNumber] {
+                    for window in NSApp.windows where Self.parksWindows && window.styleMask.contains(.titled) && window.frame.origin != self.parked[window.windowNumber] {
                         // El sistema no deja sacarla del todo: la arrima a la esquina inferior
                         // izquierda y deja a la vista una esquina de la ventana. Mejor así: sigue
                         // contando como visible y se pinta y se captura como siempre.

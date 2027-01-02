@@ -38,6 +38,8 @@ enum MiniPlayerSelfTest {
         await keyboard()
         await controls()
         await sizes()
+        await switches()
+        await reopen(hover: true)
         await lastRow()
         await onTop()
         await sharedLyrics()
@@ -361,13 +363,14 @@ enum MiniPlayerSelfTest {
         return found.sorted()
     }
 
-    /// Solo lo de `lastRow` y `returning`. `PRESTO_SELFTEST_ONLY=mini-room`.
+    /// Only `switches`, `lastRow` and `returning`. `PRESTO_SELFTEST_ONLY=mini-room`.
     static func room() async {
         let hidArtwork = UIAutomation.miniPlayerHidesArtwork
         defer { UIAutomation.miniPlayerHidesArtwork = hidArtwork }
         UIAutomation.miniPlayerHidesArtwork = false
         PreviewSource.shared.play(PreviewData.track(42), in: .album(id: "3", library: false))
         await SelfTest.pause(900)
+        await switches()
         await reopen(hover: true)
         await lastRow()
         await choose(item(.option))
@@ -377,6 +380,7 @@ enum MiniPlayerSelfTest {
     /// Abajo del todo, la última canción de la cola se ve entera: con los dos tamaños, a cualquier alto de la ventana, con
     /// la letra ampliada, y con la cola corta y la larga. Y la letra de la canción tampoco se sale por abajo.
     private static func lastRow() async {
+        startOver()
         let queue = model.queue
         defer { model.queue = queue }
         for percent in [100, 200] {
@@ -413,10 +417,118 @@ enum MiniPlayerSelfTest {
                 await SelfTest.pause(500)
             }
         }
-        UIAutomation.miniPlayerHidesArtwork = false
-        UIAutomation.textSize = 100
-        await SelfTest.pause(600)
-        check("y sin panel la ventana mide lo de siempre (\(size))", size == CGSize(width: 320, height: 320))
+        await resize("and back to the large artwork and the usual text", to: { $0 == 320 }) {
+            UIAutomation.miniPlayerHidesArtwork = false
+            UIAutomation.textSize = 100
+        }
+    }
+
+    /// Every way of changing its size, one after another: the window goes straight to the new one.
+    private static func switches() async {
+        startOver()
+        await reopen(hover: true)
+        let isSmall = { (height: CGFloat) in height < 240 }, hasPanel = { (height: CGFloat) in height > 500 }
+        for isAtTheEdge in [false, true] {
+            if isAtTheEdge { await moveToTheEdge() }
+            let place = isAtTheEdge ? ", at the bottom of the screen" : ""
+            for (percent, large) in [(100, 320.0), (200, 480)] {
+                if percent == 200 { await resize("the text at 200 %\(place)", to: { $0 == large }) { UIAutomation.textSize = percent } }
+                await resize("the small row at \(percent) %\(place)", to: isSmall) { UIAutomation.miniPlayerHidesArtwork = true }
+                await resize("the large artwork at \(percent) %\(place)", to: { $0 == large }) { UIAutomation.miniPlayerHidesArtwork = false }
+            }
+            await resize("the small row again\(place)", to: isSmall) { UIAutomation.miniPlayerHidesArtwork = true }
+            let enlarged = size.height
+            await resize("the text back at 100 %, with the small row\(place)", to: { $0 < enlarged }) { UIAutomation.textSize = 100 }
+            await resize("the text at 200 %, with the small row\(place)", to: { $0 == enlarged }) { UIAutomation.textSize = 200 }
+            await resize("the large artwork and the text at 100 % at once\(place)", to: { $0 == 320 }) {
+                UIAutomation.miniPlayerHidesArtwork = false
+                UIAutomation.textSize = 100
+            }
+            for panel in ["queue", "lyrics"] {
+                await resize("the \(panel)\(place)", to: hasPanel) { UIAutomation.toggleMiniPlayerPanel(panel) }
+                for percent in [100, 200] {
+                    let height = size.height
+                    if percent == 200 { await resize("the text at 200 %, with the \(panel)\(place)", to: { $0 > height }) { UIAutomation.textSize = percent } }
+                    // The height stays, and the panel takes what the row leaves.
+                    let whole = size.height
+                    await resize("the small row at \(percent) %, with the \(panel)\(place)", to: { $0 == whole }) { UIAutomation.miniPlayerHidesArtwork = true }
+                    await resize("the large artwork at \(percent) %, with the \(panel)\(place)", to: { $0 == whole }) { UIAutomation.miniPlayerHidesArtwork = false }
+                }
+                await resize("closing the \(panel) and the text at 100 % at once\(place)", to: { $0 == 320 }) {
+                    UIAutomation.toggleMiniPlayerPanel(panel)
+                    UIAutomation.textSize = 100
+                }
+            }
+        }
+        AppDelegate.parksWindows = true
+        for isCompact in [true, false] {
+            if mini != nil { await choose(item(.option)) }
+            UIAutomation.miniPlayerHidesArtwork = isCompact
+            let heights = HeightTrail()
+            await choose(item(.option))
+            await heights.settle { isCompact ? isSmall($0) : $0 == 320 }
+            check("opening it with the \(isCompact ? "small row" : "large artwork"): straight to its height (\(heights.taken))", heights.isStraight)
+        }
+    }
+
+    /// The next song, if this one ended half way, may have no lyrics to open.
+    private static func startOver() {
+        model.nowPlaying?.position = 0
+        model.nowPlaying?.positionDate = .now
+        model.actions.seek?(0)
+    }
+
+    /// Changes something and waits for the window to stop: it can only take one height, the last.
+    private static func resize(_ what: String, to isRight: (CGFloat) -> Bool, _ change: () -> Void) async {
+        let before = size.height, top = mini?.frame.maxY, heights = HeightTrail()
+        change()
+        await heights.settle(at: isRight)
+        check("\(what): straight to its height (\(before) → \(heights.taken))", heights.isStraight && isRight(size.height))
+        // Parked, the test moves it back to its corner.
+        if !AppDelegate.parksWindows { check("without moving its top edge", mini?.frame.maxY == top) }
+    }
+
+    /// The small row, touching the bottom of the screen.
+    private static func moveToTheEdge() async {
+        AppDelegate.parksWindows = false
+        await resize("the small row", to: { $0 < 240 }) { UIAutomation.miniPlayerHidesArtwork = true }
+        guard let mini, let screen = mini.screen else { return check("it is on a screen", false) }
+        mini.setFrameOrigin(NSPoint(x: mini.frame.minX, y: screen.visibleFrame.minY))
+        await SelfTest.pause(300)
+    }
+
+    /// The heights the window takes, one by one, also those it has for an instant.
+    @MainActor private final class HeightTrail {
+        private(set) var taken: [CGFloat] = []
+        private let before = size.height
+        private var changed = ContinuousClock.now
+        private var observer: (any NSObjectProtocol)?
+
+        var isStraight: Bool { mini != nil && taken.allSatisfy { $0 == size.height } }
+
+        init() {
+            observer = NotificationCenter.default.addObserver(forName: NSWindow.didResizeNotification, object: nil, queue: nil) { [weak self] in
+                let window = $0.object as? NSWindow
+                MainActor.assumeIsolated { self?.note(window) }
+            }
+        }
+
+        private func note(_ window: NSWindow?) {
+            guard let window, window.identifier?.rawValue.hasPrefix(MiniPlayerScene.id) == true else { return }
+            changed = .now
+            if taken.last ?? before != window.frame.height { taken.append(window.frame.height) }
+        }
+
+        /// Until it has its toolbar, or not, and its height, and has kept them for a moment: a wrong height came after the right one.
+        func settle(at isRight: (CGFloat) -> Bool) async {
+            let start = ContinuousClock.now
+            changed = start
+            while ContinuousClock.now - start < .seconds(10), ContinuousClock.now - changed < .milliseconds(500) {
+                if (mini?.toolbar?.isVisible == true) == UIAutomation.miniPlayerHidesArtwork || !isRight(size.height) { changed = .now }
+                await SelfTest.pause(25)
+            }
+            observer.map(NotificationCenter.default.removeObserver)
+        }
     }
 
     private static func scrollViews(in view: NSView) -> [NSScrollView] {

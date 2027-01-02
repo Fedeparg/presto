@@ -53,15 +53,16 @@ struct MiniPlayerView: View {
 ///
 /// La medida llega cuando la ventana ya se ve. Se empieza con la de la última vez, para que no nazca más alta y encoja a la vista.
 struct UnderTitleBar: ViewModifier {
-    /// Sin barra de herramientas y con ella, las de macOS 27.3. Si en otro son distintas, se corrigen al leerlas.
-    @MainActor private static var known: [Bool: CGFloat] = [false: 32, true: 52]
+    /// Without a toolbar, which is how the window always opens: the toolbar comes later, and the reader tells. This is the one of
+    /// macOS 27.3; if it is another, it is corrected on reading it.
+    @MainActor private static var known: CGFloat = 32
 
     private let hasToolbar: Bool
     @State private var titleBar: CGFloat
 
     init(hasToolbar: Bool, startsKnown: Bool) {
         self.hasToolbar = hasToolbar
-        _titleBar = State(initialValue: startsKnown ? Self.known[hasToolbar] ?? 0 : 0)
+        _titleBar = State(initialValue: startsKnown ? Self.known : 0)
     }
 
     func body(content: Content) -> some View {
@@ -69,7 +70,7 @@ struct UnderTitleBar: ViewModifier {
             .ignoresSafeArea(edges: .top)
             .background {
                 TitleBarReader { [$titleBar, hasToolbar] in
-                    Self.known[hasToolbar] = $0
+                    if !hasToolbar { Self.known = $0 }
                     $titleBar.wrappedValue = $0
                 }
             }
