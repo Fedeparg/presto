@@ -220,3 +220,49 @@ struct SongsPageTests {
         for count in [0, 1, 4, 5, 3001] { #expect((0..<SongBlock.count(count)).flatMap { SongBlock.rows($0, of: count) } == Array(0..<count)) }
     }
 }
+
+extension MountedTests {
+    /// The table hears every click in the window before the window does. Only its own are its business.
+    @MainActor struct SongsPageClicksTests {
+        @Test func aClickOnSomethingElsePreparesNoSong() async throws {
+            let source = RecordingSource()
+            source.page = .tracks(title: "Canciones", (0..<200).map { TrackRow(id: "\($0)", title: "Tema \($0)", artist: "Ana", album: "Costa", durationMs: 61_000) })
+            let player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", trackIDs: ["1"], title: "Uno", artist: "Alguien", isPlaying: false, duration: 200))
+            let mounted = Mounted(RootView(source: source, initialRoute: .librarySongs, player: player, search: source).defaultAppStorage(.temporary()), size: CGSize(width: 1500, height: 700))
+            defer { mounted.close() }
+            #expect(await mounted.until { UIAutomation.root?.player === player && !source.askedTracks.isEmpty })
+            let root = try #require(UIAutomation.root)
+            mounted.orderUnseen()
+            await mounted.settle(20)
+
+            /// From the bottom left, as the system counts.
+            func click(_ x: CGFloat, _ y: CGFloat) async {
+                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                    if let event = NSEvent.mouseEvent(
+                        with: type, location: CGPoint(x: x, y: y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: mounted.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+                    ) { NSApp.sendEvent(event) }
+                }
+                await mounted.settle()
+            }
+            func isList(_ x: CGFloat, _ y: CGFloat) -> Bool { mounted.window.contentView?.hitTest(CGPoint(x: x, y: y)) is NSTableView }
+
+            await click(600, 400)
+            let first = source.prepared
+            #expect(first.count == 1, "one of its own")
+            await click(850, 50)
+            #expect(source.prepared == first, "the capsule")
+            root.toggleQueue()
+            #expect(await mounted.until { isList(1400, 300) })
+            await click(1400, 300)
+            #expect(source.prepared == first, "the queue")
+            root.openNowPlaying()
+            #expect(await mounted.until { root.nowPlaying.covers })
+            await click(600, 200)
+            #expect(source.prepared == first, "Now Playing")
+            root.closeFullScreenLyrics()
+            #expect(await mounted.until { !root.nowPlaying.isMounted })
+            await click(600, 250)
+            #expect(source.prepared.count == 2, "and its own again")
+        }
+    }
+}

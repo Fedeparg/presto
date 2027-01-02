@@ -37,6 +37,7 @@ struct SongsPage: View {
             rows(columns)
                 .frame(maxWidth: .infinity, alignment: .topLeading)
                 .frame(height: CGFloat(tracks.count) * columns.rowHeight, alignment: .topLeading)
+                .background(alignment: .topLeading) { TableAnchor(place: place).frame(width: 0, height: 0) }
                 .overlay(alignment: .topLeading) { SongHandsLayer(tracks: tracks, columns: columns, page: page, place: place) }
         }
         .contentMargins(.bottom, playerClearance, for: .scrollContent)
@@ -50,7 +51,6 @@ struct SongsPage: View {
             place.look(new, hasMoved: old.offset != new.offset)
         }
         .onContinuousHover(coordinateSpace: .global) { place.hover($0) }
-        .background { WindowAnchor(place: place) }
         .safeAreaInset(edge: .top, spacing: 0) { if !tracks.isEmpty { SongHeader(columns: columns, page: page, resize: resize) } }
         // Las columnas van de izquierda a derecha, que es como se dibujan.
         .environment(\.layoutDirection, .leftToRight)
@@ -130,7 +130,7 @@ final class SongPlace {
     @ObservationIgnored private weak var root: RootModel?
     @ObservationIgnored private weak var page: PageModel?
     @ObservationIgnored private var monitor: Any?
-    /// Solo dice en qué ventana está la tabla.
+    /// Only says which scroll view is the table's.
     @ObservationIgnored fileprivate weak var anchor: NSView?
     @ObservationIgnored let voices = SongVoices()
     /// Lo que se veía en la última: al abrir se dibuja justo eso, antes de haber medido nada.
@@ -214,9 +214,17 @@ final class SongPlace {
         guard let content = event.window?.contentView, event.window === anchor?.window else { return }
         let point = content.convert(event.locationInWindow, from: nil)
         content.layoutSubtreeIfNeeded()
+        guard isMine(event.locationInWindow, in: content) else { return }
         guard let row = row(at: CGPoint(x: point.x, y: content.isFlipped ? point.y : content.bounds.height - point.y)) else { return }
         aim(at: row)
         content.layoutSubtreeIfNeeded()
+    }
+
+    /// The click will reach the table: a panel beside it, the capsule and Now Playing are in the same window, some of them over it.
+    /// Asked to the system, which knows what is on top, and not worked out from where each thing is.
+    private func isMine(_ point: CGPoint, in content: NSView) -> Bool {
+        guard let table = anchor?.enclosingScrollView?.documentView else { return false }
+        return content.hitTest(content.superview?.convert(point, from: nil) ?? point)?.isDescendant(of: table) == true
     }
 
     /// La que hay en un punto de la ventana.
@@ -304,7 +312,7 @@ private struct SongSlotPlace: ViewModifier {
     func body(content: Content) -> some View { content.offset(y: CGFloat(slot.block) * height) }
 }
 
-private struct WindowAnchor: NSViewRepresentable {
+private struct TableAnchor: NSViewRepresentable {
     let place: SongPlace
 
     func makeNSView(context: Context) -> NSView {
