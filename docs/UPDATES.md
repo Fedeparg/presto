@@ -76,6 +76,9 @@ for it. It does mean that after the first installation, what protects the user i
 
 **Apple Music permission.** Without a certificate, macOS takes each version for a different app and can ask again. The window says so.
 
+It could be avoided without a paid account, and is not done yet. macOS recognizes an ad hoc app by its exact contents, so each version is another app. One signed with a self-signed certificate is recognized by its identifier and that certificate, which are the same in every
+version. The development builds already work that way (`docs/COMPILAR.md`), with a certificate that not even that Mac trusts. Not tried on a Mac that does not have the certificate. It would be one more private key to keep.
+
 **An attacker who already runs programs as the user** can replace Presto with or without an updater. That is out of reach, as in `SECURITY.md`.
 
 ### User data
@@ -215,7 +218,9 @@ As of January 2, 2027, the updater is finished and switched off: without a key i
 
 - **In `/Applications`, from real GitHub releases** (0.1.90 → 0.1.91, temporary, the published build signed ad hoc, and a throwaway key instead of the real one). Both buttons worked, once each. “Install and Reopen”: about
   two seconds from the click to 0.1.91 open, identical to the published app and with its signature intact. “Install When I Quit”: installed on quitting, nothing opened by itself, and the download was gone. macOS showed no *App Management*
-  warning. 0.1.90 had been downloaded with `gh`, so without the mark that a browser puts, and had not been given access to Apple Music. **Still to try:** the same starting from a browser download approved in System Settings, and with the library open.
+  warning. That was with 0.1.90 downloaded with `gh`, so without the mark that a browser puts.
+- **The same from a browser download**, done by the owner with “Install and Reopen”: 0.1.91 opened, identical to the published app. macOS asked for access to Apple Music again. Both releases, their tags and the throwaway key were deleted afterwards. With the
+  real key only the signature changes, and `release.sh` checks it.
 - The whole app, with `Scripts/update-rehearsal.sh`: “Install and Reopen” and “Install When I Quit”, several times each, all good. From opening 0.2.0 to 0.2.1 being open, between 1.1 and 1.7 seconds.
 - The window in Spanish, in the seven cases that the preview has, at 100 % and 200 % of text size: nothing is cut off, and at 200 % the three buttons go one under another. The notice in the sidebar at both sizes, and the section in Settings at 100 %. The notes of
   a version are always in English, as they come from `CHANGELOG.md`.
