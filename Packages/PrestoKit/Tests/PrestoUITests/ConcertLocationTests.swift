@@ -857,6 +857,26 @@ extension MountedTests {
             #expect(await mounted.until { heard.contains(L10n.locationDeniedCity.text("Puerto Claro")) })
         }
 
+        /// As it opens the first time, with the location off. A notice about the permission makes it taller, and then it scrolls.
+        @Test(arguments: [false, true]) func theSectionInSettingsFitsInItsWindow(hasUpdates: Bool) async throws {
+            let rig = Rig()
+            defer { rig.close() }
+            let editing = SwitchSetting(key: "a", defaults: .temporary()), automatic = SwitchSetting(key: "b", defaults: .temporary())
+            let model = SettingsModel(
+                source: RecordingSource(), animatedArtwork: editing, crossfade: CrossfadeSetting(isAvailable: true, defaults: .temporary()), libraryEditing: editing,
+                concerts: rig.location, automaticUpdates: hasUpdates ? automatic : nil, session: AccountSession(defaults: .temporary())
+            )
+            let height = SettingsView.idealHeight(hasCrossfade: true, hasConcerts: true, hasUpdates: hasUpdates)
+            let mounted = Mounted(SettingsView(model: model).defaultAppStorage(.temporary()), size: CGSize(width: 500, height: height), isAccessible: true)
+            defer { mounted.close() }
+            #expect(await mounted.until { mounted.element(L10n.concertsCity.text) != nil })
+            await mounted.settle()
+            let scroll = try #require(mounted.views(NSScrollView.self).first), content = try #require(scroll.documentView)
+            print("Settings with concerts\(hasUpdates ? " and updates" : ""): \(content.frame.height) of \(height)")
+            #expect(content.frame.height <= scroll.contentSize.height)
+            #expect(height - content.frame.height < 50, "nor is there a gap at the end")
+        }
+
         /// El sitio se ve en el campo sin estar escrito en él. Al pulsar se escribe como siempre, y si no se elige nada vuelve.
         @Test func elCampoEnseñaElSitioYSePuedeEscribirEncima() async throws {
             let rig = Rig(.granted)
