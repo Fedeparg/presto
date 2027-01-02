@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import Testing
 @testable import PrestoUI
@@ -69,6 +70,23 @@ struct PopularMarkTests {
         #expect(abs(dot.width - side) <= 0.5 && abs(dot.height - side) <= 0.5, "\(dot)")
         #expect(dot.minX >= edge && dot.maxX <= edge + TrackColumns.inset, "left of the number: \(dot)")
         #expect(abs(dot.midY - Double(plain.height) / Self.scale / 2) <= 0.5, "\(dot)")
+    }
+
+    /// A symbol asks for 3:1. On a white and on a dark page, on the color of a light and of a dark cover, and more with
+    /// Increase Contrast.
+    @Test(arguments: [ColorScheme.light, .dark]) func itIsReadable(scheme: ColorScheme) throws {
+        func contrast(cover: String? = nil, increased: Bool = false) throws -> Double {
+            let palette = try cover.map { try #require(CoverPalette(HexColor($0), in: scheme)) }
+            let page = try palette?.background ?? #require(HexColor(scheme == .light ? "FFFFFF" : "1E1E1E"))
+            let view = Circle().fill(RowInk.detail).frame(width: 6, height: 6).background(page.color)
+                .environment(\.coverPalette, palette).environment(\.colorScheme, scheme).environment(\._colorSchemeContrast, increased ? .increased : .standard)
+            let image = try #require(ImageRenderer(content: view).cgImage)
+            let dot = try #require(NSBitmapImageRep(cgImage: image).colorAt(x: 3, y: 3)?.usingColorSpace(.sRGB))
+            return HexColor(red: dot.redComponent, green: dot.greenComponent, blue: dot.blueComponent).contrast(with: page)
+        }
+        let plain = try contrast(), increased = try contrast(increased: true)
+        #expect(plain >= 3 && increased > plain, "\(plain), \(increased)")
+        for cover in ["F4E9D8", "E08E27", "17103A"] { #expect(try contrast(cover: cover) >= 3, "\(cover)") }
     }
 
     /// They share the place, and the star wins.
