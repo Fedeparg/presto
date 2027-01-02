@@ -4,8 +4,9 @@
 # Uso: Scripts/release.sh <versión>       por ejemplo: Scripts/release.sh 0.1.0
 #
 # Solo lo deja en el disco: ni sube nada ni toca GitHub. La versión tiene que ser la de
-# MARKETING_VERSION en project.yml. La app sale firmada ad hoc y sin notarizar, aunque haya un
-# certificado local: ese solo vale en el Mac de quien lo creó.
+# MARKETING_VERSION en project.yml. The app is not notarized. It is signed with the certificate of the published versions, the one in
+# Scripts/release-certificate and never the local one: it has to be the same in every version, so that macOS keeps the Apple Music
+# permission. PRESTO_RELEASE_KEYCHAIN says which keychain it is in, if it is not the usual one.
 #
 # It also leaves Presto-<version>.update.json, which is what installed copies read to update themselves, signed with the
 # private key in PRESTO_UPDATE_KEY_FILE (by default ~/.config/presto/update-signing.key). See docs/UPDATES.md.
@@ -13,7 +14,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 VERSION=${1:-}
-[[ -n "$VERSION" ]] || { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+[[ -n "$VERSION" ]] || { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 EXPECTED=$(sed -n 's/^ *MARKETING_VERSION: *"\(.*\)".*/\1/p' project.yml)
 # Installed copies look for the files of a version by its three numbers: 0.3 would be published and nobody would be offered it.
 [[ "$VERSION" =~ '^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$' ]] || { echo "✗ The version has to be three numbers, such as 0.2.0, and it is $VERSION" >&2; exit 1; }
@@ -35,6 +36,11 @@ if [[ -n "${PRESTO_UPDATE_PREVIOUS_KEY:-}" ]]; then
   [[ -f "${PRESTO_UPDATE_NEW_KEY_FILE:-}" ]] || { echo "✗ To change the key, say in PRESTO_UPDATE_NEW_KEY_FILE where the new private key is. See docs/UPDATES.md." >&2; exit 1; }
   [[ "$("$SIGNER" public-key "$PRESTO_UPDATE_NEW_KEY_FILE")" == "$PUBLIC_KEY" ]] || { echo "✗ The new key in $PRESTO_UPDATE_NEW_KEY_FILE is not the pair of the one in project.yml: whoever installed this version could never update again." >&2; exit 1; }
 fi
+
+CERTIFICATE=$(cat Scripts/release-certificate 2>/dev/null || true)
+[[ "$CERTIFICATE" =~ '^[0-9A-F]{40}$' ]] || { echo "✗ NO CERTIFICATE: Scripts/release-certificate is missing or is not a fingerprint. Create it with Scripts/create-release-certificate.sh, following docs/UPDATES.md." >&2; exit 1; }
+KEYCHAIN=(${PRESTO_RELEASE_KEYCHAIN:+"$PRESTO_RELEASE_KEYCHAIN"})
+[[ "$(security find-identity -p codesigning $KEYCHAIN)" == *"$CERTIFICATE"* ]] || { echo "✗ The certificate $CERTIFICATE is not in the keychain of this Mac. Open your copy of release-signing.p12 to put it back. See docs/UPDATES.md." >&2; exit 1; }
 
 BUILT=$(Scripts/build.sh Release --publica | tail -1)
 [[ -d "$BUILT" ]] || { echo "La compilación no ha dejado ninguna app" >&2; exit 1; }
@@ -60,7 +66,7 @@ cp build/SourcePackages/checkouts/Nuke/LICENSE "$LICENSES/Nuke.txt"
 strip -S "$APP/Contents/MacOS/Presto" 2> /dev/null
 # Se firma otra vez entera, con el permiso de la ubicación y ninguno más. Xcode añade a las compilaciones locales
 # `get-task-allow`, que deja a cualquier proceso depurar la app: no puede ir en lo que se reparte.
-codesign --force --options runtime --entitlements App/Presto.entitlements --sign - --identifier app.presto.Presto "$APP"
+codesign --force --options runtime --timestamp=none --entitlements App/Presto.entitlements --sign "$CERTIFICATE" ${KEYCHAIN:+--keychain} $KEYCHAIN --identifier app.presto.Presto "$APP"
 Scripts/comprueba-publicacion.sh "$APP"
 built=$(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist")
 [[ "$built" == "$VERSION" ]] || { echo "La app dice ser la $built" >&2; exit 1; }
