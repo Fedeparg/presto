@@ -103,13 +103,13 @@ struct CoverPaletteTests {
     @Test func elÉnfasisSeLeeEnLaCápsulaOscura() throws {
         var environment = EnvironmentValues()
         environment.colorScheme = .dark
-        // Medidos en capturas de `UIPreview`, sobre 080d1e, 5a0c00 y 1a68c1.
-        for (glass, least) in [("262d43", 3.5), ("872816", 3.5), ("404040", 3.5), ("2271cc", 2.4)] {
+        // Medidos en capturas de `UIPreview`, sobre 080d1e, 5a0c00 y 1a68c1. The last two figures are how light the icon
+        // is: as Music's on a dark glass, and more only where that would not be seen.
+        for (glass, least, lightest) in [("262d43", 3.5, 0.40), ("872816", 3.5, 0.44), ("404040", 3.5, 0.40), ("2271cc", 2.4, 0.55)] {
             environment.darkCapsule = HexColor(glass)
             let ink = HexColor(GlassInk(color: Color(red: 0, green: 0x7a / 255, blue: 1)).resolve(in: environment), in: environment)
             #expect(ink.contrast(with: try #require(HexColor(glass))) >= least, "\(glass): \(ink)")
-            // No paler than Music's palest.
-            #expect(ink.red <= 0x97 / 255.0 && ink.blue - ink.red >= 0.4, "\(glass): \(ink)")
+            #expect(ink.luminance >= 0.37 && ink.luminance <= lightest && ink.blue - ink.red >= 0.4, "\(glass): \(ink)")
         }
     }
 
