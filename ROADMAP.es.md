@@ -31,11 +31,9 @@ parte de ello puedes ayudar sin escribir código.
 
 **Siguiente**
 
-- Arreglar que la ventana se quede parada cuando una canción da paso a la siguiente. Puede llegar a 1,7 segundos, sobre todo si se ha
-  abierto la cola; la música no se corta. La causa se conoce: mitad de Presto y mitad de macOS.
 - Comprobar de oído que un álbum suena sin cortes y cómo suena el fundido con distintas duraciones. Hasta ahora se ha comprobado
   por lo que dice el reproductor del sistema.
-- Comprobar la reproducción automática y las emisoras creadas a partir de una canción o un artista: nunca han sonado con una cuenta real.
+- Comprobar las emisoras creadas a partir de una canción o un artista: nunca han sonado con una cuenta real.
 - Comprobar las teclas multimedia con la ventana de vídeo, las sesiones largas y la escucha por AirPlay.
 - Empezar antes: una canción pulsada sin más tarda más de un segundo. Dejar antes el ratón encima ahorra casi toda la espera, así
   que el botón de reproducir de un álbum o una playlist podría preparar también la primera canción.
@@ -54,7 +52,7 @@ parte de ello puedes ayudar sin escribir código.
 
 - Comprobar desde Presto, con una cuenta real: fijar canciones, álbumes y artistas, las carpetas de playlists, arrastrar y soltar,
   «Sugerir menos» y añadir videoclips.
-- Comprobar el cierre de sesión y el cambio de cuenta con cuentas reales.
+- Comprobar el cambio entre dos cuentas reales.
 - Reordenar playlists de más de 100 canciones, o con canciones que no están en tu biblioteca. Hoy Presto no lo ofrece, porque una
   canción que Apple rechazara se perdería.
 - Comprobar bibliotecas muy grandes: la mayor que se ha probado tiene unas 3.000 canciones.
@@ -139,7 +137,6 @@ Las cifras de esta versión, comparadas con Música, están en el [README](READM
 
 **Siguiente**
 
-- Quitar la parada de la ventana al pasar de una canción a la siguiente.
 - Medir contra Música lo que falta: abrir un álbum, buscar, volver a una página y la memoria con música sonando.
 - Gastar menos procesador con Inicio a la vista y sin tocar nada: hoy es casi el doble que Música. Casi todo es reproducir las ilustraciones dinámicas; una opción es
   pararlas tras un rato sin actividad.
@@ -172,7 +169,6 @@ Las cifras de esta versión, comparadas con Música, están en el [README](READM
 
 **Más adelante**
 
-- Avisar de que hay una versión nueva. Hoy se descarga a mano, y macOS pide autorizar cada versión nueva otra vez.
 - Averiguar si Presto se puede compilar y usar en un Mac con Intel. Hoy solo se admite Apple silicon.
 
 **No previsto**

@@ -1,12 +1,12 @@
 # Estado del proyecto
 
-Versión 0.1.0 beta, en desarrollo temprano. Aquí está qué funciona, qué no y qué viene. El porqué de cada cosa está en los diarios de [fases/](fases/README.md); cómo compilarla, en [COMPILAR.md](COMPILAR.md).
+Versión 0.2.0 beta, en desarrollo temprano. Aquí está qué funciona, qué no y qué viene. El porqué de cada cosa está en los diarios de [fases/](fases/README.md); cómo compilarla, en [COMPILAR.md](COMPILAR.md).
 
 ## Qué funciona
 
 | Parte | Qué hay |
 | --- | --- |
-| Catálogo | Inicio, Novedades, Radio, «Ver todo» y páginas de álbum, playlist y artista |
+| Catálogo | Inicio, Novedades, Radio, «Ver todo» y páginas de álbum, playlist y artista. Canciones populares de un álbum marcadas, y conciertos en Inicio si se activan |
 | Biblioteca | Canciones, álbumes, artistas en dos columnas, playlists, carpetas, fijados y videoclips, en una base de datos local sincronizada en segundo plano |
 | Listas | Ordenar, buscar en la página, elegir varias canciones y arrastrarlas |
 | Búsqueda | En Apple Music, con sugerencias, o en la biblioteca, sin red |
@@ -17,6 +17,7 @@ Versión 0.1.0 beta, en desarrollo temprano. Aquí está qué funciona, qué no 
 | Vídeo | Videoclips en su propia ventana e ilustraciones dinámicas |
 | Ventanas | Primera ejecución, minirreproductor con letra y cola, «Ahora suena» en una ventana aparte, y Ajustes: cuenta, tamaño del texto, ilustraciones dinámicas, fundido, cambios en la biblioteca y ventanas siempre delante |
 | Accesibilidad | Etiquetas y acciones de VoiceOver, teclado, texto del 100 al 200 % y Reducir movimiento |
+| Actualizaciones | Avisa de una versión nueva y la instala ([UPDATES.md](UPDATES.md), en inglés) |
 | Idiomas | Español e inglés |
 
 Que esté en la tabla no quiere decir que se haya probado con una cuenta: ver [Sin comprobar](#sin-comprobar).
@@ -30,7 +31,6 @@ Que esté en la tabla no quiere decir que se haya probado con una cuenta: ver [S
 
 ## Limitaciones conocidas
 
-- **La ventana puede quedarse parada hasta 1,7 segundos cuando una canción da paso a la siguiente**, sobre todo si se ha abierto la cola. La música no se corta. La causa está en [fase-9-prueba-real.md](fases/fase-9-prueba-real.md).
 - Una canción repetida en una playlist no se puede quitar: la API no distingue cuál de las dos es.
 - Solo se reordenan playlists de hasta 100 canciones, y si todas están en la biblioteca.
 - Las carpetas de playlists no tienen página propia, y solo se borran vacías.
@@ -64,9 +64,9 @@ Los 150 MB fueron un tope hasta la fase 8. Las ilustraciones dinámicas gastan m
 Con una cuenta real se ha probado, el 31-12-2026, lo que cuenta [fase-9-prueba-real.md](fases/fase-9-prueba-real.md). Falta:
 
 - **Nada se ha oído:** el fundido, los cortes entre canciones y si la letra va a tiempo se han comprobado por lo que dice el reproductor del sistema.
-- **Solo con datos inventados o sin probar desde la app:** reproducción automática, emisoras creadas, créditos, «Sugerir menos», fijados, carpetas, arrastrar, reordenar playlists, añadir videoclips y las carátulas subidas a playlists cuando caduca su dirección.
+- **Solo con datos inventados o sin probar desde la app:** emisoras creadas, créditos, «Mezcla de tu biblioteca», conciertos, «Sugerir menos», fijados, carpetas, arrastrar, reordenar playlists, añadir videoclips y las carátulas subidas a playlists cuando caduca su dirección.
 - **Favoritos y añadir canciones sueltas**, con esta versión: se probaron con una anterior.
-- **Cerrar sesión y cambiar de cuenta** con cuentas reales, y una cuenta sin suscripción.
+- **Cambiar entre dos cuentas** reales, y una cuenta sin suscripción.
 - **La primera ejecución en un Mac limpio**, y pulsar reproducir en la variante pública.
 - **macOS 26.** Es el mínimo con el que se compila, pero solo se ha probado en macOS 27.3.
 - **VoiceOver de oído.** Se comprueba lo que la app le ofrece, no cómo se oye.

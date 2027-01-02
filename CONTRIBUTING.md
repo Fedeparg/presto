@@ -1,6 +1,6 @@
 # Contributing to Presto
 
-Presto is at 0.1 and **open to suggestions**. You do not need to write code to help.
+Presto is in beta and **open to suggestions**. You do not need to write code to help.
 
 Issues are welcome in **English or Spanish**. Code comments, commit messages and new documentation are in English. Until January 2027 they were in
 Spanish, so you will find both: there is no need to translate what you are not changing.

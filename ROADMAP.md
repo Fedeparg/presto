@@ -31,11 +31,9 @@ You can help with many of them without writing code.
 
 **Next**
 
-- Fix the window freeze when one song gives way to the next. It can reach 1.7 seconds, mostly if the queue has been opened; the music
-  does not stop. The cause is known, and it is half Presto and half macOS.
 - Check by ear: that an album plays without gaps, and how the crossfade sounds with different lengths. So far it has been
   checked by what the system's player reports.
-- Check autoplay and the stations created from a song or an artist: they have never played with a real account.
+- Check the stations created from a song or an artist: they have never played with a real account.
 - Check media keys with the video window, long sessions, and listening through AirPlay.
 - Start faster: a song you click straight away takes more than a second. Resting the pointer on it first avoids most of the wait, so the
   Play button of albums and playlists could prepare the first song too.
@@ -54,7 +52,7 @@ You can help with many of them without writing code.
 
 - Check from Presto, with a real account: pinning songs, albums and artists, playlist folders, drag and drop, “Suggest Less” and
   adding music videos.
-- Check signing out and switching accounts with real accounts.
+- Check switching between two real accounts.
 - Reorder playlists with more than 100 songs, or with songs that are not in your library. Today Presto does not offer it, because a song
   that Apple rejected would be lost.
 - Check very large libraries: the largest one tried has about 3,000 songs.
@@ -137,7 +135,6 @@ The figures for this version, compared with Music, are in the [README](README.md
 
 **Next**
 
-- Remove the window freeze when one song gives way to the next.
 - Measure what is missing against Music: opening an album, searching, going back to a page, and memory while playing.
 - Use less processor time when Home is in view and idle: today it is almost twice that of Music. Almost all of it is playing moving artwork; one option is to pause it
   after a while without activity.
@@ -170,7 +167,6 @@ The figures for this version, compared with Music, are in the [README](README.md
 
 **Later**
 
-- Tell you when there is a new version. Today you download it by hand, and macOS asks you to allow each new version again.
 - Find out whether Presto can be built and run on an Intel Mac. Today only Apple silicon is supported.
 
 **Not planned**

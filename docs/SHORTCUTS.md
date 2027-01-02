@@ -12,6 +12,7 @@ All of them are also next to their command in the menu bar. Where the Music app 
 | Stop | ⌘. |
 | Next track | ⌘→ |
 | Previous track | ⌘← |
+| Library Mix | ⌥Space |
 | Go to the current song | ⌘L |
 | Forward 10 seconds | ⌥⌘→ |
 | Back 10 seconds | ⌥⌘← |

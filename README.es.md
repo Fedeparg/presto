@@ -16,6 +16,8 @@ En música, *presto* quiere decir muy rápido. Es un cliente nativo que funciona
 
 <sub>Medianas en un MacBook Pro con M1 Pro, 31 de diciembre de 2026, sin nada sonando. [Cómo se ha medido, y dónde pierde Presto](#rendimiento)</sub>
 
+**[Descargar Presto 0.2](https://github.com/Fedeparg/presto/releases/download/v0.2.0/Presto-0.2.0.zip)** · [Cómo abrirlo la primera vez](#instalar) · [Novedades](CHANGELOG.md) (en inglés)
+
 Un proyecto independiente: ni hecho, ni patrocinado, ni aprobado por Apple. Hace falta tu propia suscripción a Apple Music.
 
 [English](README.md) · Español
@@ -23,13 +25,13 @@ Un proyecto independiente: ni hecho, ni patrocinado, ni aprobado por Apple. Hace
 ![macOS 26+](https://img.shields.io/badge/macOS-26%2B-555555)
 ![Swift 6](https://img.shields.io/badge/Swift-6-555555)
 [![Licencia MIT](https://img.shields.io/badge/Licencia-MIT-555555)](LICENSE)
-[![Versión 0.1.0 beta](https://img.shields.io/badge/Versi%C3%B3n-0.1.0_beta-555555)](CHANGELOG.md)
+[![Versión 0.2.0 beta](https://img.shields.io/badge/Versi%C3%B3n-0.2.0_beta-555555)](CHANGELOG.md)
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/capturas/es/home-dark.png"><img src="docs/assets/capturas/es/home-light.png" alt="La página de Inicio en Presto"></picture>
 
 </div>
 
-> **Presto 0.1 es una beta: la primera versión pública, en desarrollo temprano.** Tiene cosas por pulir.
+> **Presto 0.2 es una beta, en desarrollo temprano.** Tiene cosas por pulir.
 > El proyecto está abierto a sugerencias: [abre una incidencia](../../issues) con ideas, fallos o comparaciones con Música.
 
 ## Por qué Presto
@@ -99,22 +101,22 @@ El método y las tablas completas están en [docs/COMPARATIVA.md](docs/COMPARATI
 
 ## Qué hace
 
-- **Catálogo:** Inicio, Novedades, Radio y páginas de álbum, playlist y artista.
+- **Catálogo:** Inicio, Novedades, Radio y páginas de álbum, playlist y artista, con un punto junto a las canciones populares de un álbum, y conciertos cerca de ti si los activas.
 - **Tu biblioteca:** canciones, álbumes, artistas, playlists y videoclips, en una base de datos local para que se abran sin esperar a la
   red. Puedes ordenar una lista, buscar en la página que estás viendo y elegir varias canciones a la vez.
 - **Búsqueda** en todo Apple Music o solo en tu biblioteca.
 - **Reproductor:** cola con historial, aleatorio, repetir, volumen y radio en directo. También tiene reproducción automática, para cuando se
-  acaba la cola, y un fundido entre canciones experimental, los dos apagados hasta que los enciendas.
+  acaba la cola, y un fundido entre canciones experimental, los dos apagados hasta que los enciendas. «Mezcla de tu biblioteca» elige canciones tuyas que pegan entre sí.
 - **Letra sincronizada** que se rellena poco a poco, palabra a palabra cuando Apple da esos tiempos, con traducción y pronunciación
   cuando las tiene. En un panel o a ventana completa.
 - **Ilustraciones dinámicas** en los álbumes, playlists y artistas que las tienen.
 - **Videoclips** en su propia ventana.
-- **Minirreproductor** con su letra y su cola.
+- **Ahora suena**, sobre la página o en su propia ventana, y un **minirreproductor** con su letra y su cola.
 - **Edición de la biblioteca:** añadir y quitar música, favoritos, Sugerir menos, fijados, carpetas de playlists; crear, renombrar, reordenar y
   borrar playlists; arrastrar y soltar. **Viene encendida, y los cambios llegan a tu cuenta de Apple Music y a todos tus dispositivos.** Se puede
   apagar en Ajustes.
 - **Obtener información** de canciones, álbumes, playlists y videoclips, con los créditos de las canciones, y emisoras creadas a partir de una canción o un artista.
-- **Ajustes:** cuenta, tamaño del texto, ilustraciones dinámicas, fundido, cambios en la biblioteca y qué ventanas se quedan delante.
+- **Ajustes:** cuenta, tamaño del texto, ilustraciones dinámicas, fundido, conciertos, cambios en la biblioteca, actualizaciones y qué ventanas se quedan delante.
 - **Accesibilidad:** etiquetas y acciones para VoiceOver, control con el teclado, tamaño de texto ajustable, Reducir movimiento.
 - **Inglés y español**, según el idioma del sistema.
 
@@ -122,13 +124,13 @@ El método y las tablas completas están en [docs/COMPARATIVA.md](docs/COMPARATI
 
 Presto se ha probado en **un solo Mac, con una sola cuenta, en macOS 27.3**. Hay pruebas automáticas de todo lo anterior, pero casi todas usan datos inventados.
 
-- **Con una cuenta real:** la reproducción, la cola, el fundido, la letra con traducción, un videoclip, añadir y quitar un álbum, y crear, editar
-  y borrar playlists. Los favoritos y añadir canciones sueltas funcionaron con una compilación anterior y no se han repetido. El sonido se ha comprobado por lo que dice el reproductor del sistema, **no de oído**.
-- **Desde la app, solo con datos inventados o nada:** la reproducción automática, las emisoras creadas, los créditos, Sugerir menos, los fijados, las carpetas,
-  arrastrar y soltar, reordenar playlists, cerrar la sesión y cambiar de cuenta, y VoiceOver de oído.
-- **Problema conocido:** la ventana puede quedarse parada hasta 1,7 segundos cuando una canción da paso a la siguiente, sobre todo si has abierto la cola. La música no se corta.
+- **Con una cuenta real:** la reproducción, la cola, la reproducción automática, el fundido, la letra con traducción, un videoclip, añadir y quitar un álbum, crear, editar
+  y borrar playlists, cerrar la sesión y volver a entrar, y actualizar de una versión a otra. Una parte se probó con la 0.1 y no se ha repetido. Los cortes entre canciones, el fundido y si la letra va a tiempo
+  se han comprobado por lo que dice el reproductor del sistema, **no de oído**.
+- **Desde la app, solo con datos inventados o nada:** las emisoras creadas, los créditos, Sugerir menos, los fijados, las carpetas, arrastrar y soltar en playlists, reordenar playlists,
+  «Mezcla de tu biblioteca», los conciertos, cambiar a otra cuenta, y VoiceOver de oído.
 
-La lista completa de límites está en [docs/releases/0.1.0.md](docs/releases/0.1.0.md#en-español).
+La lista completa de límites está en [docs/releases/0.2.0.md](docs/releases/0.2.0.md#en-español).
 
 ## Qué no hace
 
@@ -143,7 +145,7 @@ La lista completa de límites está en [docs/releases/0.1.0.md](docs/releases/0.
 Hace falta un Mac con **Apple silicon**, **macOS 26 o posterior** y una suscripción a Apple Music, con la sesión iniciada en la app Música de ese Mac.
 Solo se ha probado en macOS 27.3.
 
-1. Descarga `Presto-0.1.0.zip` de [Releases](../../releases), donde sale como versión preliminar («Pre-release»), y ábrelo para descomprimirlo.
+1. Descarga [`Presto-0.2.0.zip`](https://github.com/Fedeparg/presto/releases/download/v0.2.0/Presto-0.2.0.zip) y ábrelo para descomprimirlo.
 2. Mueve `Presto.app` a la carpeta Aplicaciones.
 3. Ábrela. macOS la bloqueará, porque la app **no está notarizada por Apple**: eso exige una cuenta de desarrollador de pago, que
    este proyecto no tiene. Cierra el aviso sin mover la app a la papelera.
@@ -151,7 +153,7 @@ Solo se ha probado en macOS 27.3.
    que habla de Presto. El botón está ahí alrededor de una hora desde que intentaste abrir la app.
 5. macOS avisa una vez más: confirma que quieres abrirla y escribe la contraseña con la que inicias sesión en el Mac. Solo hay que hacerlo una vez, salvo que descargues otra versión a mano.
 6. Presto explica que necesita acceso a Apple Music, y macOS te pide el permiso. Sin él no puede enseñar tu biblioteca ni reproducir
-   nada. macOS lo vuelve a pedir con cada versión nueva.
+   nada. Si vienes de la 0.1, macOS lo vuelve a pedir.
 
 Que no esté notarizada significa que Apple no ha comprobado si lleva software malicioso. Hazlo solo si te fías del sitio del que la has
 descargado; Apple explica los pasos y el riesgo [aquí](https://support.apple.com/es-es/guide/mac-help/mh40616/mac). Si lo prefieres, compílala: es un solo comando.

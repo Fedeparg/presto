@@ -12,6 +12,7 @@ Todos están también junto a su orden en la barra de menús. Si la app Música 
 | Detener | ⌘. |
 | Siguiente | ⌘→ |
 | Anterior | ⌘← |
+| Mezcla de tu biblioteca | ⌥Espacio |
 | Ir a la canción actual | ⌘L |
 | Avanzar 10 segundos | ⌥⌘→ |
 | Retroceder 10 segundos | ⌥⌘← |
