@@ -40,7 +40,7 @@ struct QueuePanel: View {
             if let toggle = player.actions.toggleAutoplay { AutoplayButton(isOn: player.isAutoplayOn, toggle: toggle) }
             QueueHeader(player: player, isShowingHistory: isShowingHistory)
             Divider()
-            QueueList(player: player, isVisible: isVisible, isEmptied: mount?.isEmptied == true, root: root, textScale: textScale, isShowingHistory: $isShowingHistory)
+            HeldQueueList(player: player, isVisible: isVisible, isEmptied: mount?.isEmptied == true, root: root, textScale: textScale, isShowingHistory: $isShowingHistory)
                 .onChange(of: mount?.isEmptied) { mount?.emptied() }
         }
         .frame(maxWidth: .infinity)
@@ -50,10 +50,44 @@ struct QueuePanel: View {
     }
 }
 
+/// What the list shows.
+private struct ShownQueue: Equatable {
+    let queue: QueueDisplay
+    /// `PlayerBarModel.queueArrangement`.
+    let arrangement: Int
+}
+
+/// The list, with the rows it had while something is being dragged: see `DragHold`.
+///
+/// Apart from the list, which must not even be evaluated again: that alone makes its table forget where the drop goes.
+private struct HeldQueueList: View {
+    let player: PlayerBarModel
+    let isVisible: Bool
+    let isEmptied: Bool
+    let root: RootModel?
+    let textScale: CGFloat
+    @Binding var isShowingHistory: Bool
+
+    /// What there was when the drag in progress began.
+    @State private var held: ShownQueue?
+
+    var body: some View {
+        // The mini player has no pages: what reaches it comes from the main window.
+        let isHeld = (root ?? UIAutomation.root)?.drags.hold.isOn == true
+        let current = ShownQueue(queue: player.queue, arrangement: player.queueArrangement)
+        QueueList(
+            player: player, shown: isHeld ? held ?? current : current, isVisible: isVisible, isEmptied: isEmptied, root: root, textScale: textScale,
+            isShowingHistory: $isShowingHistory
+        )
+        .onChange(of: isHeld, initial: true) { held = isHeld ? current : nil }
+    }
+}
+
 /// La lista del sistema: de ella salen la selección, el teclado, el arrastre para reordenar y el
 /// deslizar para quitar.
 private struct QueueList: View {
     let player: PlayerBarModel
+    let shown: ShownQueue
     let isVisible: Bool
     let isEmptied: Bool
     let root: RootModel?
@@ -80,7 +114,11 @@ private struct QueueList: View {
         let textScale: CGFloat
     }
 
+    private var queue: QueueDisplay { shown.queue }
+
     private final class Scroll {
+        /// What the list shows now, for what runs later.
+        var queue = QueueDisplay()
         var viewport = QueueViewport()
         /// Lo siguiente está arriba, o tiene que estarlo: se acaba de abrir y la lista aún no ha llegado. Sin
         /// nada a continuación, es el final de la lista, donde se dice.
@@ -104,19 +142,19 @@ private struct QueueList: View {
     /// Sitio bajo la última fila: el que tapa la barra y, si lo siguiente no llena el panel, lo que falta. Sin
     /// eso no habría recorrido para dejarlo arriba, y se vería primero el historial.
     private var bottomRoom: CGFloat {
-        let queue = player.queue
         guard !queue.history.isEmpty, !queue.upcoming.isEmpty else { return playerClearance }
         return max(playerClearance, height - CGFloat(QueueLines(queue).count) * rowHeight)
     }
 
-    init(player: PlayerBarModel, isVisible: Bool, isEmptied: Bool, root: RootModel?, textScale: CGFloat, isShowingHistory: Binding<Bool>) {
+    init(player: PlayerBarModel, shown: ShownQueue, isVisible: Bool, isEmptied: Bool, root: RootModel?, textScale: CGFloat, isShowingHistory: Binding<Bool>) {
         self.player = player
+        self.shown = shown
         self.isVisible = isVisible
         self.isEmptied = isEmptied
         self.root = root
         _isShowingHistory = isShowingHistory
         self.textScale = textScale
-        _filled = State(initialValue: Filling(arrangement: player.queueArrangement, textScale: textScale))
+        _filled = State(initialValue: Filling(arrangement: shown.arrangement, textScale: textScale))
     }
 
     private var rowHeight: CGFloat { QueueRow.height(textScale: textScale) }
@@ -129,14 +167,13 @@ private struct QueueList: View {
 
     var body: some View {
         let _ = BodyCount.add("QueueList")
-        let queue = player.queue
         // Cuando todo cambia de golpe (otra cola, o la misma barajada) y `List` intenta conservar alguna
         // fila, su tabla se llama a sí misma al calcular alturas: el sistema avisa de una «reentrant
         // operation», que en el futuro será un cierre. Por eso el título es una fila nueva, y «a
         // continuación» se vacía y se llena en dos pasos, seguidos y antes de pintar.
         // Poner el número de `queueArrangement` como `id` de la lista o del `ForEach` no vale: con
         // 2.000 entradas da el aviso igual, o deja la app parada.
-        let wanted = Filling(arrangement: player.queueArrangement, textScale: textScale)
+        let wanted = Filling(arrangement: shown.arrangement, textScale: textScale)
         let isEmptied = isEmptied || filled.textScale != textScale
         let upcoming = filled == wanted && !isEmptied ? [wanted] : []
         let lines = QueueLines(queue)
@@ -155,7 +192,7 @@ private struct QueueList: View {
                         .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
                         .listRowSeparator(.hidden)
                         .selectionDisabled()
-                        .id("titulo-\(queue.history.count)-\(player.queueArrangement)-\(textScale)")
+                        .id("titulo-\(queue.history.count)-\(shown.arrangement)-\(textScale)")
                 }
                 if queue.upcoming.isEmpty, !isEmptied {
                     // Sin esto el historial parecería la cola que queda por sonar. Vacía del todo, el aviso va en el
@@ -183,6 +220,7 @@ private struct QueueList: View {
                 }
             }
             .environment(\.defaultMinListRowHeight, rowHeight)
+            .onChange(of: queue, initial: true) { scroll.queue = queue }
             .scrollContentBackground(.hidden)
             .modifier(LateScrollIndicators(isVisible: isVisible))
             .safeAreaPadding(.bottom, bottomRoom)
@@ -219,7 +257,7 @@ private struct QueueList: View {
                 scroll.showsRoom = new.showsRoom
                 // Al cambiar de tamaño no se ha ido a ningún sitio: de eso se encarga `bottomRoom`.
                 if old.viewport != new.viewport, old.height == new.height {
-                    scroll.isAtNext = player.queue.upcoming.isEmpty ? new.isAtEnd : new.viewport.isAtNext(of: player.queue)
+                    scroll.isAtNext = scroll.queue.upcoming.isEmpty ? new.isAtEnd : new.viewport.isAtNext(of: scroll.queue)
                 }
                 updateHeader()
             }
@@ -232,11 +270,11 @@ private struct QueueList: View {
             .onChange(of: filled) { old, new in
                 // Lo que se estuviera mirando ha cambiado de sitio: se vuelve a lo siguiente.
                 if old.textScale != new.textScale { scroll.isAtNext = true }
-                guard let first = QueueLines(player.queue).first else { return }
+                guard let first = QueueLines(scroll.queue).first else { return }
                 reader.scrollTo(first.id, anchor: .top)
                 settle(with: reader)
             }
-            .onChange(of: player.queue) { old, new in
+            .onChange(of: queue) { old, new in
                 // Al acabarse lo pendiente y al volver a haberlo, lo siguiente cambia de sitio en la lista.
                 let runsOut = !new.history.isEmpty && old.upcoming.isEmpty != new.upcoming.isEmpty
                 if scroll.isAtNext, bottomRoom > playerClearance || runsOut {
@@ -256,7 +294,7 @@ private struct QueueList: View {
                 scroll.isAtNext = true
                 scrollToNext(with: reader)
                 if isVisible { settle(with: reader) }
-                if player.queue.upcoming.isEmpty { updateHeader() }
+                if scroll.queue.upcoming.isEmpty { updateHeader() }
             }
         }
         .steadyDragRegion()
@@ -295,21 +333,21 @@ private struct QueueList: View {
             for delay in [80, 160, 320, 640] {
                 try? await Task.sleep(for: .milliseconds(delay))
                 guard !Task.isCancelled else { return }
-                if !player.queue.upcoming.isEmpty, scroll.viewport.isAtTitle(of: player.queue) { scrollToNext(with: reader) }
+                if !scroll.queue.upcoming.isEmpty, scroll.viewport.isAtTitle(of: scroll.queue) { scrollToNext(with: reader) }
             }
         }
     }
 
     private func scrollToNext(with reader: ScrollViewProxy) {
-        if let first = QueueLines(player.queue).first {
+        if let first = QueueLines(scroll.queue).first {
             reader.scrollTo(first.id, anchor: .top)
-        } else if !player.queue.history.isEmpty {
+        } else if !scroll.queue.history.isEmpty {
             reader.scrollTo(Self.nothingNext, anchor: .bottom)
         }
     }
 
     private func updateHeader() {
-        let isHistory = scroll.viewport.isShowingHistory(of: player.queue)
+        let isHistory = scroll.viewport.isShowingHistory(of: scroll.queue)
         if isHistory != isShowingHistory { isShowingHistory = isHistory }
     }
 }

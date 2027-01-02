@@ -110,6 +110,65 @@ extension MountedTests {
             #expect(places == [next] && abs(end - start) < 1, "\(places.sorted()), de \(start) a \(end)")
         }
 
+        enum QueueChange { case added, removed, advanced, shuffled, playing }
+
+        /// The table looks for the place only when the mouse moves, and forgets it when its rows change.
+        @Test("A song held still over the queue drops where the line is, even if the queue changes meanwhile", arguments: [QueueChange.added, .removed, .advanced, .shuffled, .playing])
+        func heldStill(change: QueueChange) async throws {
+            source.player = player
+            let upcoming = entries("u", 30)
+            player.queue = QueueDisplay(history: entries("h", 3), upcoming: upcoming)
+            root.drags.hold.isButtonDown = { true }
+            let mounted = Mounted(QueuePanel(player: player, isVisible: true, root: root), size: CGSize(width: 270, height: 800))
+            defer { mounted.close() }
+            #expect(await mounted.until { top(of: mounted) == 4 })
+            await mounted.settle(20)
+            let table = try #require(mounted.views(NSTableView.self).first)
+            let frame = table.convert(table.rect(ofRow: 6), to: nil)
+            let drag = try FakeDrag(root.drags.begin(.tracks([row("a")], route: album)), in: mounted)
+            #expect(await drag.move(x: 120, y: mounted.window.frame.height - frame.maxY + frame.height * 0.1) != [])
+            switch change {
+            case .added: player.queue = QueueDisplay(history: entries("h", 3), upcoming: entries("u", 31))
+            case .removed: player.queue = QueueDisplay(history: entries("h", 3), upcoming: entries("u", 29))
+            case .advanced: player.queue = QueueDisplay(history: entries("h", 3) + upcoming.prefix(1), upcoming: Array(upcoming.dropFirst()))
+            case .shuffled: player.queue = QueueDisplay(history: entries("h", 3), upcoming: upcoming.reversed())
+            case .playing: player.nowPlaying = NowPlaying(id: "1", title: "Uno", artist: "Alguien", isPlaying: true, position: 61, duration: 200)
+            }
+            await mounted.settle(20)
+            #expect(table.numberOfRows == 34, "the rows stay as they were")
+            await drag.drop()
+            #expect(source.log == ["a before(\"u2\") album:5"])
+            let index = try #require(player.queue.upcoming.firstIndex { $0.id == "nueva-a" })
+            #expect(player.queue.upcoming[index + 1].id == "u2")
+            let count = player.queue.history.count + 1 + player.queue.upcoming.count
+            #expect(await mounted.until { table.numberOfRows == count && top(of: mounted) == player.queue.history.count + 1 }, "and then it catches up")
+        }
+
+        /// The rows of a system list do not say that their drag has ended.
+        @Test("Once the button is up, the queue catches up even if nobody says that the drag is over")
+        func letGoElsewhere() async throws {
+            player.queue = QueueDisplay(upcoming: entries("u", 5))
+            var isDown = true
+            root.drags.hold.isButtonDown = { isDown }
+            let mounted = Mounted(QueuePanel(player: player, isVisible: true, root: root), size: CGSize(width: 270, height: 800))
+            defer { mounted.close() }
+            #expect(await mounted.until { mounted.views(NSTableView.self).first?.numberOfRows == 5 })
+            root.drags.begin(.tracks([row("a")], route: album))
+            await mounted.settle()
+            player.queue = QueueDisplay(upcoming: entries("u", 7))
+            try await Task.sleep(for: .seconds(1))
+            await mounted.settle()
+            #expect(mounted.views(NSTableView.self).first?.numberOfRows == 5)
+            isDown = false
+            #expect(await mounted.until { mounted.views(NSTableView.self).first?.numberOfRows == 7 })
+            #expect(!root.drags.hold.isOn)
+        }
+
+        private func top(of mounted: Mounted) -> Int? {
+            guard let table = mounted.views(NSTableView.self).first, let clip = table.enclosingScrollView?.contentView else { return nil }
+            return table.row(at: CGPoint(x: 100, y: clip.bounds.minY + clip.contentInsets.top + 25))
+        }
+
         // MARK: Qué se arrastra
 
         @Test("Un álbum se pone entero; la tarjeta de una canción, como canción; y lo que no va en una cola, nada")
