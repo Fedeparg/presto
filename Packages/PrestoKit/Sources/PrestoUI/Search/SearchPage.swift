@@ -36,7 +36,7 @@ struct SearchPage: View {
         .background { SearchClickArea(clicks: clicks, place: .page) }
         .overlayPreferenceValue(SearchFieldBounds.self) { SearchPanelHost(search: search, field: $0, clicks: clicks) }
         .onAppear {
-            clicks.search = search
+            (clicks.search, clicks.root) = (search, root)
             // Las categorías avisan solas de que se han pintado; con resultados o en la biblioteca no están.
             if search.resultsPage != nil || search.isLibraryOnly { landing.contentAppeared() }
             // Al volver atrás a unos resultados no se roba el teclado: el espacio sigue pausando.

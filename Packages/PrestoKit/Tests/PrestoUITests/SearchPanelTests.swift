@@ -109,6 +109,26 @@ extension MountedTests {
             #expect(!own.takes(clickAt: CGPoint(x: 900, y: 40)) && !root.search.isPanelShown)
         }
 
+        /// The field is still there under Now Playing, and its clicks are heard before the window gets them.
+        @Test func aClickInNowPlayingDoesNotOpenIt() async throws {
+            source.suggested = [.term(search: "la", display: "la")]
+            let (mounted, root) = await mount()
+            defer { mounted.close(); root.stop() }
+            root.search.setText("la")
+            #expect(await mounted.until { row(mounted, "la") != nil })
+            root.search.closePanel()
+            let field = try #require(mounted.views(SearchClickArea.Mark.self).first { $0.place == .field }), clicks = try #require(field.clicks)
+            let point = field.convert(CGPoint(x: field.bounds.midX, y: field.bounds.midY), to: nil)
+            root.toggleLyricsFullScreen()
+            #expect(!clicks.takes(clickAt: point) && !root.search.isPanelShown)
+            root.toggleLyricsFullScreen()
+            #expect(!clicks.takes(clickAt: point) && root.search.isPanelShown, "closed, the field is the field again")
+            // Opened with the panel still there, its clicks are not for closing it either: it would keep them.
+            root.toggleLyricsFullScreen()
+            let page = try #require(mounted.views(SearchClickArea.Mark.self).first { $0.place == .page })
+            #expect(!clicks.takes(clickAt: page.convert(CGPoint(x: page.bounds.maxX - 20, y: page.bounds.midY), to: nil)))
+        }
+
         /// Con la letra al 200 % cabe todo en las filas, y lo que no cabe hasta la cápsula se desplaza.
         @Test func largeTextFits() async throws {
             source.suggested = [.term(search: "la uno", display: "la uno")] + (0..<7).map { .item(card("\($0)")) }

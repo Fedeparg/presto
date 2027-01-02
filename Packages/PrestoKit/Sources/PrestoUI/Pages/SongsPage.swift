@@ -17,6 +17,7 @@ struct SongsPage: View {
     @Environment(\.textScale) private var textScale
     @Environment(\.accessibilityVoiceOverEnabled) private var usesVoiceOver
     @Environment(\.accessibilitySwitchControlEnabled) private var usesSwitchControl
+    @Environment(\.offersEveryMenuAction) private var offersAll
     @PlayerClearance private var playerClearance
     @State private var place: SongPlace
     @State private var position: ScrollPosition
@@ -37,6 +38,7 @@ struct SongsPage: View {
             rows(columns)
                 .frame(maxWidth: .infinity, alignment: .topLeading)
                 .frame(height: CGFloat(tracks.count) * columns.rowHeight, alignment: .topLeading)
+                .background(alignment: .topLeading) { TableAnchor(place: place).frame(width: 0, height: 0) }
                 .overlay(alignment: .topLeading) { SongHandsLayer(tracks: tracks, columns: columns, page: page, place: place) }
         }
         .contentMargins(.bottom, playerClearance, for: .scrollContent)
@@ -50,7 +52,6 @@ struct SongsPage: View {
             place.look(new, hasMoved: old.offset != new.offset)
         }
         .onContinuousHover(coordinateSpace: .global) { place.hover($0) }
-        .background { WindowAnchor(place: place) }
         .safeAreaInset(edge: .top, spacing: 0) { if !tracks.isEmpty { SongHeader(columns: columns, page: page, resize: resize) } }
         // Las columnas van de izquierda a derecha, que es como se dibujan.
         .environment(\.layoutDirection, .leftToRight)
@@ -59,6 +60,8 @@ struct SongsPage: View {
         .modifier(TrackReveal(page: page) { if tracks.indices.contains($0) { reveal($0) } })
         // Al ordenar o buscar, a lo elegido; si no hay nada o se está buscando, al principio.
         .onChange(of: page.arrangements) {
+            // This comes before the one below, and without the filter there are more rows than the last time.
+            place.measure(count: tracks.count, rowHeight: columns.rowHeight)
             if !page.request.isFiltering, let selected = page.selectedTrack { reveal(selected, centered: true) } else { position.scrollTo(y: 0) }
         }
         .onChange(of: [CGFloat(tracks.count), columns.rowHeight], initial: true) { place.measure(count: tracks.count, rowHeight: columns.rowHeight) }
@@ -71,10 +74,10 @@ struct SongsPage: View {
     }
 
     @ViewBuilder private func rows(_ columns: SongColumns) -> some View {
-        if usesVoiceOver || usesSwitchControl {
+        if usesVoiceOver || usesSwitchControl || offersAll {
             // VoiceOver avanza de un elemento al siguiente, y lo que no está puesto no existe para él: la perezosa va poniendo más.
             LazyVStack(spacing: 0) {
-                ForEach(0..<SongBlock.count(tracks.count), id: \.self) { SongBlock(slot: SongSlot(block: $0), tracks: tracks, columns: columns, page: page, root: root, place: place) }
+                ForEach(0..<SongBlock.count(tracks.count), id: \.self) { SongBlock(slot: SongSlot(block: $0), tracks: tracks, columns: columns, page: page, root: root, place: place, hasMenus: true) }
             }
         } else {
             SongPool(tracks: tracks, columns: columns, page: page, root: root, place: place)
@@ -128,7 +131,7 @@ final class SongPlace {
     @ObservationIgnored private weak var root: RootModel?
     @ObservationIgnored private weak var page: PageModel?
     @ObservationIgnored private var monitor: Any?
-    /// Solo dice en qué ventana está la tabla.
+    /// Only says which scroll view is the table's.
     @ObservationIgnored fileprivate weak var anchor: NSView?
     @ObservationIgnored let voices = SongVoices()
     /// Lo que se veía en la última: al abrir se dibuja justo eso, antes de haber medido nada.
@@ -212,9 +215,17 @@ final class SongPlace {
         guard let content = event.window?.contentView, event.window === anchor?.window else { return }
         let point = content.convert(event.locationInWindow, from: nil)
         content.layoutSubtreeIfNeeded()
+        guard isMine(event.locationInWindow, in: content) else { return }
         guard let row = row(at: CGPoint(x: point.x, y: content.isFlipped ? point.y : content.bounds.height - point.y)) else { return }
         aim(at: row)
         content.layoutSubtreeIfNeeded()
+    }
+
+    /// The click will reach the table: a panel beside it, the capsule and Now Playing are in the same window, some of them over it.
+    /// Asked to the system, which knows what is on top, and not worked out from where each thing is.
+    private func isMine(_ point: CGPoint, in content: NSView) -> Bool {
+        guard let table = anchor?.enclosingScrollView?.documentView else { return false }
+        return content.hitTest(content.superview?.convert(point, from: nil) ?? point)?.isDescendant(of: table) == true
     }
 
     /// La que hay en un punto de la ventana.
@@ -302,7 +313,7 @@ private struct SongSlotPlace: ViewModifier {
     func body(content: Content) -> some View { content.offset(y: CGFloat(slot.block) * height) }
 }
 
-private struct WindowAnchor: NSViewRepresentable {
+private struct TableAnchor: NSViewRepresentable {
     let place: SongPlace
 
     func makeNSView(context: Context) -> NSView {
@@ -332,6 +343,8 @@ struct SongBlock: View {
     let page: PageModel
     let root: RootModel
     let place: SongPlace
+    /// VoiceOver can open the menu of each row. Only with it on: one per row is 4 % more work on entering Songs.
+    var hasMenus = false
 
     @State private var voice = SongVoices.Ticket()
 
@@ -365,7 +378,7 @@ struct SongBlock: View {
                 if voice.block == slot.block {
                     VStack(spacing: 0) {
                         ForEach(tracks.indices, id: \.self) { index in
-                            SongVoice(track: tracks[index], row: first + index, plays: looks[index].plays, page: page).equatable()
+                            SongVoice(track: tracks[index], row: first + index, plays: looks[index].plays, page: page, root: root, hasMenu: hasMenus).equatable()
                                 .environment(\.isRowSelected, looks[index].isSelected)
                         }
                     }
@@ -680,14 +693,23 @@ private struct SongVoice: View, Equatable {
     let row: Int
     let plays: Int?
     let page: PageModel
+    let root: RootModel
+    let hasMenu: Bool
 
     nonisolated static func == (a: SongVoice, b: SongVoice) -> Bool { a.row == b.row && a.plays == b.plays && a.page === b.page && a.track == b.track }
 
     var body: some View {
         let _ = BodyCount.add("SongVoice")
-        Color.clear
+        let element = Color.clear
             .modifier(TrackAccessibility(track: track, route: page.route) { page.click(row, .toggle) })
             .modifier(SongDetails(track: track, plays: plays))
+        // The menu the mouse opens is on the layer above, which VoiceOver does not see. Put before the element is made, this one
+        // would not be the element's.
+        if hasMenu {
+            element.contextMenu { TrackMenu(track: track, index: row, page: page, root: root) }
+        } else {
+            element
+        }
     }
 }
 

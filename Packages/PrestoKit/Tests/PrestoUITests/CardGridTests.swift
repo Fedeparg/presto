@@ -259,6 +259,42 @@ extension MountedTests {
 
         // MARK: Filas dibujadas
 
+        @MainActor @Observable fileprivate final class Drawn {
+            var cards: [MediaCard]
+            init(_ cards: [MediaCard]) { self.cards = cards }
+        }
+
+        private struct DrawnRow: View {
+            let drawn: Drawn
+            var body: some View { CardRowSketch(cards: drawn.cards, side: 90, spacing: 10) }
+        }
+
+        /// A row that gets other cards while it is still a drawing: a cover belongs to its card, not to its place.
+        @Test func aDrawnRowDoesNotKeepTheCoversOfOtherCards() async throws {
+            func image(_ color: NSColor) -> NSImage { NSImage(size: CGSize(width: 10, height: 10), flipped: false) { color.setFill(); $0.fill(); return true } }
+            // On this Mac and where nobody listens: it never arrives and never leaves for the network.
+            func cover() -> ArtworkSpec { ArtworkSpec(urlTemplate: "https://127.0.0.1:1/\(UUID().uuidString)/{w}x{h}.jpg", backgroundHex: "ffffff") }
+            let red = image(.red), blue = image(.blue), old = cover(), known = cover(), new = cover()
+            LastArtwork.shared.keep(red, of: old)
+            LastArtwork.shared.keep(blue, of: known)
+            func card(_ id: String, _ artwork: ArtworkSpec?) -> MediaCard { MediaCard(id: id, title: "Disco", artwork: artwork, route: .album(id: id, library: true)) }
+            let drawn = Drawn([card("a", old), card("b", old), card("c", old)])
+            let mounted = Mounted(DrawnRow(drawn: drawn), size: CGSize(width: 290, height: 90))
+            defer { mounted.close() }
+            await mounted.settle()
+            func count() throws -> (red: Int, blue: Int) {
+                let pixels = try mounted.pixels()
+                return (pixels.count { $0.red > 0.8 && $0.blue < 0.4 && $0.green < 0.4 }, pixels.count { $0.blue > 0.8 && $0.red < 0.4 && $0.green < 0.4 })
+            }
+            let before = try count()
+            #expect(before.red > 1500 && before.blue == 0)
+            drawn.cards = [card("d", known), card("e", new), card("f", nil)]
+            await mounted.settle()
+            let after = try count()
+            #expect(after.red == 0 && abs(after.blue - before.red / 3) < 100, "\(before), \(after)")
+            withExtendedLifetime((red, blue)) {}
+        }
+
         /// Una página de álbumes como la ve quien no usa el teclado: las filas entran dibujadas.
         private func sketched(_ cards: [MediaCard], height: CGFloat = 700) throws -> (mounted: Mounted, root: RootModel) {
             let root = RootModel(source: RecordingSource(), initialRoute: .libraryAlbums, isDebugPanelVisible: false, defaults: .temporary())

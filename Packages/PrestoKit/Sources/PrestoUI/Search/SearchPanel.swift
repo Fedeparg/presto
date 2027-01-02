@@ -306,6 +306,7 @@ final class SearchClicks {
     enum Place { case page, field, scope, panel }
 
     weak var search: SearchModel?
+    weak var root: RootModel?
     private var views: [Place: Weak] = [:]
     private var monitor: Any?
     /// Lo que tapa la cápsula por abajo.
@@ -334,7 +335,8 @@ final class SearchClicks {
 
     /// - Parameter point: en la ventana.
     func takes(clickAt point: NSPoint, isLeft: Bool = true) -> Bool {
-        guard let search else { return false }
+        // Under Now Playing everything is still where it was, but the clicks are not for it.
+        guard let search, root?.isLyricsFullScreen != true else { return false }
         guard search.isPanelShown else {
             if isLeft, contains(point, in: .field) { search.openPanel() }
             return false
