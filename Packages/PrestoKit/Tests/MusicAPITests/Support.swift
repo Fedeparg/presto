@@ -14,8 +14,8 @@ final class StubServer: StubHTTPServer, @unchecked Sendable {
     typealias Reply = StubReply
 
     /// El manejador recibe la petición y cuántas iguales (misma ruta) hubo antes.
-    init(_ handler: @escaping @Sendable (URLRequest, Int) -> Reply) {
-        super.init(answering: handler)
+    convenience init(_ handler: @escaping @Sendable (URLRequest, Int) -> Reply) {
+        self.init(id: UUID().uuidString, answering: handler)
     }
 
     var received: [URLRequest] { requestsReceived }
