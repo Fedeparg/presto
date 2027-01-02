@@ -32,6 +32,7 @@ final class LibraryRouteLoader: RouteLoading {
     private struct Reading: Sendable {
         let content: PageContent
         let catalog: Route?
+        let album: PopularityFeed.Album?
     }
 
     /// Lo que sale de una lectura en segundo plano.
@@ -48,6 +49,7 @@ final class LibraryRouteLoader: RouteLoading {
     private let name: String
     private let page: LibraryPage
     private let library: LibraryService
+    private let popularity: PopularityFeed?
     /// El cargador de la API para una ruta, o para la de la propia página.
     private let makeFallback: @MainActor (Route?) -> any RouteLoading
     private var fallback: (any RouteLoading)?
@@ -62,6 +64,10 @@ final class LibraryRouteLoader: RouteLoading {
     private var isOutdated = false
     /// Dónde está en el catálogo lo que se leyó.
     private var catalog: Route?
+    /// What the dots of an album need, as it was read.
+    private var album: PopularityFeed.Album?
+    /// Someone is looking at its songs, not only asking for them to play them.
+    private var showsSongs = false
     /// Lo que enseñaba la página se ha quitado de la biblioteca.
     private var removed: Removed?
     private var reading: Task<Void, Never>?
@@ -82,10 +88,11 @@ final class LibraryRouteLoader: RouteLoading {
     private var subscribers: [Int: Subscriber] = [:]
     private var nextSubscriber = 0
 
-    init(name: String, page: LibraryPage, library: LibraryService, fallback: @escaping @MainActor (Route?) -> any RouteLoading) {
+    init(name: String, page: LibraryPage, library: LibraryService, popularity: PopularityFeed? = nil, fallback: @escaping @MainActor (Route?) -> any RouteLoading) {
         self.name = name
         self.page = page
         self.library = library
+        self.popularity = popularity
         makeFallback = fallback
     }
 
@@ -107,11 +114,16 @@ final class LibraryRouteLoader: RouteLoading {
         let (stream, continuation) = AsyncStream<PageState>.makeStream(bufferingPolicy: .bufferingNewest(1))
         subscribers[id] = Subscriber(continuation: continuation)
         continuation.onTermination = { [weak self] _ in
-            Task { @MainActor in self?.subscribers.removeValue(forKey: id)?.forwarding?.cancel() }
+            Task { @MainActor in
+                guard let self else { return }
+                self.subscribers.removeValue(forKey: id)?.forwarding?.cancel()
+                if self.subscribers.isEmpty { self.showsSongs = false }
+            }
         }
         // El aviso es de la visita en que se pidió: al volver a la página no sigue ahí.
         reloadError = nil
         updateState()
+        if let album { popularity?.prepare(album) }
         if let state {
             continuation.yield(state)
             if !isWhole { readAll() }
@@ -138,8 +150,8 @@ final class LibraryRouteLoader: RouteLoading {
         guard state == nil || isOutdated else { return }
         // La que ya estaba entera se lee entera.
         let wasWhole = state != nil && isWhole
-        let task = Task(priority: .userInitiated) { [page, name, store = library.store, version] in
-            let outcome = await Self.readInBackground(page, from: store, limit: wasWhole ? nil : page.firstLimit, name: name)
+        let task = Task(priority: .userInitiated) { [page, name, popularity, store = library.store, version] in
+            let outcome = await Self.readInBackground(page, from: store, popularity, limit: wasWhole ? nil : page.firstLimit, name: name)
             warming = nil
             // Se ha pedido entretanto, o lo leído ya es de antes.
             guard !Task.isCancelled, self.version == version, state == nil || isOutdated else { return }
@@ -194,7 +206,7 @@ final class LibraryRouteLoader: RouteLoading {
 
     func invalidate() {
         if removed == nil { fallback?.invalidate() } else { dropFallback() }
-        (removed, catalog) = (nil, nil)
+        (removed, catalog, album) = (nil, nil, nil)
         playlistCheckedAt = nil
         version += 1
         refreshing?.cancel()
@@ -256,7 +268,7 @@ final class LibraryRouteLoader: RouteLoading {
     /// Lo del primer fotograma, si no está ya en memoria.
     private func readFirstIfNeeded() {
         guard state == nil || isOutdated else { return }
-        let first = Self.read(page, from: library.store, limit: page.firstLimit, name: name)
+        let first = Self.read(page, from: library.store, popularity, limit: page.firstLimit, name: name)
         if let first { adopt(first, isWhole: page.firstLimit == nil) } else if isOutdated { publish(Outcome(reading: nil, isGone: (try? page.item?.isGone(from: library.store)) == true)) }
     }
 
@@ -264,8 +276,23 @@ final class LibraryRouteLoader: RouteLoading {
         isOutdated = false
         isWhole = whole
         (catalog, removed) = (first.catalog, nil)
+        adopt(first.album)
         state = newState(first.content)
         dropFallback()
+    }
+
+    /// Before the page is shown, so that the dots already known are in its first frame.
+    private func adopt(_ new: PopularityFeed.Album?) {
+        album = new
+        guard let new, let popularity else { return }
+        popularity.prepare(new)
+        // Its rows were already on screen, brought by the API.
+        if showsSongs { popularity.show(new) }
+    }
+
+    func songAppeared() {
+        showsSongs = true
+        if let album { popularity?.show(album) }
     }
 
     /// Lee la página entera en segundo plano y la publica. Los avisos que lleguen mientras tanto se
@@ -275,10 +302,10 @@ final class LibraryRouteLoader: RouteLoading {
             mustReadAgain = true
             return
         }
-        reading = Task(priority: .userInitiated) { [weak self, page, name, store = library.store] in
+        reading = Task(priority: .userInitiated) { [weak self, page, name, popularity, store = library.store] in
             while true {
                 self?.mustReadAgain = false
-                let new = await Self.readInBackground(page, from: store, name: name)
+                let new = await Self.readInBackground(page, from: store, popularity, name: name)
                 guard let self, !Task.isCancelled else { return }
                 publish(new)
                 if !mustReadAgain { break }
@@ -295,12 +322,13 @@ final class LibraryRouteLoader: RouteLoading {
             if let title = state?.content?.title, outcome.isGone {
                 removed = Removed(catalog: catalog, notice: PageState(content: .placeholder(title: title, message: Strings.text("page.removed"), symbol: "minus.circle")))
             }
-            state = nil
+            (state, album) = (nil, nil)
             for id in Array(subscribers.keys) where subscribers[id]?.forwarding == nil { forwardFallback(to: id) }
             return
         }
         isWhole = true
         catalog = new.catalog
+        adopt(new.album)
         show(newState(new.content))
     }
 
@@ -322,16 +350,20 @@ final class LibraryRouteLoader: RouteLoading {
     }
 
     @concurrent
-    private static func readInBackground(_ page: LibraryPage, from store: LibraryStore, limit: Int? = nil, name: String) async -> Outcome {
-        let reading = read(page, from: store, limit: limit, name: name)
+    private static func readInBackground(_ page: LibraryPage, from store: LibraryStore, _ popularity: PopularityFeed?, limit: Int? = nil, name: String) async -> Outcome {
+        let reading = read(page, from: store, popularity, limit: limit, name: name)
         return Outcome(reading: reading, isGone: reading == nil && (try? page.item?.isGone(from: store)) == true)
     }
 
-    private nonisolated static func read(_ page: LibraryPage, from store: LibraryStore, limit: Int?, name: String) -> Reading? {
+    private nonisolated static func read(_ page: LibraryPage, from store: LibraryStore, _ popularity: PopularityFeed?, limit: Int?, name: String) -> Reading? {
         let interval = Metrics.begin("page.fromLibrary", name)
         let content = try? page.content(from: store, limit: limit)
         interval.end(content == nil ? "miss" : limit == nil ? "whole" : "first")
-        return content.map { Reading(content: $0, catalog: try? page.item?.catalogRoute(in: store)) }
+        guard let content else { return nil }
+        let catalog = try? page.item?.catalogRoute(in: store)
+        var album: PopularityFeed.Album?
+        if case .album(let id, _) = catalog, case .detail(_, let tracks, _) = content { album = popularity?.read(tracks, of: id, in: store) }
+        return Reading(content: content, catalog: catalog, album: album)
     }
 
     // MARK: Playlist

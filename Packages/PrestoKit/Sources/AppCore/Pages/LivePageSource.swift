@@ -64,6 +64,7 @@ public final class LivePageSource: PageSource {
     }
     let favoriteFeed: FavoriteFeed
     let playCounts: PlayCountFeed
+    private let popularity: PopularityFeed
     /// La hora. Las pruebas la cambian.
     var now: () -> Date = Date.init
     /// Borra las imágenes guardadas. Lo pone la app: así ninguna prueba toca las del usuario.
@@ -86,6 +87,7 @@ public final class LivePageSource: PageSource {
         sidebar = SidebarFeed(access: access, cache: cache, library: library)
         favoriteFeed = FavoriteFeed(access: access, store: library.store)
         playCounts = PlayCountFeed(cache: cache, store: library.store)
+        popularity = PopularityFeed(marks: favoriteFeed.marks, access: access, cache: cache)
         pins = SidebarDetail(name: "pins", recipe: Recipes.pins, empty: [], access: access, cache: cache)
         pinPresenter = PinPresenter(library: library.store)
         account = SidebarDetail(name: "account", recipe: Recipes.account, empty: .unnamed, access: access, cache: cache)
@@ -718,7 +720,7 @@ public final class LivePageSource: PageSource {
         if let loader = loaders[route] { return loader }
         let loader: any RouteLoading
         if let page = LibraryPage(route) {
-            loader = LibraryRouteLoader(name: route.name, page: page, library: library) { [unowned self] in apiLoader(for: $0 ?? route) }
+            loader = LibraryRouteLoader(name: route.name, page: page, library: library, popularity: popularity) { [unowned self] in apiLoader(for: $0 ?? route) }
         } else {
             loader = apiLoader(for: route)
         }
@@ -882,6 +884,7 @@ public final class LivePageSource: PageSource {
     public var favorites: FavoriteMarks? { favoriteFeed.marks }
 
     public func loadFavorite(of track: TrackRow, at index: Int, in route: Route) {
+        loaders[route]?.songAppeared()
         favoriteFeed.show(track, at: index) { PlayableMapper.rows(in: loaders[route]?.cachedState()?.content).rows }
     }
 
@@ -934,6 +937,7 @@ public final class LivePageSource: PageSource {
         editor?.videos.reset()
         // Después de vaciar la biblioteca: antes volvería a leer de ella las estrellas de la anterior.
         favoriteFeed.reset()
+        popularity.reset()
         playCounts.reset()
         loaders.values.forEach { $0.invalidate() }
         // Al arrancar sin saber de quién es la cuenta, lo normal es que sea la de siempre: la página
@@ -945,6 +949,7 @@ public final class LivePageSource: PageSource {
     /// La cuenta ha cambiado de tienda: nada de lo montado vale.
     private func reset() {
         favoriteFeed.reset()
+        popularity.reset()
         editor?.videos.reset()
         found = [:]
         loaders.values.forEach { $0.cancel() }

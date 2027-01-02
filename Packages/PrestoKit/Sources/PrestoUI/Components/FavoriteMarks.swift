@@ -38,6 +38,10 @@ public final class FavoriteMarks {
     public func isSuggestedLess(track id: String) -> Bool { isFavorite(track: Self.key(suggestedLess: id)) }
     public func setSuggestedLess(track id: String, _ isLess: Bool) { set(track: Self.key(suggestedLess: id), isLess) }
 
+    /// One of the most played of its album, when it is not known with the row (`TrackRow.isPopular`): in the albums of the library.
+    public func isPopular(track id: String) -> Bool { isFavorite(track: Self.key(popular: id)) }
+    public func setPopular(track id: String, _ isPopular: Bool) { set(track: Self.key(popular: id), isPopular) }
+
     /// Lo mismo con un álbum o una playlist. Ni los artistas ni las emisoras lo tienen.
     public func isSuggestedLess(_ card: MediaCard) -> Bool {
         switch card.route {
@@ -68,6 +72,7 @@ public final class FavoriteMarks {
     private static func key(album id: String) -> String { "album:" + id }
     private static func key(playlist id: String) -> String { "playlist:" + id }
     private static func key(suggestedLess id: String) -> String { "less:" + id }
+    private static func key(popular id: String) -> String { "popular:" + id }
 
     private func slot(for id: String) -> Slot {
         let index = Int(UInt(bitPattern: id.hashValue) % UInt(Self.count))

@@ -56,7 +56,10 @@ albums and no user token.
   `meta[songs]=popularity` are accepted and bring nothing.
 - It does not arrive with `meta[playlists:tracks]` in a playlist, `meta[artists:top-songs]` or `meta[songs]` in an
   artist, nor `meta` or `meta[songs]` in a song or in an artist's top songs: 200, without the value.
-- Not tried: the library routes (`/v1/me/library/albums/{id}`).
+- Alone, `/albums/{id}/tracks?fields[songs]=name&fields[music-videos]=name&omit[resource]=autos&limit=300` with the
+  parameter: about 160 bytes per song before compression and 0.16 to 0.36 s. `limit=300` is accepted; the longest album
+  tried, of 184 tracks, came whole.
+- Not tried: the library routes (`/v1/me/library/albums/{id}`), which need the user's account.
 
 ## No funciona
 
