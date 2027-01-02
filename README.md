@@ -148,13 +148,17 @@ It has only been tested on macOS 27.3.
    which this project does not have. Close the warning without moving the app to the Trash.
 4. Go to **System Settings → Privacy & Security**, scroll down to **Security** and click **Open Anyway**, next to the message
    about Presto. The button is there for about an hour after you tried to open the app.
-5. macOS warns you once more: confirm that you want to open it, and enter your login password. You only have to do this once per version.
+5. macOS warns you once more: confirm that you want to open it, and enter your login password. You only have to do this once, unless you download another version by hand.
 6. Presto explains that it needs access to Apple Music, and macOS asks for your permission. Without it, it cannot show your library or
    play anything. macOS asks again with each new version.
 
 Not notarized means that Apple has not checked this app for malicious software. Do this only if you trust where you
 downloaded it from; Apple explains the steps and the risk [here](https://support.apple.com/guide/mac-help/mh40616/mac). If you would rather not, build it
 yourself: it is one command.
+
+**Updates.** From 0.2, Presto tells you in the sidebar when there is a new version, and installs it if you say so, when you quit or right away. You can also ask with
+**Presto → Check for Updates…**. Each update is checked against a key that is inside the app, and your library copy and settings are not touched.
+Version 0.1 does not have this: install 0.2 by hand, over the old one. [How it works](docs/UPDATES.md).
 
 ## Build from source
 
@@ -212,10 +216,16 @@ Other names belong to their owners.
 
 ## Privacy
 
-Presto has no analytics, no crash reporting and no servers of its own. It talks only to Apple: the Apple Music website and API,
-the servers that hold covers and videos, and Apple's MusicKit, including the script it loads to show music videos. Apple receives
+Presto has no analytics, no crash reporting and no servers of its own. It talks to Apple, and to GitHub to find out
+if there is a new version. From Apple it uses the Apple Music website and API, the servers that hold covers and videos, and MusicKit, including
+the script it loads to show music videos. Apple receives
 what any use of Apple Music sends it, such as what you play and the changes you make to your library, under
 [its own privacy policy](https://www.apple.com/legal/privacy/).
+
+**Updates.** Once a day at most, a few minutes after opening, Presto asks GitHub for the list of its own published versions. GitHub receives your IP address, the time, and
+that the request comes from Presto, the same for everyone: not your account, your library, your language or your version of macOS. If there is a newer version, Presto also downloads the file that describes it,
+and, only if you choose to install it, the app: from that GitHub can tell that yours was older. It has [its own privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+To turn it off, use **Settings → Updates → Check for updates automatically**: then it only asks when you choose **Check for Updates…**.
 
 **Concerts near you** are off until you choose where to look, in Settings. You can type a city or turn on your Mac's location:
 macOS asks you then, never when Presto opens. With location on, Presto reads an approximate position every few hours and turns it
@@ -229,8 +239,8 @@ What stays on your Mac, unencrypted:
 | Where, inside `~/Library` | What |
 | --- | --- |
 | `Application Support/Presto` | A database with the copy of your library and saved Apple Music responses (your account name and picture, recommendations, concerts near the area you chose, pages, search results with what you typed, lyrics); and, in a separate file (`developer-token.json`), the web player's public token |
-| `Caches/app.presto.Presto` | Covers and pictures, and the network caches macOS keeps for the app |
-| `Preferences/app.presto.Presto.plist` | Settings and window positions; if you use concerts, the city you chose and the last area (about 39 × 20 km) where your Mac was, with the name of the place |
+| `Caches/app.presto.Presto` | Covers and pictures, the network caches macOS keeps for the app, and a new version of Presto while it waits to be installed |
+| `Preferences/app.presto.Presto.plist` | Settings and window positions; when it last looked for updates and the version you skipped; if you use concerts, the city you chose and the last area (about 39 × 20 km) where your Mac was, with the name of the place |
 | `HTTPStorages/app.presto.Presto*`, `WebKit/app.presto.Presto` | Folders macOS creates for any app that uses the network or a web view |
 
 Presto does not write your password or your account's token to its files.

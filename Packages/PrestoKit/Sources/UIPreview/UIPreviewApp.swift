@@ -34,6 +34,7 @@ struct UIPreviewApp: App {
                     initialRoute: AppDelegate.snapshot?.route ?? .home,
                     player: player,
                     search: PreviewSearch.shared,
+                    updates: PreviewUpdates.model,
                     showsDebugPanel: AppDelegate.snapshot?.showsDebugPanel ?? false
                 )
             }
@@ -47,12 +48,13 @@ struct UIPreviewApp: App {
         .defaultSize(width: 1326, height: 826)
         .defaultLaunchBehavior(AppDelegate.showsOnlyMiniPlayer ? .suppressed : .presented)
         .keyboardShortcut("0", modifiers: .command)
-        .commands { PrestoCommands(settings: PreviewSettings.shared.model) }
+        .commands { PrestoCommands(settings: PreviewSettings.shared.model, updates: PreviewUpdates.model) }
         MiniPlayerScene(player: player, opensAtLaunch: AppDelegate.showsOnlyMiniPlayer)
         NowPlayingScene(player: player)
         DebugPanelScene()
         VideoScene(video: PreviewVideo.shared.model)
         PrestoSettingsScene(model: PreviewSettings.shared.model)
+        UpdateScene(model: PreviewUpdates.model)
     }
 }
 
@@ -118,6 +120,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { await MiniPlayerSnapshot.run(snapshot) }
         } else if let snapshot = Self.snapshot, SettingsSnapshot.isRequested {
             Task { await SettingsSnapshot.run(snapshot) }
+        } else if let snapshot = Self.snapshot, PreviewUpdates.isRequested {
+            Task { await PreviewUpdates.runSnapshot(snapshot) }
         } else if let snapshot = Self.snapshot, InfoSnapshot.isRequested {
             Task { await InfoSnapshot.run(snapshot) }
         } else if let snapshot = Self.snapshot {

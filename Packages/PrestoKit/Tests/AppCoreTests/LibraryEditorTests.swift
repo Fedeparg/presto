@@ -635,7 +635,7 @@ struct LibraryEditorTests {
         "PRESTO_ACTIVE", "PRESTO_PAGE_FIND", "PRESTO_PAGE_SELECT", "PRESTO_PAGE_SORT",
         "PRESTO_EDIT_CHECK_DRY", "PRESTO_EDIT_CHECK_LASTING", "PRESTO_EDIT_CHECK_REPAIR", "PRESTO_EDIT_CHECK_RESUME", "PRESTO_LYRICS_IDS", "PRESTO_QUEUE_LIBRARY", "PRESTO_QUEUE_PERIOD", "PRESTO_QUEUE_SONGS", "PRESTO_QUEUE_STALL", "PRESTO_QUEUE_STEPS", "PRESTO_QUEUE_THREADS", "PRESTO_MOTION_PLAY", "PRESTO_MOTION_SAMPLES",
         "PRESTO_COLD_PLAYER", "PRESTO_NEW_QUEUES", "PRESTO_MOTION_SWITCH", "PRESTO_MOTION_WAIT", "PRESTO_PLAYBACK_LYRICS", "PRESTO_PLAYBACK_PREPARE", "PRESTO_PLAY_WAITS", "PRESTO_PROFILE_METRICS",
-        "PRESTO_SNAPSHOT_PHASE", "PRESTO_SNAPSHOT_SIZE", "PRESTO_VIDEO_ID",
+        "PRESTO_SNAPSHOT_PHASE", "PRESTO_SNAPSHOT_SIZE", "PRESTO_UPDATE_REOPEN", "PRESTO_VIDEO_ID",
     ]
 
     /// Todas las variables `PRESTO_…` que aparecen en el código de la app, sin contar `UIPreview` ni
@@ -679,7 +679,7 @@ struct LibraryEditorTests {
         for name in Self.otherVariables { #expect(Self.tasks([name: "/tmp/salida"]).isEmpty, "\(name)") }
         // La búsqueda encuentra de verdad los que arrancan algo: uno por cada opción de arranque.
         let launching = modes.filter { !Self.tasks([$0: "/tmp/salida"]).isEmpty }
-        #expect(launching == ["PRESTO_SNAPSHOT", "PRESTO_MEASURE", "PRESTO_PLAYBACK_CHECK", "PRESTO_EDIT_CHECK", "PRESTO_API_PROBE", "PRESTO_MOTION_CHECK", "PRESTO_VIDEO_CHECK", "PRESTO_QUEUE_CHECK"])
+        #expect(launching == ["PRESTO_SNAPSHOT", "PRESTO_MEASURE", "PRESTO_PLAYBACK_CHECK", "PRESTO_EDIT_CHECK", "PRESTO_API_PROBE", "PRESTO_MOTION_CHECK", "PRESTO_VIDEO_CHECK", "PRESTO_QUEUE_CHECK", "PRESTO_UPDATE_CHECK"])
         #expect(modes.subtracting(launching) == ["PRESTO_PROFILE", "PRESTO_SELFTEST"])
     }
 #endif

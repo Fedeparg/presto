@@ -3,7 +3,10 @@
 # compiló, ni más permiso especial que el de la ubicación, y con runtime reforzado. Lo llama Scripts/build.sh --publica.
 # Lo que se reparte es el zip de Scripts/release.sh, que añade las licencias y la firma ad hoc.
 #
-# Uso: Scripts/comprueba-publicacion.sh /ruta/Presto.app
+# Uso: Scripts/comprueba-publicacion.sh /ruta/Presto.app [<zip> <signed file>]
+#
+# With the zip and its .update.json it also checks that an installed copy would accept them. UPDATE_SIGNER says where the
+# program that checks it is; Scripts/release.sh compiles it.
 set -euo pipefail
 APP=${1:?falta la ruta de la app}
 BIN="$APP/Contents/MacOS/Presto"
@@ -51,4 +54,16 @@ LOCATION=com.apple.security.personal-information.location
 keys=$(print -r -- "$entitlements" | { grep -o '<key>[^<]*' || true; } | sed 's/<key>//')
 [[ -n "$keys" ]] || fail "le falta el permiso de la ubicación ($LOCATION)"
 [[ "$keys" == "$LOCATION" ]] || fail "lleva permisos especiales: ${keys//$'\n'/ }"
+# Updates are only looked for on GitHub, over HTTPS. Without an exception here, macOS itself blocks anything else.
+plutil -extract NSAppTransportSecurity raw "$APP/Contents/Info.plist" > /dev/null 2>&1 && fail "allows connections without encryption (NSAppTransportSecurity)"
+server=$(strings -a "$BIN" | { grep -c 'http://127\.0\.0\.1' || true; })
+(( server == 0 )) || fail "it can still look for updates on a server of this Mac"
+
+if (( $# > 1 )); then
+  (( $# == 3 )) || fail "the zip and its signed file go together"
+  [[ -x "${UPDATE_SIGNER:-}" ]] || fail "UPDATE_SIGNER does not say where UpdateSigner is"
+  key=$(plutil -extract PrestoUpdateKey raw "$APP/Contents/Info.plist" 2>/dev/null || true)
+  [[ -n "$key" ]] || fail "it has no public key for updates: this version could not update itself (docs/UPDATES.md)"
+  "$UPDATE_SIGNER" verify "$APP" "$2" "$3" "${PRESTO_UPDATE_PREVIOUS_KEY:-}" || fail "an installed copy would reject this update"
+fi
 echo "Comprobada: sin variables PRESTO_, sin rutas personales, sin más permiso especial que el de la ubicación y con runtime reforzado. Para repartir, el zip de Scripts/release.sh."

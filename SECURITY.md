@@ -27,6 +27,7 @@ Only the latest release and the `main` branch get fixes. There are no fixes for 
 - Presto changing your library or account without you asking.
 - Content from the network (API responses, lyrics, images, the music video page) making Presto run code, read or write files, or
   act on your account.
+- Presto installing an update that is not signed with its key, an older version, or anything from outside this repository's releases ([how it works](docs/UPDATES.md)).
 - Problems in the release zip or in the build and release scripts, such as something being packaged that should not be.
 
 ## Out of scope

@@ -6,14 +6,28 @@
 # Solo lo deja en el disco: ni sube nada ni toca GitHub. La versión tiene que ser la de
 # MARKETING_VERSION en project.yml. La app sale firmada ad hoc y sin notarizar, aunque haya un
 # certificado local: ese solo vale en el Mac de quien lo creó.
+#
+# It also leaves Presto-<version>.update.json, which is what installed copies read to update themselves, signed with the
+# private key in PRESTO_UPDATE_KEY_FILE (by default ~/.config/presto/update-signing.key). See docs/UPDATES.md.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 VERSION=${1:-}
-[[ -n "$VERSION" ]] || { sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+[[ -n "$VERSION" ]] || { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 EXPECTED=$(sed -n 's/^ *MARKETING_VERSION: *"\(.*\)".*/\1/p' project.yml)
 [[ "$VERSION" == "$EXPECTED" ]] || { echo "Has pedido la $VERSION, pero project.yml dice $EXPECTED (MARKETING_VERSION)" >&2; exit 1; }
 [[ -z "$(git status --porcelain 2>/dev/null)" ]] || echo "Aviso: hay cambios sin guardar en git; el zip no corresponderá a ningún commit." >&2
+
+# Before compiling, which takes minutes. A version without its key could never be updated, and one signed with another would
+# be rejected by every installed copy.
+KEY_FILE=${PRESTO_UPDATE_KEY_FILE:-$HOME/.config/presto/update-signing.key}
+PUBLIC_KEY=$(sed -n 's/^ *PrestoUpdateKey: *"\(.*\)".*/\1/p' project.yml)
+[[ -n "$PUBLIC_KEY" ]] || { echo "✗ NO UPDATE KEY: PrestoUpdateKey is empty in project.yml. Create the key first, following docs/UPDATES.md." >&2; exit 1; }
+[[ -f "$KEY_FILE" ]] || { echo "✗ The private key is not at $KEY_FILE. Put it back, or say where it is in PRESTO_UPDATE_KEY_FILE. See docs/UPDATES.md." >&2; exit 1; }
+swift build --package-path Packages/PrestoKit --product UpdateSigner >&2
+SIGNER="$(swift build --package-path Packages/PrestoKit --show-bin-path)/UpdateSigner"
+# To change the key, one version carries the new one and is signed with the previous one, the one installed copies know.
+[[ "$("$SIGNER" public-key "$KEY_FILE")" == "${PRESTO_UPDATE_PREVIOUS_KEY:-$PUBLIC_KEY}" ]] || { echo "✗ The key in $KEY_FILE is not the pair of the one in project.yml: nobody could install this version." >&2; exit 1; }
 
 BUILT=$(Scripts/build.sh Release --publica | tail -1)
 [[ -d "$BUILT" ]] || { echo "La compilación no ha dejado ninguna app" >&2; exit 1; }
@@ -51,6 +65,9 @@ ditto -c -k --norsrc --keepParent "$APP" "$ZIP"
 ditto -x -k "$ZIP" "$STAGE/descomprimida"
 Scripts/comprueba-publicacion.sh "$STAGE/descomprimida/Presto.app"
 
+MANIFEST=$("$SIGNER" sign "$KEY_FILE" "$APP" "$ZIP" CHANGELOG.md "$OUT" "${PRESTO_UPDATE_PREVIOUS_KEY:-}")
+UPDATE_SIGNER="$SIGNER" Scripts/comprueba-publicacion.sh "$STAGE/descomprimida/Presto.app" "$ZIP" "$MANIFEST"
+
 (cd "$OUT" && shasum -a 256 "Presto-$VERSION.zip" > "Presto-$VERSION.zip.sha256")
 echo "Versión:       $VERSION ($(git rev-parse --short HEAD 2>/dev/null || echo 'sin git'))"
 echo "Arquitectura:  $(lipo -archs "$APP/Contents/MacOS/Presto")"
@@ -58,3 +75,5 @@ echo "macOS mínimo:  $(plutil -extract LSMinimumSystemVersion raw "$APP/Content
 echo "Tamaño:        $(( $(stat -f %z "$ZIP") / 1024 )) KB el zip, $(du -sk "$APP" | cut -f1) KB la app"
 echo "SHA-256:       $(cut -d' ' -f1 "$ZIP.sha256")"
 echo "$ZIP"
+echo "$MANIFEST"
+echo "Upload the three files to the release v$VERSION: the zip, its .sha256 and the .update.json. Without the last one, nobody is offered this version."

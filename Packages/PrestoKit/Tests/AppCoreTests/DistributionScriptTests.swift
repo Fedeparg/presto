@@ -108,6 +108,41 @@ struct DistributionScriptTests {
         #expect(run.output.contains("brew install xcodegen"), "\(run.output)")
     }
 
+    /// `release.sh` with a project that has this public key and this private one, or none. It never gets to compile the app.
+    private static func release(publicKey: String, hasPrivateKey: Bool) async throws -> (status: Int32, output: String, calls: String) {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appending(path: "presto-release-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? files.removeItem(at: root) }
+        for folder in ["Scripts", "bin"] { try files.createDirectory(at: root.appending(path: folder), withIntermediateDirectories: true) }
+        try files.copyItem(at: repository.appending(path: "Scripts/release.sh"), to: root.appending(path: "Scripts/release.sh"))
+        try "    MARKETING_VERSION: \"0.1.0\"\n        PrestoUpdateKey: \"\(publicKey)\"\n".write(to: root.appending(path: "project.yml"), atomically: true, encoding: .utf8)
+        // Makes `swift build` give a signer whose private key is always the pair of “good”.
+        for (path, body) in [
+            ("Scripts/build.sh", "echo build.sh >> \"$STUB_LOG\"\nexit 1"),
+            ("bin/swift", "case \"$*\" in *--show-bin-path*) echo \"$HOME/bin\" ;; esac"), ("bin/UpdateSigner", "echo good"),
+        ] {
+            try "#!/bin/sh\n\(body)\n".write(to: root.appending(path: path), atomically: true, encoding: .utf8)
+            try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: root.appending(path: path).path)
+        }
+        let key = root.appending(path: "private.key"), log = root.appending(path: "calls.log")
+        if hasPrivateKey { try Data("made up".utf8).write(to: key) }
+        let environment = ["PATH": root.appending(path: "bin").path + ":/usr/bin:/bin", "HOME": root.path, "STUB_LOG": log.path, "PRESTO_UPDATE_KEY_FILE": key.path]
+        let (status, output) = try await runTool("/bin/zsh", ["-f", root.appending(path: "Scripts/release.sh").path, "0.1.0"], environment: environment)
+        return (status, output, (try? String(contentsOf: log, encoding: .utf8)) ?? "")
+    }
+
+    /// Without its key a version could never be updated. Better not to have it than to find out when it is on other people's Macs.
+    @Test(arguments: [("", true, "NO UPDATE KEY"), ("good", false, "The private key is not at"), ("other", true, "is not the pair")])
+    func aReleaseWithoutItsKeyStopsBeforeCompiling(publicKey: String, hasPrivateKey: Bool, reason: String) async throws {
+        let run = try await Self.release(publicKey: publicKey, hasPrivateKey: hasPrivateKey)
+        #expect(run.status == 1 && run.output.contains(reason), "\(run.output)")
+        #expect(run.calls.isEmpty)
+    }
+
+    @Test func aReleaseWithItsKeyCompiles() async throws {
+        #expect(try await Self.release(publicKey: "good", hasPrivateKey: true).calls == "build.sh\n")
+    }
+
     /// Las líneas de `Makefile` o de `release.sh` que compilan, abren o firman algo que no se puede repartir.
     private static func unfitToHandOut(in script: String) -> [String] {
         script.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { line in
@@ -144,7 +179,7 @@ struct DistributionScriptTests {
 @Suite("Comprobación de la app que se publica", .serialized)
 struct PublicationCheckTests {
     enum Defect: String, CaseIterable, CustomTestStringConvertible {
-        case longName, shortName, personalPath, pathInAResource, noRuntime, debuggable, foreignCode, noLocation, brokenSignature
+        case longName, shortName, personalPath, pathInAResource, noRuntime, debuggable, foreignCode, noLocation, brokenSignature, plainConnections, localServer
 
         var testDescription: String { rawValue }
         /// Lo que tiene que decir el guion.
@@ -159,6 +194,8 @@ struct PublicationCheckTests {
             case .foreignCode: "com.apple.security.cs.allow-dyld-environment-variables com.apple.security.cs.disable-library-validation"
             case .noLocation: "le falta el permiso de la ubicación"
             case .brokenSignature: "la firma no vale"
+            case .plainConnections: "NSAppTransportSecurity"
+            case .localServer: "a server of this Mac"
             }
         }
         var code: String {
@@ -167,6 +204,7 @@ struct PublicationCheckTests {
             // «PRESTO_R», como lo monta Swift: en registros, sin que quede ningún texto.
             case .shortName: "unsigned long long name(void) { return 0x525F4F5453455250ULL; }"
             case .personalPath: #"const char *path = "/Users/alguien/presto/App.swift";"#
+            case .localServer: #"const char *server = "http://127.0.0.1:";"#
             default: ""
             }
         }
@@ -186,7 +224,8 @@ struct PublicationCheckTests {
         defer { try? files.removeItem(at: root) }
         let app = root.appending(path: "Presto.app"), binary = app.appending(path: "Contents/MacOS/Presto"), resources = app.appending(path: "Contents/Resources")
         for folder in [binary.deletingLastPathComponent(), resources] { try files.createDirectory(at: folder, withIntermediateDirectories: true) }
-        let info: [String: Any] = ["CFBundleIdentifier": "app.presto.tests", "CFBundleExecutable": "Presto", "CFBundlePackageType": "APPL"]
+        var info: [String: Any] = ["CFBundleIdentifier": "app.presto.tests", "CFBundleExecutable": "Presto", "CFBundlePackageType": "APPL"]
+        if defect == .plainConnections { info["NSAppTransportSecurity"] = ["NSAllowsLocalNetworking": true] }
         try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(to: app.appending(path: "Contents/Info.plist"))
         let note = resources.appending(path: "nota.txt")
         try Data((defect == .pathInAResource ? "/Users/alguien/presto" : "nada").utf8).write(to: note)

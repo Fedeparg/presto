@@ -446,3 +446,34 @@
 "menu.accountSettings" = "Ajustes de la cuenta…";
 "menu.help" = "Ayuda de Presto";
 "menu.keyboardShortcuts" = "Atajos de teclado";
+
+/* Updates */
+"updates.window" = "Actualización de software";
+"updates.menu" = "Buscar actualizaciones…";
+"updates.checking" = "Buscando actualizaciones…";
+"updates.none" = "Presto está actualizado";
+"updates.installed" = "Tienes Presto %@.";
+"updates.available" = "Presto %@ ya está disponible";
+"updates.available.detail" = "Tienes Presto %1$@. La descarga ocupa %2$@.";
+"updates.notes" = "Novedades";
+"updates.permission" = "Puede que macOS vuelva a pedirte permiso para que la versión nueva use Apple Music. La copia de tu biblioteca y los ajustes se quedan como están.";
+"updates.cutsMusic" = "Hay algo sonando. Si Presto se vuelve a abrir ahora, se parará.";
+"updates.skip" = "Omitir esta versión";
+"updates.whenQuitting" = "Instalar al salir";
+"updates.now" = "Instalar y volver a abrir";
+"updates.preparing" = "Descargando Presto %@…";
+"updates.ready" = "Presto %@ se instalará al salir";
+"updates.ready.detail" = "Hasta entonces puedes seguir usando Presto.";
+"updates.forget" = "No instalar";
+"updates.reopen" = "Volver a abrir ahora";
+"updates.close" = "Cerrar";
+"updates.failed" = "No se ha podido actualizar Presto";
+"updates.failed.installed" = "Presto %@ sigue instalado.";
+"updates.downloadPage" = "Abrir la página de descargas";
+"updates.development" = "Esta versión de desarrollo no se actualiza sola";
+"updates.noKey" = "Esta copia de Presto no puede actualizarse sola";
+"updates.unavailable.detail" = "Las versiones publicadas están en la página de descargas.";
+"updates.opensWindow" = "Abre Actualización de software";
+"settings.updates" = "Actualizaciones";
+"settings.updates.automatic" = "Buscar actualizaciones automáticamente";
+"settings.updates.footer" = "Una vez al día como mucho, Presto pregunta a GitHub si hay una versión nueva. GitHub ve tu dirección IP y que usas Presto, y nada de tu cuenta ni de tu biblioteca. No se descarga ni se instala nada sin preguntarte.";

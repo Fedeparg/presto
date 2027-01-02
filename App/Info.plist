@@ -37,5 +37,7 @@
 	<string>Presto uses your approximate location to show concerts near you in Home, and only if you turn it on in Settings. It is sent only to Apple.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Presto uses your approximate location to show concerts near you in Home, and only if you turn it on in Settings. It is sent only to Apple.</string>
+	<key>PrestoUpdateKey</key>
+	<string></string>
 </dict>
 </plist>

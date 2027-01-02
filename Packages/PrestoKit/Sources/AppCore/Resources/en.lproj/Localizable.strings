@@ -113,3 +113,17 @@
 "count.albums.one" = "%@ album";
 "count.albums.other" = "%@ albums";
 "artist.otherSongs" = "Other Songs";
+
+/* Updates */
+"updates.error.unreachable" = "GitHub couldn’t be reached. Check your internet connection and try again.";
+"updates.error.rateLimited" = "GitHub isn’t accepting more requests from your network for now. Try again in an hour.";
+"updates.error.rateLimited.until" = "GitHub isn’t accepting more requests from your network for now. Try again after %@.";
+"updates.error.server" = "GitHub didn’t respond as expected. Try again later.";
+"updates.error.untrusted" = "The update isn’t signed by the makers of Presto, or it isn’t the one announced, so it was rejected.";
+"updates.error.damaged" = "The download is incomplete or damaged. Try again.";
+"updates.error.needsSystem" = "The new version needs macOS %@ or later.";
+"updates.error.translocated" = "macOS is running Presto from a temporary copy. Quit, move Presto to the Applications folder, open it from there and try again.";
+"updates.error.notWritable" = "Presto isn’t allowed to replace itself in the folder it is in. Download the new version and replace it yourself, or move Presto to another folder.";
+"updates.error.replaced" = "Presto was replaced while it was open. Quit and open it again.";
+"updates.error.noSpace" = "There isn’t enough free space on the disk.";
+"updates.error.generic" = "Something went wrong while preparing the new version. Try again, or download it and replace Presto yourself.";

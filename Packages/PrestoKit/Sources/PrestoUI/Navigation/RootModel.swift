@@ -98,6 +98,8 @@ final class RootModel {
     private static let retainedDistance = 6
     /// Tiempo mínimo entre dos cambios de la barra lateral.
     private static let sidebarWindow = Duration.milliseconds(100)
+    /// New versions of Presto. Nil in the tests and in the interface with fake data.
+    @ObservationIgnored var updates: UpdateModel?
     /// Crear el panel de la cola cuesta más de un fotograma; volver a enseñarlo, no. Se conserva
     /// un rato al cerrarlo, por si se vuelve a abrir, y después se suelta para no ocupar memoria.
     @ObservationIgnored private let queueRetention: Duration
