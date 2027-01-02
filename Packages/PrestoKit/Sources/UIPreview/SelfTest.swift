@@ -33,7 +33,7 @@ enum SelfTest {
     /// Las partes que se pueden probar solas, con `PRESTO_SELFTEST_ONLY`.
     private enum Part: String, CaseIterable {
         case shift, nav, memory, lyrics, lyricsFull = "lyrics-full", motion, motionCount = "motion-count", reposo, fluidez, memoria
-        case sidebar, drag, queueDrag = "queue-drag", video, player, panel, keys, mini, miniRoom = "mini-room", settings, text, pages, artists, front, menubar, menu, firstrun, selection, lists, songs, search, searchCost = "search-cost", info, cards, dragRegion = "drag-region", songPaint = "song-paint", panelPaint = "panel-paint", interlude, lyricsFade = "lyrics-fade", toolbar, panelJump = "panel-jump", nowPlaying = "now-playing"
+        case sidebar, drag, queueDrag = "queue-drag", queueLong = "queue-long", video, player, panel, keys, mini, miniRoom = "mini-room", settings, text, pages, artists, front, menubar, menu, firstrun, selection, lists, songs, search, searchCost = "search-cost", info, cards, dragRegion = "drag-region", songPaint = "song-paint", panelPaint = "panel-paint", interlude, lyricsFade = "lyrics-fade", toolbar, panelJump = "panel-jump", nowPlaying = "now-playing"
 
         /// Las demás empiezan antes de que las carátulas hayan tenido tiempo de cargarse.
         var waitsForArtwork: Bool { ![.shift, .nav, .memory, .lyrics, .lyricsFull, .motion, .motionCount, .reposo, .fluidez, .memoria].contains(self) }
@@ -57,6 +57,7 @@ enum SelfTest {
             if isActive { await SidebarSelfTest.front(source: source) }
         case .drag: await DragSelfTest.run(source: source)
         case .queueDrag: await QueueDragSelfTest.run()
+        case .queueLong: await LongQueueSelfTest.run()
         case .video: await VideoSelfTest.run(source: source, isActive: isActive)
         case .player:
             await PlayerSelfTest.run()
@@ -305,6 +306,7 @@ enum SelfTest {
         await SidebarSelfTest.accessibility(source: source)
         await SettingsSelfTest.run(source: source)
         await QueueDragSelfTest.run()
+        await LongQueueSelfTest.run()
         await MiniPlayerSelfTest.run()
         await FirstRunSelfTest.run(source: source)
         // Al final: cambia de canción y de página, y así no se lo cambia a las partes de arriba.

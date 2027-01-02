@@ -53,8 +53,8 @@ struct QueuePanel: View {
 /// What the list shows.
 private struct ShownQueue: Equatable {
     let queue: QueueDisplay
-    /// `PlayerBarModel.queueArrangement`.
-    let arrangement: Int
+    /// `PlayerBarModel.queueArrangement` and `queueReplacement`.
+    let arrangement: Int, replacement: Int
 }
 
 /// The list, with the rows it had while something is being dragged: see `DragHold`.
@@ -74,7 +74,7 @@ private struct HeldQueueList: View {
     var body: some View {
         // The mini player has no pages: what reaches it comes from the main window.
         let isHeld = (root ?? UIAutomation.root)?.drags.hold.isOn == true
-        let current = ShownQueue(queue: player.queue, arrangement: player.queueArrangement)
+        let current = ShownQueue(queue: player.queue, arrangement: player.queueArrangement, replacement: player.queueReplacement)
         QueueList(
             player: player, shown: isHeld ? held ?? current : current, isVisible: isVisible, isEmptied: isEmptied, root: root, textScale: textScale,
             isShowingHistory: $isShowingHistory
@@ -109,12 +109,36 @@ private struct QueueList: View {
     private struct Filling: Hashable {
         /// La disposición de la cola.
         let arrangement: Int
+        /// Which queue it is, when it is another one.
+        let replacement: Int
         /// El tamaño del texto: las filas que no se ven se quedarían con el alto de antes, y `QueueViewport`, que cuenta con
         /// que miden todas igual, creería que se está mirando el historial.
         let textScale: CGFloat
     }
 
-    private var queue: QueueDisplay { shown.queue }
+    /// How much of a long queue the list has. What comes next goes in first, and then what has been played: both at once make the
+    /// table call itself too. See `QueueDisplay.listLimit`.
+    private enum Reach { case nearby, upcoming, all }
+    @State private var reach: Reach
+
+    private static func start(of queue: QueueDisplay) -> Reach { queue.isLong ? .nearby : .all }
+
+    private var wanted: Filling { Filling(arrangement: shown.arrangement, replacement: shown.replacement, textScale: textScale) }
+
+    /// What the list shows now.
+    private var queue: QueueDisplay {
+        // A list about to be filled again starts from what is near.
+        switch filled != wanted || isEmptied ? .nearby : reach {
+        case .nearby: shown.queue.nearby(isComplete: false)
+        case .upcoming: shown.queue.nearby(isComplete: true)
+        case .all: shown.queue
+        }
+    }
+
+    private struct Contents: Equatable {
+        let queue: QueueDisplay
+        let reach: Reach
+    }
 
     private final class Scroll {
         /// What the list shows now, for what runs later.
@@ -127,6 +151,8 @@ private struct QueueList: View {
         var showsRoom = false
         /// La comprobación de que el último salto ha llegado.
         var settling: Task<Void, Never>?
+        /// The rest of a long queue, on its way into the list.
+        var growth: Task<Void, Never>?
     }
 
     private struct Position: Equatable {
@@ -154,7 +180,22 @@ private struct QueueList: View {
         self.root = root
         _isShowingHistory = isShowingHistory
         self.textScale = textScale
-        _filled = State(initialValue: Filling(arrangement: shown.arrangement, textScale: textScale))
+        _filled = State(initialValue: Filling(arrangement: shown.arrangement, replacement: shown.replacement, textScale: textScale))
+        _reach = State(initialValue: Self.start(of: shown.queue))
+    }
+
+    /// One step per frame, and never before the last one is in the list: SwiftUI would put both in at once, and with several changes
+    /// in the same frame it stops telling about them (`onChange`).
+    private func grow() {
+        scroll.growth?.cancel()
+        scroll.growth = Task {
+            while reach != .all {
+                await withCheckedContinuation { done in AfterCommit.run { done.resume() } }
+                try? await Task.sleep(for: .milliseconds(17))
+                if Task.isCancelled { return }
+                reach = reach == .nearby ? .upcoming : .all
+            }
+        }
     }
 
     private var rowHeight: CGFloat { QueueRow.height(textScale: textScale) }
@@ -173,7 +214,7 @@ private struct QueueList: View {
         // continuación» se vacía y se llena en dos pasos, seguidos y antes de pintar.
         // Poner el número de `queueArrangement` como `id` de la lista o del `ForEach` no vale: con
         // 2.000 entradas da el aviso igual, o deja la app parada.
-        let wanted = Filling(arrangement: shown.arrangement, textScale: textScale)
+        let wanted = wanted, queue = queue
         let isEmptied = isEmptied || filled.textScale != textScale
         let upcoming = filled == wanted && !isEmptied ? [wanted] : []
         let lines = QueueLines(queue)
@@ -265,8 +306,23 @@ private struct QueueList: View {
             .onChange(of: wanted) { _, new in
                 // Con otro tamaño de texto se vacía entera: si no llega a pintarse así, el sistema no avisa de dónde queda el
                 // scroll al llenarla, y se creería que arriba está el historial.
-                if new.textScale == filled.textScale { filled = new } else { AfterCommit.run { filled = new } }
+                func fill() {
+                    reach = Self.start(of: shown.queue)
+                    filled = new
+                    grow()
+                }
+                scroll.growth?.cancel()
+                if new.textScale == filled.textScale { fill() } else { AfterCommit.run { fill() } }
             }
+            .onChange(of: isEmptied, initial: true) {
+                if isEmptied {
+                    scroll.growth?.cancel()
+                    reach = Self.start(of: shown.queue)
+                } else {
+                    grow()
+                }
+            }
+            .onDisappear { scroll.growth?.cancel() }
             .onChange(of: filled) { old, new in
                 // Lo que se estuviera mirando ha cambiado de sitio: se vuelve a lo siguiente.
                 if old.textScale != new.textScale { scroll.isAtNext = true }
@@ -274,7 +330,19 @@ private struct QueueList: View {
                 reader.scrollTo(first.id, anchor: .top)
                 settle(with: reader)
             }
-            .onChange(of: queue) { old, new in
+            .onChange(of: Contents(queue: queue, reach: reach)) { old, new in
+                let hasGrown = old.reach != new.reach, (old, new) = (old.queue, new.queue)
+                // The rest of a long queue has gone in, out of sight: what there was stays where it was.
+                if hasGrown {
+                    guard old != new else { return }
+                    if scroll.isAtNext {
+                        scrollToNext(with: reader)
+                        settle(with: reader)
+                    } else if let entry = scroll.viewport.anchor(from: old, to: new) {
+                        reader.scrollTo(entry, anchor: .top)
+                    }
+                    return updateHeader()
+                }
                 // Al acabarse lo pendiente y al volver a haberlo, lo siguiente cambia de sitio en la lista.
                 let runsOut = !new.history.isEmpty && old.upcoming.isEmpty != new.upcoming.isEmpty
                 if scroll.isAtNext, bottomRoom > playerClearance || runsOut {
