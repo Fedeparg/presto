@@ -14,6 +14,7 @@ import Testing
 /// the catalog does not know.
 private let album = Route.album(id: "l.1", library: true)
 private let request = "/v1/catalog/es/albums/900/tracks"
+private let key = PopularityFeed.cacheKey("900", storefront: "es")
 
 private func answer() -> StubServer.Reply {
     func song(_ id: String, _ popularity: Double) -> [String: Any] { ["id": id, "type": "songs", "attributes": ["name": "x"], "meta": ["popularity": popularity]] }
@@ -68,7 +69,7 @@ private final class App {
         await drain()
     }
 
-    func isSaved() async -> Bool { await eventually { [store] in (try? store.responses.response(forKey: PopularityFeed.cacheKey("900"))) != nil } }
+    func isSaved() async -> Bool { await eventually { [store] in (try? store.responses.response(forKey: key)) != nil } }
 }
 
 private func song(_ id: String, _ catalogID: String?, number: Int) -> LibrarySongRecord {
@@ -126,7 +127,7 @@ struct PopularityFeedTests {
 
     @Test func afterAWeekItIsAskedAgainAndTheOldOnesStayMeanwhile() async throws {
         let store = LocalStore.inMemory()
-        try await store.responses.store(Data(#"["92"]"#.utf8), forKey: PopularityFeed.cacheKey("900"), fetchedAt: Date(timeIntervalSinceNow: -8 * 86400))
+        try await store.responses.store(Data(#"["92"]"#.utf8), forKey: key, fetchedAt: Date(timeIntervalSinceNow: -8 * 86400))
         let gate = Gate()
         let app = try await App(store: store) { _ in var reply = answer(); reply.gate = gate; return reply }
         app.open()
@@ -145,7 +146,7 @@ struct PopularityFeedTests {
         await drain()
         #expect(app.asked == 1 && app.dots.isEmpty && app.rows.count == 4)
         #expect(app.pages.cachedState(for: album)?.errorMessage == nil, "it is not worth a notice")
-        #expect(try app.store.responses.response(forKey: PopularityFeed.cacheKey("900")) == nil)
+        #expect(try app.store.responses.response(forKey: key) == nil)
     }
 
     @Test func anAnswerWithAnErrorIsNotRepeatedEither() async throws {
@@ -227,7 +228,7 @@ struct PopularityFeedTests {
         #expect(await app.isSaved())
         await app.leave()
         await app.service.willForgetAccount?(change)
-        #expect(try app.store.responses.response(forKey: PopularityFeed.cacheKey("900")) == nil)
+        #expect(try app.store.responses.response(forKey: key) == nil)
     }
 
     /// The library of the earlier account is still there for a moment.
@@ -238,7 +239,16 @@ struct PopularityFeedTests {
         #expect(await app.isSaved())
         await app.leave()
         await app.service.didForgetAccount?(.another)
-        #expect(try app.store.responses.response(forKey: PopularityFeed.cacheKey("900")) == nil)
+        #expect(try app.store.responses.response(forKey: key) == nil)
+    }
+
+    /// Not in the catalog of the earlier country, for example: that says nothing of this one.
+    @Test func inAnotherCountryTheyAreAskedAgain() async throws {
+        let store = LocalStore.inMemory()
+        try await store.responses.store(Data("[]".utf8), forKey: PopularityFeed.cacheKey("900", storefront: "pt"))
+        let app = try await App(store: store) { _ in answer() }
+        app.open()
+        #expect(await eventuallyOnMain { app.dots == ["i.1", "i.3"] })
     }
 
     @Test func closingTheSessionForgetsThem() async throws {
@@ -248,7 +258,7 @@ struct PopularityFeedTests {
         await app.service.willForgetAccount?(.closed)
         await app.service.didForgetAccount?(.closed)
         #expect(app.pages.favorites?.isPopular(track: "i.1") == false)
-        #expect(try app.store.responses.response(forKey: PopularityFeed.cacheKey("900")) == nil)
+        #expect(try app.store.responses.response(forKey: key) == nil)
     }
 
     @Test func whatWasAskedBeforeClosingTheSessionIsNotKept() async throws {
@@ -263,6 +273,6 @@ struct PopularityFeedTests {
         #expect(await eventuallyOnMain { app.stub.hasSettled(request) })
         await drain()
         #expect(app.pages.favorites?.isPopular(track: "i.1") == false)
-        #expect(try app.store.responses.response(forKey: PopularityFeed.cacheKey("900")) == nil)
+        #expect(try app.store.responses.response(forKey: key) == nil)
     }
 }

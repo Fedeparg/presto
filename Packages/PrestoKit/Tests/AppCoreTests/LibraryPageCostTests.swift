@@ -47,7 +47,7 @@ import Testing
             for kind in LibraryKind.allCases { try transaction.updateSyncState(kind) { $0.isComplete = true } }
         }
         if isKnown {
-            for album in 0..<count { try await store.responses.store(Data(#"["8\(album * Self.perAlbum)","8\(album * Self.perAlbum + 3)"]"#.utf8), forKey: PopularityFeed.cacheKey("9\(album)")) }
+            for album in 0..<count { try await store.responses.store(Data(#"["8\(album * Self.perAlbum)","8\(album * Self.perAlbum + 3)"]"#.utf8), forKey: PopularityFeed.cacheKey("9\(album)", storefront: testContext.storefront)) }
         }
         let access = makeAccess(StubServer { _, _ in .offline }, store: store)
         let pages = LivePageSource(access: access, cache: store.responses, library: makeLibrary(store, access: access)), clock = ContinuousClock()

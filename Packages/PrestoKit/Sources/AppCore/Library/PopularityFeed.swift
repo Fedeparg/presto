@@ -28,11 +28,29 @@ final class PopularityFeed {
 
     /// Among the account's things, although it is the same for everyone: which albums there are says what is in the library.
     nonisolated static let keyPrefix = RawRequest.personalCatalogPrefix + "popular/"
-    nonisolated static func cacheKey(_ id: String) -> String { keyPrefix + id }
+    /// What is popular, and which albums there are, changes from one country to another.
+    nonisolated static func cacheKey(_ id: String, storefront: String) -> String { "\(keyPrefix)\(storefront)/\(id)" }
+
+    /// Reads what is kept of an album, together with its page: in any thread.
+    struct Reader: Sendable {
+        let cache: ResponseCache
+        /// `nil` if it is not known yet: then nothing that is kept can be trusted.
+        let storefront: String?
+
+        /// `nil` if the catalog does not have the album or any of its songs.
+        func read(_ tracks: [TrackRow], of catalogID: String, in store: LibraryStore) -> Album? {
+            guard let songs = try? store.catalogIDs(ofSongs: Set(tracks.map(\.id))), !songs.isEmpty else { return nil }
+            let response = storefront.flatMap { try? cache.response(forKey: cacheKey(catalogID, storefront: $0)) }
+            let saved = response.flatMap { response in (try? JSONDecoder().decode(Set<String>.self, from: response.body)).map { Saved(songs: $0, age: response.age) } }
+            return Album(id: catalogID, rows: Dictionary(grouping: songs.keys) { songs[$0] ?? "" }, saved: saved)
+        }
+    }
+
+    var reader: Reader { Reader(cache: cache, storefront: access.context?.storefront) }
 
     private let marks: FavoriteMarks
     private let access: APIAccess
-    nonisolated let cache: ResponseCache
+    private let cache: ResponseCache
     /// What is popular within an album changes slowly.
     private let lifetime: Duration
     /// How long to wait before asking again after a failure.
@@ -50,14 +68,6 @@ final class PopularityFeed {
         (self.marks, self.access, self.cache, self.lifetime, self.retryDelay) = (marks, access, cache, lifetime, retryDelay)
     }
 
-    /// Reads what is kept of an album, together with its page. `nil` if the catalog does not have it or any of its songs.
-    nonisolated func read(_ tracks: [TrackRow], of catalogID: String, in store: LibraryStore) -> Album? {
-        guard let songs = try? store.catalogIDs(ofSongs: Set(tracks.map(\.id))), !songs.isEmpty else { return nil }
-        let response = try? cache.response(forKey: Self.cacheKey(catalogID))
-        let saved = response.flatMap { response in (try? JSONDecoder().decode(Set<String>.self, from: response.body)).map { Saved(songs: $0, age: response.age) } }
-        return Album(id: catalogID, rows: Dictionary(grouping: songs.keys) { songs[$0] ?? "" }, saved: saved)
-    }
-
     /// The page is going to be shown, or has been read again: what is known is there from the first frame.
     func prepare(_ album: Album) {
         if asked[album.id] != nil { asked[album.id] = album }
@@ -73,16 +83,17 @@ final class PopularityFeed {
         asked[album.id] = album
         tasks[album.id] = Task { [weak self, access, cache] in
             let ticket = cache.ticket()
-            let songs = await Self.ask(album.id, access)
+            let ready = try? await access.ready()
+            let songs = if let ready { await Self.ask(album.id, ready.client) } else { nil as Set<String>? }
             // Another account or another country: `reset` has already forgotten this request.
             guard !Task.isCancelled, let self else { return }
             let album = asked.removeValue(forKey: album.id) ?? album
             tasks[album.id] = nil
             fresh[album.id] = .now + (songs == nil ? retryDelay : lifetime)
-            guard let songs else { return }
+            guard let ready, let songs else { return }
             known[album.id] = songs
             paint(album, songs)
-            if let body = try? JSONEncoder().encode(songs.sorted()) { try? await cache.store(body, forKey: Self.cacheKey(album.id), ticket: ticket) }
+            if let body = try? JSONEncoder().encode(songs.sorted()) { try? await cache.store(body, forKey: Self.cacheKey(album.id, storefront: ready.context.storefront), ticket: ticket) }
         }
     }
 
@@ -98,10 +109,10 @@ final class PopularityFeed {
 
     /// `nil` if it could not be known. It is not worth telling anyone: they are only the dots.
     @concurrent
-    private nonisolated static func ask(_ id: String, _ access: APIAccess) async -> Set<String>? {
+    private nonisolated static func ask(_ id: String, _ client: MusicAPIClient) async -> Set<String>? {
         let interval = Metrics.begin("popularity.fetch")
         do {
-            let tracks = try await access.ready().client.fetch(.catalogAlbumPopularity(id: id)).data
+            let tracks = try await client.fetch(.catalogAlbumPopularity(id: id)).data
             let songs = Set(tracks.filter { DisplayMapper.isPopular($0.popularity) }.map(\.id))
             interval.end("\(songs.count) of \(tracks.count)")
             return songs
