@@ -47,6 +47,8 @@ private struct StarToggleStyle: ToggleStyle {
 /// Es una vista aparte para que un cambio de favorita no repinte la fila. No sabe si la fila está elegida,
 /// que solo cambia su color: lo mira la estrella, si la hay (`isRowSelected`). Así elegir miles no rehace esta
 /// vista en cada fila que se ve.
+///
+/// Where there is no star, a popular song of an album shows its dot here.
 struct TrackFavoriteStar: View {
     let track: TrackRow
     let index: Int
@@ -74,6 +76,10 @@ struct TrackFavoriteStar: View {
                 }
                 .font(.caption.scaled(by: TrackColumns.starScale(textScale)))
                 .modifier(RowStarColor(isFavorite: isFavorite))
+            } else if track.isPopular {
+                // It shares the star's place, and the star wins, as in Apple Music.
+                let side = TrackColumns.popular * TrackColumns.starScale(textScale)
+                Circle().fill(RowInk.detail).frame(width: side, height: side).opacity(track.isPlayable ? 1 : 0.4)
             }
         }
         // Ocupa lo de siempre, pero se puede pulsar en los 20 puntos que Apple da como mínimo.

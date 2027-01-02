@@ -76,6 +76,7 @@
 "status.showingSaved" = "Couldn’t update. Showing saved content.";
 "status.empty" = "Nothing Here Yet";
 "status.explicit" = "Explicit";
+"status.popular" = "Popular";
 "status.playbackPosition" = "Playback Position";
 "status.playing" = "Playing";
 "status.paused" = "Paused";

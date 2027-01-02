@@ -309,6 +309,9 @@ public struct Song: Decodable, Sendable, Hashable, Identifiable {
     public let hasLyrics: Bool?
     public let isrc: String?
     public let url: String?
+    /// How much it is played next to the rest of its album, from 0 to 1. Only comes with the songs of an album, and only
+    /// if the request asks for it.
+    public let popularity: Double?
     public let albums: Page<Album>?
     public let artists: Page<Artist>?
     public let catalog: Page<Song>?
@@ -336,6 +339,7 @@ public struct Song: Decodable, Sendable, Hashable, Identifiable {
         hasLyrics = attributes("hasLyrics")
         isrc = attributes.text("isrc")
         url = attributes.text("url")
+        popularity = resource.meta("popularity")
         albums = resource.relationships("albums")
         artists = resource.relationships("artists")
         catalog = resource.relationships("catalog")
@@ -636,6 +640,9 @@ public struct MusicVideo: Decodable, Sendable, Hashable, Identifiable {
     public let dateAdded: String?
     public let genreNames: [String]
     public let url: String?
+    /// Like `Song.popularity`: how much it is played next to the rest of its album, from 0 to 1. Only comes with the songs of an album, and only
+    /// if the request asks for it.
+    public let popularity: Double?
     public let albums: Page<Album>?
     public let artists: Page<Artist>?
     /// El mismo vídeo en el catálogo, con su carátula apaisada.
@@ -660,6 +667,7 @@ public struct MusicVideo: Decodable, Sendable, Hashable, Identifiable {
         dateAdded = attributes.text("dateAdded")
         genreNames = attributes("genreNames") ?? []
         url = attributes.text("url")
+        popularity = resource.meta("popularity")
         albums = resource.relationships("albums")
         artists = resource.relationships("artists")
         catalog = resource.relationships("catalog")

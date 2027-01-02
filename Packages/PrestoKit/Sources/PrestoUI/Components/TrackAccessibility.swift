@@ -12,6 +12,7 @@ enum TrackSpeech {
         var parts: [String] = []
         if let duration = track.durationMs { parts.append(spoken(milliseconds: duration)) }
         if track.isExplicit { parts.append(L10n.explicit.text) }
+        if track.isPopular { parts.append(L10n.isPopular.text) }
         if track.isFavorite { parts.append(L10n.isFavorite.text) }
         if track.isSuggestedLess { parts.append(L10n.isSuggestedLess.text) }
         if let mark = track.mark { parts.append((mark == .paused ? L10n.paused : mark == .loading ? .loading : .playing).text) }
@@ -36,11 +37,11 @@ enum TrackSpeech {
 struct TrackSpeechFormat: FormatStyle {
     struct Input: Hashable {
         var durationMs: Int?
-        var isExplicit, isPlayable, isFavorite, isSuggestedLess: Bool
+        var isExplicit, isPopular, isPlayable, isFavorite, isSuggestedLess: Bool
         var mark: TrackMark?
 
         init(_ track: TrackRow, isFavorite: Bool, isSuggestedLess: Bool = false, mark: TrackMark?) {
-            (durationMs, isExplicit, isPlayable) = (track.durationMs, track.isExplicit, track.isPlayable)
+            (durationMs, isExplicit, isPopular, isPlayable) = (track.durationMs, track.isExplicit, track.isPopular, track.isPlayable)
             (self.isFavorite, self.isSuggestedLess, self.mark) = (isFavorite, isSuggestedLess, mark)
         }
     }

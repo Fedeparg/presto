@@ -199,8 +199,10 @@ public struct TrackRow: Identifiable, Hashable, Sendable {
     public var place: AlbumPlace?
     /// Solo en las de la biblioteca.
     public var genre: String?
+    /// One of the most played of its album. Only known in the page of a catalog album.
+    public var isPopular: Bool
 
-    public init(id: String, number: Int? = nil, title: String, artist: String, album: String? = nil, durationMs: Int? = nil, artwork: ArtworkSpec? = nil, isExplicit: Bool = false, isPlayable: Bool = true, albumRoute: Route? = nil, artists: [ArtistLink] = [], isVideo: Bool = false, hasLyrics: Bool? = nil, place: AlbumPlace? = nil, genre: String? = nil) {
+    public init(id: String, number: Int? = nil, title: String, artist: String, album: String? = nil, durationMs: Int? = nil, artwork: ArtworkSpec? = nil, isExplicit: Bool = false, isPlayable: Bool = true, albumRoute: Route? = nil, artists: [ArtistLink] = [], isVideo: Bool = false, hasLyrics: Bool? = nil, place: AlbumPlace? = nil, genre: String? = nil, isPopular: Bool = false) {
         self.id = id
         self.number = number
         self.title = title
@@ -216,6 +218,7 @@ public struct TrackRow: Identifiable, Hashable, Sendable {
         self.hasLyrics = hasLyrics
         self.place = place
         self.genre = genre
+        self.isPopular = isPopular
     }
 }
 

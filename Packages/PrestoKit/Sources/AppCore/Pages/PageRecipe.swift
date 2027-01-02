@@ -131,6 +131,8 @@ struct ListRecipe<Element: Decodable & Sendable, Output: Sendable>: PageRecipe {
 /// «Ver todo» de Inicio, donde lo que se pagina es su contenido.
 struct CollectionRecipe<Head: Decodable & Sendable>: PageRecipe {
     let head: APIRequest<Page<Head>>
+    /// The request that was made before in its place.
+    var formerHead: APIRequest<Page<Head>>?
     var maximumTracks = 5000
     /// Elementos por página a partir de la segunda. Sin él decide Apple.
     var pageSize: Int?
@@ -145,6 +147,10 @@ struct CollectionRecipe<Head: Decodable & Sendable>: PageRecipe {
         var pages: [Page<Resource>] = []
         /// `requests[i]` es la petición que trajo `pages[i + 1]`.
         var requests: [APIRequest<Page<Resource>>] = []
+    }
+
+    var former: Self? {
+        formerHead.map { CollectionRecipe(head: $0, maximumTracks: maximumTracks, pageSize: pageSize, freshness: freshness, embeddedTracks: embeddedTracks, render: render) }
     }
 
     func start() -> Progress { Progress() }

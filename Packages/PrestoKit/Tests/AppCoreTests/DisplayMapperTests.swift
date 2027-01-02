@@ -59,6 +59,16 @@ import Testing
         #expect(DisplayMapper.grid([folder, unknown, reference], title: "T") == .grid(title: "T", []))
     }
 
+    /// Apple's web player marks what is above 0.7, not what is exactly 0.7.
+    @Test(arguments: [(nil, false), (0, false), (0.69, false), (0.7, false), (0.701, true), (1, true)] as [(Double?, Bool)])
+    func aSongIsPopularAboveTheThreshold(popularity: Double?, isPopular: Bool) throws {
+        for var resource in [Sample.song("1", library: false), ["id": "2", "type": "music-videos", "attributes": ["name": "Vídeo", "artistName": "Ana"]]] {
+            if let popularity { resource["meta"] = ["popularity": popularity] }
+            let row = DisplayMapper.track(try Sample.decode(Resource.self, resource), showsArtwork: false, showsNumber: true)
+            #expect(row?.isPopular == isPopular)
+        }
+    }
+
     @Test func trackRowReflectsPlayabilityAndOptions() throws {
         let song = try Sample.decode(Resource.self, Sample.song("i.1", name: "Tema", number: 7, explicit: true))
         let unplayable = try Sample.decode(Resource.self, Sample.song("i.2", playable: false))

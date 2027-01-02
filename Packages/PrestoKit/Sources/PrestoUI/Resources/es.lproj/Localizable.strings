@@ -76,6 +76,7 @@
 "status.showingSaved" = "No se ha podido actualizar. Se muestra el contenido guardado.";
 "status.empty" = "Aquí todavía no hay nada";
 "status.explicit" = "Contenido explícito";
+"status.popular" = "Popular";
 "status.playbackPosition" = "Posición de reproducción";
 "status.playing" = "Reproduciendo";
 "status.paused" = "En pausa";

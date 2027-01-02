@@ -81,7 +81,9 @@ enum PreviewData {
             // De una de cada siete no se sabe hasta que se pregunta (ver `PreviewSource.findLinks`).
             albumRoute: index % 7 == 3 && album == nil ? nil : .album(id: album ?? "\(index / 9)", library: false),
             artists: index % 7 == 3 && album == nil ? [] : (artists ?? [index]).map { ArtistLink(name: self.artist($0), route: .artist(id: "\($0)", library: false)) },
-            genre: index % 23 == 5 ? nil : genres[index / 9 % genres.count]
+            genre: index % 23 == 5 ? nil : genres[index / 9 % genres.count],
+            // Only in an album, as Apple sends it.
+            isPopular: number != nil && !hasArtwork && index % 14 % 5 == 2
         )
     }
 

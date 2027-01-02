@@ -39,7 +39,8 @@ enum Showcase {
         return TrackRow(
             id: "track-\(serial)", number: inAlbum ? number : nil, title: songTitle(album: index, number: number), artist: album.artistName, album: album.title,
             durationMs: 152_000 + (serial * 37_123) % 128_000, artwork: inAlbum ? nil : GeneratedArtwork.spec(.cover(index)), isExplicit: serial % 11 == 4,
-            albumRoute: .album(id: "\(index)", library: false), artists: [ArtistLink(name: album.artistName, route: .artist(id: "\(album.artist)", library: false))]
+            albumRoute: .album(id: "\(index)", library: false), artists: [ArtistLink(name: album.artistName, route: .artist(id: "\(album.artist)", library: false))],
+            isPopular: inAlbum && number % 5 == 2
         )
     }
 

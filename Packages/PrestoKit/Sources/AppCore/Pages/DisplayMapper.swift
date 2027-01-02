@@ -82,14 +82,19 @@ enum DisplayMapper {
         station.stationProviderName ?? plainText(station.editorialNotes.flatMap { $0.tagline ?? $0.short })
     }
 
+    /// Songs above this carry the mark. It is the limit, and the strict comparison, of Apple's own web player.
+    static let popularityThreshold = 0.7
+
+    static func isPopular(_ popularity: Double?) -> Bool { popularity.map { $0 > popularityThreshold } ?? false }
+
     /// Fila de canción. `showsArtwork` es `false` dentro de un álbum, donde todas comparten carátula.
     static func track(_ resource: Resource, showsArtwork: Bool, showsNumber: Bool) -> TrackRow? {
         switch resource {
         case .song(let song):
             guard !song.isReference else { return nil }
-            return TrackRow(id: song.id, number: showsNumber ? song.trackNumber : nil, title: song.name, artist: song.artistName, album: song.albumName, durationMs: song.durationInMillis, artwork: showsArtwork ? artwork(song.artwork) : nil, isExplicit: song.contentRating == .explicit, isPlayable: song.playParams != nil, albumRoute: albumRoute(of: song), artists: links(song.artists), hasLyrics: song.hasLyrics, place: AlbumPlace(disc: song.discNumber, track: song.trackNumber))
+            return TrackRow(id: song.id, number: showsNumber ? song.trackNumber : nil, title: song.name, artist: song.artistName, album: song.albumName, durationMs: song.durationInMillis, artwork: showsArtwork ? artwork(song.artwork) : nil, isExplicit: song.contentRating == .explicit, isPlayable: song.playParams != nil, albumRoute: albumRoute(of: song), artists: links(song.artists), hasLyrics: song.hasLyrics, place: AlbumPlace(disc: song.discNumber, track: song.trackNumber), isPopular: isPopular(song.popularity))
         case .musicVideo(let video):
-            return TrackRow(id: video.id, number: showsNumber ? video.trackNumber : nil, title: video.name, artist: video.artistName, album: video.albumName, durationMs: video.durationInMillis, artwork: showsArtwork ? artwork(video.artwork) : nil, isExplicit: video.contentRating == .explicit, isPlayable: playable(video) != nil, artists: links(video.artists), isVideo: true, place: AlbumPlace(disc: video.discNumber, track: video.trackNumber))
+            return TrackRow(id: video.id, number: showsNumber ? video.trackNumber : nil, title: video.name, artist: video.artistName, album: video.albumName, durationMs: video.durationInMillis, artwork: showsArtwork ? artwork(video.artwork) : nil, isExplicit: video.contentRating == .explicit, isPlayable: playable(video) != nil, artists: links(video.artists), isVideo: true, place: AlbumPlace(disc: video.discNumber, track: video.trackNumber), isPopular: isPopular(video.popularity))
         default:
             return nil
         }

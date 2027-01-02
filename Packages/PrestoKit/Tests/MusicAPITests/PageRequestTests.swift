@@ -172,6 +172,7 @@ import Testing
         #expect(album.path == "/v1/catalog/{storefront}/albums/1")
         #expect(parts(album).own == [
             "platform": "web", "omit[resource]": "autos", "include": "artists,tracks", "include[songs]": "artists", "include[music-videos]": "artists",
+            "meta[albums:tracks]": "popularity",
             "views": "appears-on,more-by-artist,other-versions,related-videos,you-might-also-like",
         ])
         // Recortar los álbumes quitaría al principal la fecha, el sello y el copyright.
@@ -188,6 +189,21 @@ import Testing
         #expect(playlist["fields[playlists]"]?.contains("trackCount") == true)
         #expect(APIRequest.catalogAlbumView(id: "1", view: ViewName.moreByArtist).path == "/v1/catalog/{storefront}/albums/1/view/more-by-artist")
         #expect(APIRequest.catalogPlaylistView(id: "pl.1", view: ViewName.featuredArtists).path == "/v1/catalog/{storefront}/playlists/pl.1/view/featured-artists")
+    }
+
+    /// What was saved before popularity was asked for is found with the same key as then.
+    @Test func theFormerAlbumPageOnlyLacksPopularity() {
+        let now = APIRequest.catalogAlbumPage(id: "1"), former = APIRequest.catalogAlbumPage(id: "1", popularity: false)
+        #expect(former == now.setting("meta[albums:tracks]", to: nil) && former != now)
+        #expect(!former.cacheKey.contains("meta"))
+    }
+
+    /// The songs that do not fit in the album's answer carry it only if it is asked for again.
+    @Test func theRestOfALongAlbumAlsoAsksForPopularity() throws {
+        let page = Page<Resource>(data: [], next: "/v1/catalog/es/albums/1/tracks?offset=300")
+        let next = try #require(APIRequest.catalogAlbumPage(id: "1").next(within: page))
+        #expect(next["meta[albums:tracks]"] == "popularity")
+        #expect(APIRequest.catalogAlbumPage(id: "1", popularity: false).next(within: page)?["meta[albums:tracks]"] == nil)
     }
 
     /// Las peticiones de antes conservan su clave: lo guardado en caché sigue valiendo.
