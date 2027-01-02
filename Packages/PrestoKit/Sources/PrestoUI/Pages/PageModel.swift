@@ -52,6 +52,8 @@ final class PageModel {
     /// Posiciones de scroll. No se observan: solo se leen al volver a crear la vista.
     @ObservationIgnored var scrollOffset: CGFloat = 0
     @ObservationIgnored var shelfOffsets: [String: CGFloat] = [:]
+    /// Goes up when it has to be seen from the beginning again without being built again.
+    private(set) var rewinds = 0
 
     @ObservationIgnored private let source: any PageSource
     @ObservationIgnored let memory: ListSortMemory
@@ -127,6 +129,15 @@ final class PageModel {
         paint?.end("abandoned", label: paintLabel("abandoned"))
         paint = nil
         if state.content != nil { origin = .retained }
+    }
+
+    /// Leaves it as if it had just been opened. `false` if it has more to forget than where its shelves were.
+    func startOver() -> Bool {
+        guard route != .search, case .shelves = shown else { return false }
+        scrollOffset = 0
+        shelfOffsets = [:]
+        rewinds += 1
+        return true
     }
 
     /// Vuelve a pedirla, por reciente que sea lo que hay. Lo que se ve sigue ahí hasta que llegue lo nuevo.

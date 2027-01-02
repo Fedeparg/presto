@@ -4,6 +4,8 @@ import SwiftUI
 struct PageScrollView<Content: View>: View {
     /// Dónde se guarda por dónde va. No se observa: solo se lee al volver a crear la vista.
     let offset: Binding<CGFloat>
+    /// When it changes, the page goes back to the top.
+    let rewinds: Int
     let content: Content
 
     @State private var position: ScrollPosition
@@ -11,11 +13,12 @@ struct PageScrollView<Content: View>: View {
     @PlayerClearance private var playerClearance
 
     init(page: PageModel, @ViewBuilder content: () -> Content) {
-        self.init(offset: Binding { page.scrollOffset } set: { page.scrollOffset = $0 }, content: content)
+        self.init(offset: Binding { page.scrollOffset } set: { page.scrollOffset = $0 }, rewinds: page.rewinds, content: content)
     }
 
-    init(offset: Binding<CGFloat>, @ViewBuilder content: () -> Content) {
+    init(offset: Binding<CGFloat>, rewinds: Int = 0, @ViewBuilder content: () -> Content) {
         self.offset = offset
+        self.rewinds = rewinds
         self.content = content()
         let start = offset.wrappedValue
         _position = State(initialValue: start > 0 ? ScrollPosition(y: start) : ScrollPosition())
@@ -29,6 +32,7 @@ struct PageScrollView<Content: View>: View {
         .contentMargins(.bottom, playerClearance, for: .scrollContent)
         .scrollEdgeEffectStyle(.soft, for: .top)
         .scrollPosition($position)
+        .onChange(of: rewinds) { position.scrollTo(edge: .top) }
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, new in
             // Las primeras medidas llegan antes de recuperar la posición y la pisarían.
             if isTracking { offset.wrappedValue = max(0, new) }

@@ -48,6 +48,10 @@ struct HorizontalScroller<Content: View>: View {
         ScrollView(.horizontal) { content.padding(.vertical, overhang) }
             .scrollIndicators(.never)
             .scrollPosition($position)
+            .onChange(of: page.rewinds) {
+                pending = nil
+                position.scrollTo(edge: .leading)
+            }
             .scrollTargetBehavior(StepSnapping(step: snaps ? step : nil))
             .frame(height: height + 2 * overhang)
             .onScrollGeometryChange(for: CGFloat.self) { $0.scrolledX } action: { _, offset in

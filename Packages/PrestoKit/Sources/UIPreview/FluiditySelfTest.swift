@@ -303,9 +303,11 @@ enum FluiditySelfTest {
         var times: [String: [Double]] = [:]
         func go(_ name: String, _ action: () -> Void) async {
             let mark = SelfTest.metricsMark
+            BodyCount.reset()
             action()
             await SelfTest.pause(1500)
             if let paint = Metrics.recent.last(where: { $0.id > mark && $0.name == "page.paint" && !$0.detail.hasSuffix("abandoned") }) { times[name, default: []].append(paint.milliseconds) }
+            if times[name]?.count == 2 { print("  bodies \(name): \(BodyCount.counts.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))") }
         }
         let isNew = parts.contains("nuevas")
         if !isNew { for route in [Route.album(id: "40", library: false), .playlist(id: "41", library: false), .artist(id: "42", library: false)] { await fresh(route) } }

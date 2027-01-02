@@ -51,6 +51,12 @@ public final class NavigationModel {
         return true
     }
 
+    /// Forgets everything opened from the section and stays on its first page, which is still the same visit.
+    func returnToSection() {
+        index = 0
+        entries = [entries[0]]
+    }
+
     /// Olvida el historial y empieza en esa sección, aunque ya se estuviera en ella: es una visita nueva.
     public func restart(section route: Route) {
         begin(in: route)
