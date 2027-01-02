@@ -17,6 +17,7 @@ struct SongsPage: View {
     @Environment(\.textScale) private var textScale
     @Environment(\.accessibilityVoiceOverEnabled) private var usesVoiceOver
     @Environment(\.accessibilitySwitchControlEnabled) private var usesSwitchControl
+    @Environment(\.offersEveryMenuAction) private var offersAll
     @PlayerClearance private var playerClearance
     @State private var place: SongPlace
     @State private var position: ScrollPosition
@@ -73,10 +74,10 @@ struct SongsPage: View {
     }
 
     @ViewBuilder private func rows(_ columns: SongColumns) -> some View {
-        if usesVoiceOver || usesSwitchControl {
+        if usesVoiceOver || usesSwitchControl || offersAll {
             // VoiceOver avanza de un elemento al siguiente, y lo que no está puesto no existe para él: la perezosa va poniendo más.
             LazyVStack(spacing: 0) {
-                ForEach(0..<SongBlock.count(tracks.count), id: \.self) { SongBlock(slot: SongSlot(block: $0), tracks: tracks, columns: columns, page: page, root: root, place: place) }
+                ForEach(0..<SongBlock.count(tracks.count), id: \.self) { SongBlock(slot: SongSlot(block: $0), tracks: tracks, columns: columns, page: page, root: root, place: place, hasMenus: true) }
             }
         } else {
             SongPool(tracks: tracks, columns: columns, page: page, root: root, place: place)
@@ -342,6 +343,8 @@ struct SongBlock: View {
     let page: PageModel
     let root: RootModel
     let place: SongPlace
+    /// VoiceOver can open the menu of each row. Only with it on: one per row is 4 % more work on entering Songs.
+    var hasMenus = false
 
     @State private var voice = SongVoices.Ticket()
 
@@ -375,7 +378,7 @@ struct SongBlock: View {
                 if voice.block == slot.block {
                     VStack(spacing: 0) {
                         ForEach(tracks.indices, id: \.self) { index in
-                            SongVoice(track: tracks[index], row: first + index, plays: looks[index].plays, page: page).equatable()
+                            SongVoice(track: tracks[index], row: first + index, plays: looks[index].plays, page: page, root: root, hasMenu: hasMenus).equatable()
                                 .environment(\.isRowSelected, looks[index].isSelected)
                         }
                     }
@@ -690,14 +693,23 @@ private struct SongVoice: View, Equatable {
     let row: Int
     let plays: Int?
     let page: PageModel
+    let root: RootModel
+    let hasMenu: Bool
 
     nonisolated static func == (a: SongVoice, b: SongVoice) -> Bool { a.row == b.row && a.plays == b.plays && a.page === b.page && a.track == b.track }
 
     var body: some View {
         let _ = BodyCount.add("SongVoice")
-        Color.clear
+        let element = Color.clear
             .modifier(TrackAccessibility(track: track, route: page.route) { page.click(row, .toggle) })
             .modifier(SongDetails(track: track, plays: plays))
+        // The menu the mouse opens is on the layer above, which VoiceOver does not see. Put before the element is made, this one
+        // would not be the element's.
+        if hasMenu {
+            element.contextMenu { TrackMenu(track: track, index: row, page: page, root: root) }
+        } else {
+            element
+        }
     }
 }
 

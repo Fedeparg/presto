@@ -147,11 +147,24 @@ struct SongsPageTests {
         #expect(row.frame.height == SongColumns.rowHeight(1))
         #expect(row.perform(L10n.selectionAdd.text))
         #expect(page.selection.rows == [3])
+        // The header starts as plain titles.
+        #expect(await mounted.until { mounted.element("\(L10n.sortBy.text) \(L10n.columnArtist.text)") != nil })
         let artist = try #require(mounted.element("\(L10n.sortBy.text) \(L10n.columnArtist.text)"))
         artist.press()
         #expect(await mounted.until { page.request.sort == ListSort(.artist) })
         mounted.element("\(L10n.sortBy.text) \(L10n.columnArtist.text)")?.press()
         #expect(await mounted.until { page.request.sort == ListSort(.artist, reversed: true) })
+    }
+
+    @Test func withVoiceOverEachRowOpensItsMenu() async throws {
+        source.page = .tracks(title: "Canciones", tracks)
+        let root = RootModel(source: source, initialRoute: .librarySongs, isDebugPanelVisible: false, defaults: .temporary()), page = root.page(for: root.navigation.current)
+        let mounted = Mounted(SongsPage(title: "Canciones", tracks: tracks, page: page).environment(root).environment(\.offersEveryMenuAction, true), isAccessible: true)
+        defer { mounted.close() }
+        #expect(await mounted.until { mounted.elements.contains { $0.label.contains("Tema 3") } })
+        let row = try #require(mounted.elements.first { $0.label.contains("Tema 3") })
+        #expect(row.opensMenu)
+        #expect(row.actions.contains { $0.name == L10n.playNext.text } && row.actions.contains { $0.name == L10n.selectionAdd.text }, "without losing its actions")
     }
 
     // MARK: Dónde está cada cosa
