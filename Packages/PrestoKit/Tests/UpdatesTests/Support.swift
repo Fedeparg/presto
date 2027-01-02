@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Synchronization
 import Testing
 @testable import Updates
 
@@ -14,8 +15,10 @@ func run(_ tool: String, _ arguments: [String]) async throws -> (status: Int32, 
         process.terminationHandler = { continuation.resume(returning: $0.terminationReason == .uncaughtSignal ? -$0.terminationStatus : $0.terminationStatus) }
         do { try process.run() } catch {
             process.terminationHandler = nil
-            continuation.resume(throwing: error)
+            return continuation.resume(throwing: error)
         }
+        // Nothing here takes even seconds. Whatever gets stuck ends as a failure, and not as a run that never ends.
+        DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(120)) { if process.isRunning { kill(process.processIdentifier, SIGKILL) } }
     }
     return (status, String(decoding: try Data(contentsOf: file), as: UTF8.self))
 }
@@ -27,6 +30,34 @@ func builtProgram(_ name: String) -> URL {
 }
 
 #if !PRESTO_PUBLICA
+/// The installed app, open and doing nothing until it is told to close.
+///
+/// Without `waitUntilExit`: it waits for the run loop of the thread that calls it, and after an `await` that is not always the one that opened
+/// the process. Now and then it did not hear that it had ended, and waited for ever.
+final class OpenCopy: Sendable {
+    private let process = Process(), hasEnded = Mutex(false)
+
+    init(of workshop: Workshop) async throws {
+        (process.executableURL, process.arguments) = (workshop.installed.appending(path: "Contents/MacOS/Presto"), [String(workshop.server.port), workshop.root.path, "wait"])
+        (process.standardInput, process.standardOutput, process.standardError) = (FileHandle.nullDevice, FileHandle.nullDevice, FileHandle.nullDevice)
+        process.terminationHandler = { [weak self] _ in self?.hasEnded.withLock { $0 = true } }
+        try process.run()
+        guard await eventually({ workshop.log.contains("waiting") }) else {
+            kill()
+            throw CocoaError(.executableLoad)
+        }
+    }
+
+    /// For a `defer`: it cannot be ignored, and there is nobody to wait for it.
+    func kill() { if !hasEnded.withLock({ $0 }) { Darwin.kill(process.processIdentifier, SIGKILL) } }
+
+    /// - Returns: whether it has ended, which is what the limit of `eventually` leaves in doubt.
+    func close() async -> Bool {
+        kill()
+        return await eventually { hasEnded.withLock { $0 } }
+    }
+}
+
 /// A folder with an installed app that updates itself, its data, and a server that publishes versions of it.
 final class Workshop: Sendable {
     static let identifier = "app.presto.update-test"

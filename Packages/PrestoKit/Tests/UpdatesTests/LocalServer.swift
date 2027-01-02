@@ -30,7 +30,7 @@ final class LocalServer: Sendable {
             listener.stateUpdateHandler = { state in
                 switch state {
                 case .ready: if isDone.withLock({ let was = $0; $0 = true; return !was }) { continuation.resume(returning: listener.port!.rawValue) }
-                case .failed(let error): if isDone.withLock({ let was = $0; $0 = true; return !was }) { continuation.resume(throwing: error) }
+                case .failed(let error), .waiting(let error): if isDone.withLock({ let was = $0; $0 = true; return !was }) { continuation.resume(throwing: error) }
                 default: break
                 }
             }

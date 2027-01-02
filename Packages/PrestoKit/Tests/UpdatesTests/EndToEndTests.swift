@@ -122,18 +122,14 @@ struct EndToEndTests {
         let workshop = try await Workshop()
         defer { workshop.close() }
         try await workshop.publish(workshop.release("0.2.0"))
-        let other = Process()
-        (other.executableURL, other.arguments) = (workshop.installed.appending(path: "Contents/MacOS/Presto"), [String(workshop.server.port), workshop.root.path, "wait"])
-        try other.run()
-        defer { other.terminate() }
-        #expect(await eventually { workshop.log.contains("waiting") })
+        let other = try await OpenCopy(of: workshop)
+        defer { other.kill() }
         let (status, log) = try await workshop.runApp()
         #expect(status == 1 && log.last == "error openElsewhere", "\(log)")
         #expect(!workshop.server.requests.contains { $0.contains(".zip") }, "said before downloading")
         #expect(workshop.installedVersion == "0.1.0")
 
-        other.terminate()
-        other.waitUntilExit()
+        try #require(await other.close())
         #expect(try await workshop.runApp().status == 0)
         #expect(workshop.installedVersion == "0.2.0")
     }
@@ -148,15 +144,11 @@ struct EndToEndTests {
         let update = try #require(try await client.check())
         let staged = try await installer.stage(client.download(update, to: workshop.root.appending(path: "Updates")), update)
         defer { installer.discard(staged) }
-        let other = Process()
-        (other.executableURL, other.arguments) = (workshop.installed.appending(path: "Contents/MacOS/Presto"), [String(workshop.server.port), workshop.root.path, "wait"])
-        try other.run()
-        defer { other.terminate() }
-        #expect(await eventually { workshop.log.contains("waiting") })
+        let other = try await OpenCopy(of: workshop)
+        defer { other.kill() }
         #expect(throws: UpdateError.openElsewhere) { try installer.swap(staged) }
         #expect(workshop.installedVersion == "0.1.0")
-        other.terminate()
-        other.waitUntilExit()
+        try #require(await other.close())
         try installer.swap(staged)
         #expect(workshop.installedVersion == "0.2.0")
     }
