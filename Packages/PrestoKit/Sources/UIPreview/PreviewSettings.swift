@@ -17,7 +17,7 @@ final class PreviewSettings {
     let concerts = PreviewConcerts.location(ProcessInfo.processInfo.environment["PRESTO_CONCERTS"])
 
     private init() {
-        model = SettingsModel(source: PreviewSource.shared, crossfade: crossfade, libraryEditing: PreviewSource.shared.library.editing, concerts: concerts, session: session)
+        model = SettingsModel(source: PreviewSource.shared, crossfade: crossfade, libraryEditing: PreviewSource.shared.library.editing, concerts: concerts, automaticUpdates: PreviewUpdates.automatic, session: session)
         session.onChange = { PreviewSource.shared.changeAccount($0 ? nil : PreviewData.account) }
     }
 

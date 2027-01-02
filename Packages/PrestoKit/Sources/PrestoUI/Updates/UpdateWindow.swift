@@ -9,7 +9,7 @@ public struct UpdateScene: Scene {
     public init(model: UpdateModel) { self.model = model }
 
     public var body: some Scene {
-        Window(L10n.updateWindow.text, id: Self.id) { UpdateWindow(model: model).modifier(TextSizing()) }
+        Window(L10n.updateWindow.text, id: Self.id) { UpdateWindow(model: model).background { OpeningFocus() }.modifier(TextSizing()) }
             .windowResizability(.contentSize)
             .defaultLaunchBehavior(.suppressed)
             .restorationBehavior(.disabled)

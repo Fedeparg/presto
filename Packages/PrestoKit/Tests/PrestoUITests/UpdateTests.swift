@@ -69,6 +69,44 @@ extension MountedTests {
             }
         }
 
+        /// Return does the safe thing: with music on, what does not stop it.
+        @Test func returnPressesTheHighlightedButton() async throws {
+            for (phase, isPlaying, expected) in [
+                (UpdateModel.Phase.available(version), false, ["install now"]), (.available(version), true, ["install whenQuitting"]),
+                (.failed("x"), false, ["check"]), (.ready(version), false, []), (.ready(version), true, []),
+            ] {
+                let recorder = Recorder(phase, isPlaying: isPlaying), mounted = await mount(recorder)
+                let enter = try #require(NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: mounted.window.windowNumber, context: nil,
+                    characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36
+                ))
+                #expect(mounted.window.performKeyEquivalent(with: enter), "\(phase)")
+                #expect(await mounted.until { recorder.calls == expected }, "\(phase), playing \(isPlaying): \(recorder.calls)")
+                mounted.close()
+            }
+        }
+
+        /// Tab goes through them in the order they are read. Pressing them with Space cannot be tried: a window that is not shown ignores it.
+        @Test func theKeyboardReachesEveryButton() async {
+            let states: [(UpdateModel.Phase, [L10n])] = [
+                (.available(version), [.updateSkip, .updateWhenQuitting, .updateNow]), (.ready(version), [.updateForget, .updateReopen, .updateClose]), (.failed("x"), [.updateDownloadPage, .retry]),
+            ]
+            for (phase, titles) in states {
+                let mounted = Mounted(UpdateWindow(model: Recorder(phase).model), size: CGSize(width: 800, height: 900), isAccessible: true, isKey: true)
+                await mounted.settle(10)
+                mounted.window.recalculateKeyViewLoop()
+                mounted.window.makeFirstResponder(mounted.window.contentView?.nextValidKeyView)
+                var path: [String] = []
+                for _ in 0..<10 where path.last != titles.last?.text {
+                    await mounted.settle(10)
+                    if let focused = mounted.elements.first(where: { $0.role == "AXButton" && $0.isFocused })?.label, path.last != focused { path.append(focused) }
+                    mounted.window.selectNextKeyView(nil)
+                }
+                #expect(path == titles.map(\.text), "\(phase)")
+                mounted.close()
+            }
+        }
+
         @Test(arguments: [true, false]) func itWarnsOnlyIfSomethingIsPlaying(isPlaying: Bool) async {
             for phase in [UpdateModel.Phase.available(version), .ready(version)] {
                 let recorder = Recorder(phase, isPlaying: isPlaying), mounted = await mount(recorder)
