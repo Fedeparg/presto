@@ -53,4 +53,10 @@ Removing a row sent the list back to the top, because its identity changed.
 Now it is kept, and only what is below moves.
 ```
 
+### Changelog and credit
+
+If people will notice your change, add a line to `CHANGELOG.md`, under **Unreleased**, in New, Changed or Fixed. Say what it means for whoever uses Presto, not how it is done.
+
+End it with your GitHub name, as in `(thanks @your-name)`. It also goes for whoever reported the problem or had the idea. The release page shows everyone named there, with their picture.
+
 By contributing, you agree that your work is published under the [MIT license](LICENSE).

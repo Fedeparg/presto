@@ -1,12 +1,40 @@
 # Changelog
 
-Notable changes in each version. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+Notable changes in each version. Each one says what is **new**, what has **changed** and what is **fixed**.
+The app shows the section of a version when it offers it, and so does its [release page](https://github.com/Fedeparg/presto/releases).
 
 ## [Unreleased]
 
-### Added
+### New
 
-- Presto tells you when there is a new version, and installs it when you quit or right away. It asks GitHub about once a day; you can turn it off in Settings.
+- **Updates from the app.** Presto tells you when there is a new version, and installs it when you quit or right away. It asks GitHub about once a day; you can turn it off in Settings.
+- **Popular songs.** A dot marks the most popular songs of an album, also in albums opened from your library.
+- **The whole Home page**, with Top Picks for You, Back in Rotation and the other rows that Music shows.
+- **Concerts on Home**, near your Mac or in a city that you choose in Settings. It is off until you turn it on.
+- **Library Mix**, in the Controls menu: starts with a song from your library and goes on with others that suit it.
+- **Now Playing from the cover.** Click the cover in the player to open it over the page, or hold ⌘ to open it in its own window.
+- **Songs is a table**, with one line per song, columns you can resize, and sorting by genre and by favorite.
+- Stations made of songs show what is playing and let you skip.
+- Menus with the options, order and shortcuts of the Music app, among them Suggest Less for albums and playlists, Stop, and adding a whole album or playlist to another.
+
+### Changed
+
+- The queue, the lyrics and Now Playing open without stutters, and pages open faster with VoiceOver on.
+- Songs start sooner after a click, and quick presses of Next land on the right one.
+- Presto now uses more memory just after opening, because it gets the player ready before the first song.
+- Albums and playlists take the color of their cover across the whole window.
+- Cards grow with the window, with their play and “…” buttons in the corners.
+- The mini player shows more of the cover, and everything in it can be reached with the keyboard.
+- Autoplay goes on with similar songs instead of a station, in its own part of the queue.
+
+### Fixed
+
+- The window no longer freezes for a second or more when one song gives way to the next with the queue open.
+- Songs that could be played no longer stop with a message saying that they cannot.
+- The player no longer looks as if it were loading while the song is already playing.
+- Skipping and pausing quickly no longer stops the sound.
+- Removing a music video just after adding it no longer freezes Presto.
+- Signing out also deletes recent searches and everything else kept from the account.
 
 ## [0.1.0] beta - 2026-12-31
 
