@@ -153,6 +153,8 @@ Keep two-factor authentication on in GitHub: it is the other lock.
 2. `Scripts/release.sh 0.2.0`. It signs the zip and checks the result with the key inside the app.
 3. Create the release with the tag `v0.2.0` (`v0.2.0-beta` is the same version) and upload the **three** files: the zip, its `.sha256` and the `.update.json`.
    Without changing their names, and all at once: create it as a draft and publish it when they are there.
+   Its text comes from `Scripts/release-notes.sh 0.2.0 > build/release/notes.md`: the same section of `CHANGELOG.md`, then `docs/releases/0.2.0.md` if it exists (how to open it, what
+   was tested, known limitations, Spanish), then the merged pull requests and the link to every change. GitHub adds the pictures of whoever is named with an `@`.
 
 Never replace the files of a published release. If something is wrong, publish another version: whoever installed the bad one only gets newer ones.
 
@@ -211,6 +213,9 @@ As of January 2, 2027, the updater is finished and switched off: without a key i
 
 ### Rehearsed on January 2, 2027
 
+- **In `/Applications`, from real GitHub releases** (0.1.90 → 0.1.91, temporary, the published build signed ad hoc, and a throwaway key instead of the real one). Both buttons worked, once each. “Install and Reopen”: about
+  two seconds from the click to 0.1.91 open, identical to the published app and with its signature intact. “Install When I Quit”: installed on quitting, nothing opened by itself, and the download was gone. macOS showed no *App Management*
+  warning. 0.1.90 had been downloaded with `gh`, so without the mark that a browser puts, and had not been given access to Apple Music. **Still to try:** the same starting from a browser download approved in System Settings, and with the library open.
 - The whole app, with `Scripts/update-rehearsal.sh`: “Install and Reopen” and “Install When I Quit”, several times each, all good. From opening 0.2.0 to 0.2.1 being open, between 1.1 and 1.7 seconds.
 - The window in Spanish, in the seven cases that the preview has, at 100 % and 200 % of text size: nothing is cut off, and at 200 % the three buttons go one under another. The notice in the sidebar at both sizes, and the section in Settings at 100 %. The notes of
   a version are always in English, as they come from `CHANGELOG.md`.
