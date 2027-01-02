@@ -76,7 +76,7 @@ struct TrackFavoriteStar: View {
                 }
                 .font(.caption.scaled(by: TrackColumns.starScale(textScale)))
                 .modifier(RowStarColor(isFavorite: isFavorite))
-            } else if track.isPopular {
+            } else if source.isPopular(track, in: route) {
                 // It shares the star's place, and the star wins, as in Apple Music.
                 let side = TrackColumns.popular * TrackColumns.starScale(textScale)
                 Circle().fill(RowInk.detail).frame(width: side, height: side).opacity(track.isPlayable ? 1 : 0.4)

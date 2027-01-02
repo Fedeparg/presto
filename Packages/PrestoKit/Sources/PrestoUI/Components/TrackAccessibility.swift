@@ -40,8 +40,8 @@ struct TrackSpeechFormat: FormatStyle {
         var isExplicit, isPopular, isPlayable, isFavorite, isSuggestedLess: Bool
         var mark: TrackMark?
 
-        init(_ track: TrackRow, isFavorite: Bool, isSuggestedLess: Bool = false, mark: TrackMark?) {
-            (durationMs, isExplicit, isPopular, isPlayable) = (track.durationMs, track.isExplicit, track.isPopular, track.isPlayable)
+        init(_ track: TrackRow, isFavorite: Bool, isPopular: Bool? = nil, isSuggestedLess: Bool = false, mark: TrackMark?) {
+            (durationMs, isExplicit, self.isPopular, isPlayable) = (track.durationMs, track.isExplicit, isPopular ?? track.isPopular, track.isPlayable)
             (self.isFavorite, self.isSuggestedLess, self.mark) = (isFavorite, isSuggestedLess, mark)
         }
     }
@@ -80,7 +80,7 @@ struct TrackAccessibility: ViewModifier {
         content
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: TrackSpeech.label(track)))
-            .accessibilityValue(Text(TrackSpeechFormat.Input(track, isFavorite: isFavorite, isSuggestedLess: isSuggestedLess, mark: root.player?.marks.mark(for: track.id)), format: TrackSpeechFormat()))
+            .accessibilityValue(Text(TrackSpeechFormat.Input(track, isFavorite: isFavorite, isPopular: source.isPopular(track, in: route), isSuggestedLess: isSuggestedLess, mark: root.player?.marks.mark(for: track.id)), format: TrackSpeechFormat()))
             .accessibilityCustomContent(.album, details.album.map(Text.init(verbatim:)))
             .accessibilityCustomContent(.trackNumber, details.number.map(Text.init(verbatim:)))
             // Control por voz: basta con decir el título.

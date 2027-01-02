@@ -39,12 +39,13 @@ struct PopularMarkTests {
     private nonisolated static let scale = 4.0
     private static let width = 600.0
 
-    private func row(isPopular: Bool, isFavorite: Bool = false, canEdit: Bool = true, isFocused: Bool = false, textScale: CGFloat = 1) throws -> Picture {
-        let source = RecordingSource(), route = Route.album(id: "7", library: false)
+    private func row(isPopular: Bool, arrivesLate: Bool = false, in route: Route = .album(id: "7", library: false), isFavorite: Bool = false, canEdit: Bool = true, isFocused: Bool = false, textScale: CGFloat = 1) throws -> Picture {
+        let source = RecordingSource()
         source.canEditLibrary = canEdit
         source.favorites?.set(track: "1", isFavorite)
+        source.favorites?.setPopular(track: "1", isPopular && arrivesLate)
         let root = RootModel(source: source, initialRoute: .home, isDebugPanelVisible: false, defaults: .temporary())
-        let track = TrackRow(id: "1", number: 12, title: "Faro", artist: "Ana", durationMs: 200_000, isPopular: isPopular)
+        let track = TrackRow(id: "1", number: 12, title: "Faro", artist: "Ana", durationMs: 200_000, isPopular: isPopular && !arrivesLate)
         let style = TrackRowStyle.detail(DetailHeader(title: "Costa", subtitle: "Ana"), tracks: [track], isWide: true, textScale: textScale)
         let page = PageModel(route: route, source: source)
         if isFocused { page.click(0) }
@@ -70,6 +71,13 @@ struct PopularMarkTests {
         #expect(abs(dot.width - side) <= 0.5 && abs(dot.height - side) <= 0.5, "\(dot)")
         #expect(dot.minX >= edge && dot.maxX <= edge + TrackColumns.inset, "left of the number: \(dot)")
         #expect(abs(dot.midY - Double(plain.height) / Self.scale / 2) <= 0.5, "\(dot)")
+    }
+
+    @Test func inAnAlbumOfTheLibraryItIsTheSameAndInAListThereIsNone() throws {
+        let album = Route.album(id: "l.7", library: true)
+        #expect(try row(isPopular: true, arrivesLate: true, in: album) == row(isPopular: true))
+        #expect(try row(isPopular: true, arrivesLate: true, in: album, isFavorite: true) == row(isPopular: false, isFavorite: true), "the star wins")
+        #expect(try row(isPopular: true, arrivesLate: true, in: .librarySongs) == row(isPopular: false, in: .librarySongs), "it stands out in its album, not everywhere")
     }
 
     /// A symbol asks for 3:1. On a white and on a dark page, on the color of a light and of a dark cover, and more with
@@ -115,6 +123,47 @@ extension MountedTests {
             let plain = await elements(isPopular: false), popular = await elements(isPopular: true)
             #expect(plain.count == popular.count)
             #expect(popular.value == L10n.isPopular.text, "\(popular.value ?? "no element")")
+        }
+
+        /// In an album of the library it is known after the rows are on screen.
+        @Test func aDotThatArrivesLateOnlyChangesItsPlace() async throws {
+            let source = RecordingSource(), route = Route.album(id: "l.7", library: true)
+            source.canEditLibrary = true
+            let tracks = (1...5).map { (number: Int) in TrackRow(id: "i.\(number)", number: number, title: "Faro \(number)", artist: "Ana") }
+            source.page = .detail(DetailHeader(title: "Costa", subtitle: "Ana"), tracks: tracks, more: [])
+            let root = RootModel(source: source, initialRoute: route, isDebugPanelVisible: false, defaults: .temporary())
+            let page = root.page(for: root.navigation.current)
+            page.say = { _ in }
+            let mounted = Mounted(PageView(page: page).environment(root), size: CGSize(width: 1000, height: 800), isAccessible: true)
+            defer { mounted.close() }
+            await mounted.settle(10)
+            page.click(3)
+            await mounted.settle(5)
+            func row(_ number: Int) throws -> (value: String, frame: CGRect) {
+                let element = try #require(mounted.element("Faro \(number), Ana"))
+                return (element.value, element.frame)
+            }
+            let before = try (1...5).map(row), count = mounted.elements.count, selected = page.selection
+            #expect(!before.contains { $0.value.contains(L10n.isPopular.text) })
+
+            // The counter is shared with the tests running at the same time: it is not reset, and something else may add to it in between. If
+            // the row were really made again, it would be wrong every time.
+            var counts: [String: Int] = [:]
+            for _ in 0..<10 {
+                source.favorites?.setPopular(track: "i.2", false)
+                await mounted.settle(5)
+                let start = BodyCount.counts
+                source.favorites?.setPopular(track: "i.2", true)
+                await mounted.settle(5)
+                counts = BodyCount.counts.map { ($0, $1 - (start[$0] ?? 0)) }.reduce(into: [:]) { if $1.1 != 0 { $0[$1.0] = $1.1 } }
+                if Set(counts.keys).isSubset(of: ["TrackFavoriteStar", "TrackSpeech"]) { break }
+            }
+            #expect(Set(counts.keys).isSubset(of: ["TrackFavoriteStar", "TrackSpeech"]) && counts["TrackFavoriteStar"] == 1, "\(counts)")
+
+            let after = try (1...5).map(row)
+            #expect(after[1].value == L10n.isPopular.text)
+            #expect(after.map(\.frame) == before.map(\.frame) && mounted.elements.count == count && page.selection == selected)
+            for other in [0, 2, 3, 4] { #expect(after[other].value == before[other].value) }
         }
     }
 }

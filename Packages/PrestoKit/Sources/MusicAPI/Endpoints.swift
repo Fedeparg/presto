@@ -146,6 +146,13 @@ extension APIRequest where Response == Page<Recommendation> {
 // MARK: - Listas de recursos variados
 
 extension APIRequest where Response == Page<Resource> {
+    /// How popular each song of a catalog album is, and nothing else. For albums shown from the library, where the rest is already known.
+    public static func catalogAlbumPopularity(id: String) -> Self {
+        Self(path: APIPath.catalog("albums", id, "tracks"), parameters: merge(withoutExtras, page(limit: 300, offset: nil), [
+            "fields[songs]": "name", "fields[music-videos]": "name", "meta[albums:tracks]": "popularity",
+        ]))
+    }
+
     /// Canciones escuchadas recientemente.
     public static func recentlyPlayedTracks(limit: Int? = nil, offset: Int? = nil) -> Self {
         Self(path: "/v1/me/recent/played/tracks", parameters: page(limit: limit, offset: offset))
