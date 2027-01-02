@@ -369,6 +369,24 @@ struct LiveQueueTests {
         #expect(!queue.isConfirmed(["s1", "s5"], at: start + .seconds(60)) && queue.isConfirmed(["s7"], at: start + .seconds(9)))
     }
 
+    private struct Entry: Identifiable, Equatable { let id: String }
+
+    /// Noting the first change before the second one failed left the queue without an answer, and nothing else got into it.
+    @Test("If a song cannot be added, the queue stays as it was and still takes other changes")
+    func failedChange() throws {
+        let now = ContinuousClock.now, abc = tracks("ABC")
+        var queue = QueueConfirmation(), entries = ["s1", "s2", "s3"].map { Entry(id: $0) }
+        queue.set(abc, startingAt: 1, old: [], new: ["p1", "p2", "p3"], at: now)
+        func edit(_ range: Range<Int>, _ songs: String) -> QueueWindow.Edit { .init(range: range, slots: tracks(songs).map { .init(item: nil, track: $0) }) }
+        func make(_ track: PlayableTrack) throws -> Entry { if track.id == "X" { throw Refused() } else { Entry(id: "new \(track.id)") } }
+        #expect(throws: Refused.self) { try queue.apply([edit(2..<3, "D"), edit(1..<1, "X")], to: &entries, making: make) }
+        #expect(entries.map(\.id) == ["s1", "s2", "s3"] && queue.isConfirmed(entries.map(\.id), at: now))
+        // The places of each change count on the ones before it.
+        try queue.apply([edit(2..<3, "DE"), edit(1..<1, "F")], to: &entries, making: make)
+        #expect(entries.map(\.id) == ["s1", "new F", "s2", "new D", "new E"] && !queue.isConfirmed(entries.map(\.id), at: now))
+        #expect(queue.isConfirmed(["s1", "s4", "s2", "s5", "s6"], at: now))
+    }
+
     @Test("Si el servicio no acepta un cambio, el registro dice por qué, sin títulos")
     func stuckQueueIsLogged() async {
         await start("ABCD")

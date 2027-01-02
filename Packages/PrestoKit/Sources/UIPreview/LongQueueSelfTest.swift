@@ -14,6 +14,9 @@ enum LongQueueSelfTest {
         print("\nLong queues:")
         warnings = SystemLog.count(of: "reentrant operation")
         await opening()
+        await reopening()
+        // Only what is worth measuring, in less than two minutes.
+        if ProcessInfo.processInfo.environment["PRESTO_QUEUE_MEASURE"] == "1" { return }
         // One round was not enough to see a fill stop halfway.
         for _ in 0..<4 { await changing() }
         await removing()
@@ -70,7 +73,7 @@ enum LongQueueSelfTest {
     }
 
     private static func opening() async {
-        for (history, upcoming) in [(0, 150), (0, 1000), (100, 1000), (500, 500), (1000, 1000), (0, 5000)] {
+        for (history, upcoming) in [(0, 150), (0, 1000), (100, 1000), (500, 50), (500, 500), (1000, 1000), (0, 5000)] {
             var stalls: [Double] = [], totals: [Double] = [], complete = true
             for round in 0..<5 {
                 if UIAutomation.isQueueVisible { UIAutomation.toggleQueue() }
@@ -86,6 +89,29 @@ enum LongQueueSelfTest {
             let new = newWarnings()
             print("  \(history) + \(upcoming): longest stall \(format(stalls.sorted()[2])) (worst \(format(stalls.max()!))), main thread \(format(totals.sorted()[2]))")
             check("a queue of \(history) played and \(upcoming) to come opens whole, by what comes next (\(state())) and with no warning (\(new))", complete && new == 0)
+        }
+    }
+
+    /// The queue changes while the panel is closed but its list is still there, and then the panel opens.
+    private static func reopening() async {
+        for (history, upcoming) in [(0, 1000), (1000, 1000)] {
+            var closed: [Double] = [], stalls: [Double] = [], totals: [Double] = [], paints: [Double] = [], complete = true
+            for round in 0..<5 {
+                if !UIAutomation.isQueueVisible { UIAutomation.toggleQueue() }
+                await SelfTest.pause(400)
+                UIAutomation.toggleQueue()
+                await SelfTest.pause(600)
+                closed.append(await cost { model.queue = queue("reopen\(round)", history: history, upcoming: upcoming) }.total)
+                let (stall, total) = await cost { UIAutomation.toggleQueue() }
+                stalls.append(stall)
+                totals.append(total)
+                if let paint = SelfTest.last("queue.paint")?.milliseconds { paints.append(paint) }
+                if await !completes() { complete = false }
+            }
+            let new = newWarnings()
+            func middle(_ values: [Double]) -> String { values.isEmpty ? "-" : format(values.sorted()[values.count / 2]) }
+            print("  \(history) + \(upcoming), changed while closed: main thread \(middle(closed)) closed; opening it, painted in \(middle(paints)), longest stall \(middle(stalls)) (worst \(format(stalls.max()!))), main thread \(middle(totals))")
+            check("a queue of \(history) played and \(upcoming) to come, changed with the panel closed, opens whole (\(state())) and with no warning (\(new))", complete && new == 0)
         }
     }
 

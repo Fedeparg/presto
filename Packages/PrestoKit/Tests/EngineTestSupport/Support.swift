@@ -140,12 +140,17 @@ final class FakeBackend: PlayerBackend {
     var problemDelay = Duration.zero
     /// Lo que tarda en enseñar las de alrededor de una cola nueva. Solo vale empezando por la primera.
     var neighborsDelay = Duration.zero
-    private var hidesNeighborsUntil: ContinuousClock.Instant?
+    /// How many songs of a new queue it shows until then.
+    var shownAtFirst = 1
+    /// How long it takes to show the songs of a change to the queue. Only for adding at the end.
+    var editDelay = Duration.zero
+    /// It shows only the first ones, and until when.
+    private var hidden: (shown: Int, until: ContinuousClock.Instant)?
 
     var isPlaying: Bool { startedAt != nil || staleUntil.map { clock.now < $0 } ?? false }
     var entryCount: Int { entryNames.count }
     var entryNames: [(id: String?, title: String)] {
-        let shown = hidesNeighborsUntil.map { clock.now < $0 } ?? false ? entries.prefix(1) : entries[...]
+        let shown = hidden.map { clock.now < $0.until ? entries.prefix($0.shown) : entries[...] } ?? entries[...]
         return shown.map { replacements[$0.id] ?? ($0.id, $0.title) }
     }
     /// Pistas que el sistema enseña con otro número y otro título: Apple cambia unas versiones por otras.
@@ -198,13 +203,14 @@ final class FakeBackend: PlayerBackend {
         radioIndex = 0
         hasLostQueue = false
         staleUntil = startedAt != nil && staleTime > .zero ? clock.now + staleTime : nil
-        hidesNeighborsUntil = neighborsDelay > .zero ? clock.now + neighborsDelay : nil
+        hidden = neighborsDelay > .zero ? (shownAtFirst, clock.now + neighborsDelay) : nil
         move(to: index, playing: false)
         rejectUnknown()
     }
 
     func apply(_ edits: [QueueWindow.Edit]) throws {
         log.append("editar")
+        if editDelay > .zero { hidden = (entries.count, clock.now + editDelay) }
         for edit in edits {
             precondition(edit.range.lowerBound > 0 || edit.slots.isEmpty, "insertar en cabeza tumba el servicio real")
             entries.replaceSubrange(edit.range, with: edit.slots.map(\.track))

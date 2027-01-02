@@ -190,6 +190,9 @@ public final class PlayerEngine {
     static let queueSettleTime = Duration.milliseconds(1500)
     /// Lo que se le da al servicio para que quite de su cola las pistas que no reconoce.
     static let rejectionTime = Duration.seconds(1)
+    /// The same while it does not show the last song that it was sent: a slow system looks just like that, and taking what is missing for
+    /// rejected would lose it from the user's queue.
+    static let slowTime = Duration.seconds(5)
     static let preparationDelay = Duration.milliseconds(120)
     /// Lo mismo para cambiar la que ya hay preparada sin nada sonando: cada una es una cola nueva.
     static let replacementDelay = Duration.milliseconds(300)
@@ -208,6 +211,9 @@ public final class PlayerEngine {
     static let stationRetryDelay = Duration.seconds(3)
     /// Recién puesta una cola, el sistema dice un momento que no tiene ninguna. Si dura más, es que se ha perdido.
     static let lostTime = 0.3
+    /// How long a load may go without an answer before it is given up for lost. On a bad network the system answers by itself, with the
+    /// song or with an error, and its own requests give up after 60 s: this is twice that, so as never to cut off one that is coming.
+    static let loadLimit = Duration.seconds(120)
     static let orderTimeout = 12.0
     /// Lo mismo aunque el reloj vaya y venga: la que empieza a sonar justo antes de `orderTimeout` tiene tiempo de
     /// confirmarse, y la que no acaba de arrancar no se queda así para siempre.
@@ -251,7 +257,7 @@ public final class PlayerEngine {
     /// Segundos desde que se pulsó hasta ahora, si se sabe. Solo para las medidas.
     @ObservationIgnored public var inputDelay: (@MainActor () -> Double)?
     /// Esa carga, mientras dura. Quien quiera sonar después espera a la misma: pedir otra haría empezar de nuevo al servicio.
-    @ObservationIgnored private var loadTask: (id: Int, task: Task<Void, any Error>)?
+    @ObservationIgnored private var loadTask: (id: Int, answer: LoadAnswer)?
     @ObservationIgnored private var loadCount = 0
     @ObservationIgnored private var endedLoad = 0
     /// El servicio tiene ya la orden de sonar y la cumplirá al acabar de cargar. Para que no suene hay que pausar.
@@ -267,6 +273,10 @@ public final class PlayerEngine {
     @ObservationIgnored private var recheckTask: Task<Void, Never>?
     @ObservationIgnored private var reconcileTask: Task<Void, Never>?
     @ObservationIgnored private var lastEdit: ContinuousClock.Instant?
+    /// The last song of the last change to what comes next in the system's queue. Once it shows it, it is not going to show any more.
+    @ObservationIgnored private var lastSent: QueueWindow.Slot?
+    /// The songs that the system does not show, and since when it has been exactly those.
+    @ObservationIgnored private var missing: (slots: [QueueWindow.Slot], since: ContinuousClock.Instant)?
     /// Se ha retocado la cola y aún no se sabe que el servicio lo tenga.
     @ObservationIgnored private var hasEditOut = false
     /// Lo que hay que llevar sin cambiar de canción para retocar la cola, si no corre prisa: quien pasa canciones pulsaría
@@ -776,6 +786,8 @@ public final class PlayerEngine {
             loneComplaint = nil
             complainedAt = nil
             backend.setVolume(volume)
+            // A station turns it off. Here, and not in the click, which puts no queue and would wait for it.
+            backend.repeatsCurrent = queue.repeatMode == .one
             loadTask = nil
             try await waitForLoad(backend, playing: false)
             interval.end()
@@ -1001,7 +1013,7 @@ public final class PlayerEngine {
         window.index = before.count
         let index = window.index
         isWindowSent = false
-        let tracks = window.slots.map(\.track)
+        let tracks = window.slots.map(\.track), last = next.last.map(slot)
         let seconds = isStation ? 0 : seconds
         // Un cambio que vaya de camino se apoya en la cola de ahora: si al llegar se encuentra otra, el servicio se cierra.
         let editWait = hasEditOut && !backend.hasConfirmedQueue ? timeToSettle : .zero
@@ -1029,6 +1041,8 @@ public final class PlayerEngine {
             self?.loadTask = nil
             self?.complainedAt = nil
             self?.lastEdit = self?.clock.now
+            self?.lastSent = last
+            self?.missing = nil
             self?.hasEditOut = false
             self?.isWindowSent = true
             let id = self?.order?.id
@@ -1095,21 +1109,45 @@ public final class PlayerEngine {
         if playing, backend.canPlayWhileLoading { isPlayQueued = true }
         if let loadTask {
             if isPlayQueued { backend.playLoaded() }
-            return try await loadTask.task.value
+            return try await loadTask.answer.value()
         }
         loadCount += 1
-        let id = loadCount
+        let id = loadCount, answer = LoadAnswer()
         // En el acto: la cola tiene que salir con el clic.
-        let task = Task.immediate { [weak self] in
-            defer {
-                self?.endedLoad = id
-                if self?.loadTask?.id == id { self?.loadTask = nil }
+        Task.immediate { [weak self] in
+            let result: Result<Void, any Error>
+            do {
+                // Mirado ahora: han podido pausar entre que se ha pedido y que se manda.
+                if self?.isPlayQueued == true { try await backend.prepareAndPlay() } else { try await backend.prepare() }
+                result = .success(())
+            } catch {
+                result = .failure(error)
             }
-            // Mirado ahora: han podido pausar entre que se ha pedido y que se manda.
-            if self?.isPlayQueued == true { try await backend.prepareAndPlay() } else { try await backend.prepare() }
+            self?.endLoad(id)
+            answer.give(result)
         }
-        if endedLoad != id { loadTask = (id, task) }
-        try await task.value
+        guard endedLoad != id else { return try await answer.value() }
+        loadTask = (id, answer)
+        let limit = Task { [weak self, clock] in
+            try await clock.sleep(for: Self.loadLimit)
+            self?.giveUpLoad(id, answer)
+        }
+        defer { limit.cancel() }
+        try await answer.value()
+    }
+
+    private func endLoad(_ id: Int) {
+        endedLoad = id
+        if loadTask?.id == id { loadTask = nil }
+    }
+
+    /// The system has not answered, and is not going to.
+    private func giveUpLoad(_ id: Int, _ answer: LoadAnswer) {
+        // It may be heard all the same, if only the news that it has loaded was lost: then it is left alone.
+        let isHeard = isPlayQueued && backend.isPlaying
+        PlayerLog.recovery("load · no answer in \(Int(Self.loadLimit.seconds)) s, \(isHeard ? "but it plays" : "given up for lost")", cause: nil)
+        endLoad(id)
+        answer.give(isHeard ? .success(()) : .failure(PlayerError.serviceInterrupted))
     }
 
     /// Ha cargado la cola que puso esa orden. Si entretanto se ha puesto otra, no dice nada de ella.
@@ -1198,7 +1236,8 @@ public final class PlayerEngine {
                     return self.scheduleSync()
                 }
                 if error as? PlayerError == .serviceInterrupted {
-                    if playing { return self.rebuild(order) }
+                    // The place may have changed while it loaded.
+                    if playing { return self.rebuild(self.order ?? order) }
                     // No hay nada que se tenga que oír: se recuerda el sitio y, al reanudar, va con cola nueva.
                     self.heldPosition = order.base
                     self.readingCount += 1
@@ -1578,7 +1617,7 @@ public final class PlayerEngine {
         guard isWindowSent, lastError == nil, heldPosition == nil else { return }
         let edits = window.edits(for: queue, prepared: prepared, lookahead: refill)
         let matches = backend.entryCount == window.slots.count
-        if !matches, let lastEdit, clock.now - lastEdit > Self.rejectionTime { return dropRejected() }
+        if matches { missing = nil } else if let rejected = rejectedSongs() { return drop(rejected) }
         guard !edits.isEmpty || !matches else { return }
         if matches, prepared == nil, let lastMove, clock.now - lastMove < quietTime,
            window.hasRightNext(for: queue, ignoringPrepared: !isPreparationRisky(at: backend.time)) {
@@ -1592,8 +1631,9 @@ public final class PlayerEngine {
             reconcileTask = Task { [weak self, clock] in
                 try? await clock.sleep(for: .milliseconds(100))
                 guard !Task.isCancelled else { return }
-                // Mientras quede algo por contestar no se está aclarando nada.
-                self?.reconcile(attempt: self?.ordersOut == 0 ? attempt + 1 : attempt)
+                // Mientras quede algo por contestar no se está aclarando nada. Nor does it count while songs are missing: that wait has
+                // its own end.
+                self?.reconcile(attempt: self?.ordersOut == 0 && self?.missing == nil ? attempt + 1 : attempt)
             }
             return
         }
@@ -1604,6 +1644,8 @@ public final class PlayerEngine {
     private func apply(_ edits: [QueueWindow.Edit]) -> Bool {
         do {
             try backend.apply(edits)
+            lastSent = edits.first { $0.range.lowerBound > window.index }?.slots.last
+            missing = nil
             for edit in edits { window.apply(edit) }
             lastEdit = clock.now
             hasEditOut = true
@@ -1630,12 +1672,25 @@ public final class PlayerEngine {
         PlayerLog.failure("cola · \(what) · \(why.joined(separator: ", ")) · \(place)", cause: nil)
     }
 
-    /// El sistema ha quitado de su cola pistas que Apple no reconoce: fuera también de la nuestra.
-    private func dropRejected() {
-        guard let missing = window.dropMissing(comparedTo: backend.entryNames) else {
-            return logStuckQueue("el sistema tiene otra", edits: 0)
+    /// The songs that the system has taken out of its queue because Apple does not recognize them. `nil` if there are none, or if it
+    /// may still be about to show them.
+    private func rejectedSongs() -> [QueueWindow.Slot]? {
+        var shown = window
+        // Unconfirmed, what it shows is not what the service has; and while it loads, it may not show the ones around yet.
+        guard loadTask == nil, backend.hasConfirmedQueue, let slots = shown.dropMissing(comparedTo: backend.entryNames), !slots.isEmpty else {
+            missing = nil
+            return nil
         }
-        for slot in missing {
+        if missing?.slots != slots { missing = (slots, clock.now) }
+        let hasAnswered = lastSent.map { !slots.contains($0) } ?? false
+        return clock.now - missing!.since >= (hasAnswered ? Self.rejectionTime : Self.slowTime) ? slots : nil
+    }
+
+    /// Fuera también de la nuestra.
+    private func drop(_ rejected: [QueueWindow.Slot]) {
+        _ = window.dropMissing(comparedTo: backend.entryNames)
+        missing = nil
+        for slot in rejected {
             PlayerLog.recovery("rejected · el sistema la ha quitado de la cola · \(slot.track.kind.rawValue)", cause: nil)
             if let id = slot.item { queue.remove(id) }
         }
@@ -1709,7 +1764,9 @@ public final class PlayerEngine {
             stationNowPlaying = backend.currentTitle.map { [$0.title, $0.subtitle].compactMap(\.self).joined(separator: " — ") }
             return syncStation(isPlaying: isPlaying, reading: reading)
         }
-        guard backend.entryCount == window.slots.count, let index = backend.currentIndex else { return }
+        // With songs missing, nothing it does can be followed until it is known whether they are coming.
+        guard backend.entryCount == window.slots.count else { return reconcile() }
+        guard let index = backend.currentIndex else { return }
         if isLanding {
             // Al volver el salto se mira otra vez.
             if let returnedAt = landing?.returnedAt { scheduleRecheck(after: Self.landingTime - (clock.now - returnedAt)) }

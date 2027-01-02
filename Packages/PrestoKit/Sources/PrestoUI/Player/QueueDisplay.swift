@@ -154,6 +154,15 @@ public struct QueueDisplay: Hashable, Sendable {
         return QueueDisplay(history: history.suffix(side), current: current, upcoming: isComplete ? upcoming : Array(upcoming.prefix(side)), sourceTitle: sourceTitle)
     }
 
+    /// How much of a long queue its list has. What comes next goes in first, and then what has been played: both at once make the table
+    /// call itself too.
+    enum Reach { case nearby, upcoming, all }
+
+    /// Where its list goes from there. Each step evaluates it whole, so one that would add nothing is skipped.
+    func reach(after reach: Reach) -> Reach {
+        reach == .nearby && min(history.count, upcoming.count) > Self.listLimit / 2 ? .upcoming : .all
+    }
+
     /// It is long, and its list would keep none of the rows it has for the old one. For one that is not a rearrangement.
     func sharesNoRows(with old: QueueDisplay) -> Bool {
         guard isLong, upcoming.isEmpty || old.upcoming.isEmpty else { return false }

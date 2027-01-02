@@ -252,11 +252,7 @@ final class MusicKitBackend: PositionedPlayer {
 
     func apply(_ edits: [QueueWindow.Edit]) throws {
         var entries = player.queue.entries
-        for edit in edits {
-            let new = try edit.slots.map { try entry(for: $0.track) }
-            confirmation.edit(removed: entries[edit.range].map(\.id), added: new.map(\.id))
-            entries.replaceSubrange(edit.range, with: new)
-        }
+        try confirmation.apply(edits, to: &entries) { try entry(for: $0) }
         player.queue.entries = entries
     }
 
