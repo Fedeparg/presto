@@ -107,6 +107,10 @@ extension MountedTests {
             await mounted.settle()
             #expect(await mounted.until { isWhole() }, "\(counts)")
             #expect(counts.first { $0 > 1 }.map { $0 <= 200 } == true, "\(counts)")
+            // What comes next goes in before what has played: both at once give the warning too. Each step waits for the list to have
+            // the one before, so none goes by unseen.
+            let history = player.queue.history.count
+            if history > 0 { #expect(counts.contains(QueueDisplay.listLimit / 2 + 1 + player.queue.upcoming.count), "\(counts)") }
         }
 
         @Test func whatHasPlayedSaysSo() async {

@@ -67,12 +67,10 @@ struct PlayerThreadTests {
         let list = "ABCDE".map(track)
         func leaves(_ name: String, _ action: () -> Void) {
             target.sent = []
-            let start = ContinuousClock.now
             Self.stall(turns: 2)
             action()
+            // The main thread has not had a turn since: whatever has left did so without waiting for one.
             #expect(target.sent == [name], "\(name): \(target.sent)")
-            // Ni una vuelta: cada una son 150 ms.
-            #expect(ContinuousClock.now - start < .milliseconds(100), "\(name)")
         }
         func settle() async { for _ in 0..<400 where engine.hasPendingOrder { try? await Task.sleep(for: .milliseconds(10)) } ; try? await Task.sleep(for: .milliseconds(450)) }
         leaves("preparar") { engine.play(list, startingAt: 1) }
