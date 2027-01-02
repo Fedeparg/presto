@@ -193,6 +193,26 @@ struct LibraryVideosTests {
         #expect(app.titles == ["Ana", "Eva"])
     }
 
+    /// What was waiting behind the one that fails goes with it. It used to stay in the queue, and the app froze for good.
+    @Test func addingOneThatIsRemovedMeanwhileAndFails() async throws {
+        let app = try await App(), gate = Gate()
+        app.videos.state.withLock { ($0.status, $0.gate) = (403, gate) }
+        await app.load()
+        let notices = app.pages.libraryNotices()
+        app.pages.editLibrary(.addToLibrary, on: found("12"))
+        await app.editor.applied()
+        app.pages.editLibrary(.removeFromLibrary, on: try app.card("Bea"))
+        // Another order behind, on something else, still goes out.
+        app.pages.editLibrary(.removeFromLibrary, on: try app.card("Ana"))
+        await app.editor.applied()
+        #expect(app.titles == ["Eva"])
+        gate.open()
+        await app.editor.idle()
+        #expect(Set(app.writes) == ["POST /v1/me/library ids[music-videos]=12", "DELETE /v1/me/library/music-videos/i.ana"], "what was never added is not removed")
+        #expect(app.titles == ["Ana", "Eva"])
+        #expect(await collect(notices, turns: 30) { _ in false }.count { !$0.isSpokenOnly } == 2, "one for each order that Apple turned down")
+    }
+
     /// Cuando la lista de Apple ya lo trae, no sale dos veces.
     @Test func loAñadidoNoSaleDosVeces() async throws {
         let app = try await App()
