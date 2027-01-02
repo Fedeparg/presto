@@ -192,10 +192,10 @@ import Testing
 
     @Test func removeByPrefixWithAnException() async throws {
         let cache = try LocalStore.temporary().responses
-        let kept = ["/v1/me/~/songs/1", "/v1/me/~/songs/", "/v1/catalog/1"], removed = ["/v1/me/~/songs", "/v1/me/~/Songs/1", "/v1/me/x"]
+        let kept = ["/v1/me/~/songs/1", "/v1/me/~/songs/", "/v1/me/~popular/900", "/v1/catalog/1"], removed = ["/v1/me/~/songs", "/v1/me/~/Songs/1", "/v1/me/x"]
         for key in kept + removed { try await cache.store(Data("x".utf8), forKey: key) }
         let ticket = cache.ticket()
-        #expect(try await cache.removeAll(withPrefix: "/v1/me/", except: "/v1/me/~/songs/") == removed.count)
+        #expect(try await cache.removeAll(withPrefix: "/v1/me/", except: ["/v1/me/~/songs/", "/v1/me/~popular/"]) == removed.count)
         for key in kept { #expect(try cache.response(forKey: key) != nil, "\(key)") }
         for key in removed { #expect(try cache.response(forKey: key) == nil, "\(key)") }
         // Lo que estaba de camino sigue la misma regla.

@@ -204,6 +204,32 @@ struct PopularityFeedTests {
         #expect(app.asked == 1)
     }
 
+    /// An account without a personal station is in doubt at every launch: its library stays, and so do the dots.
+    @Test func theyStayWhenItIsNotKnownWhoseTheAccountIs() async throws {
+        let first = try await App { _ in answer() }
+        first.open()
+        #expect(await first.isSaved())
+        for _ in 0..<2 {
+            let next = try await App(store: first.store) { _ in .offline }
+            next.open()
+            await next.service.willForgetAccount?(.unknown(isNewToken: false))
+            await next.service.didForgetAccount?(.unknown(isNewToken: false))
+            #expect(await eventuallyOnMain { next.dots == ["i.1", "i.3"] })
+            await drain()
+            #expect(next.asked == 0)
+        }
+    }
+
+    @Test(arguments: [LibraryService.AccountChange.closed, .another, .unknown(isNewToken: true)])
+    func withAnotherAccountTheyAreErased(_ change: LibraryService.AccountChange) async throws {
+        let app = try await App { _ in answer() }
+        app.open()
+        #expect(await app.isSaved())
+        await app.leave()
+        await app.service.willForgetAccount?(change)
+        #expect(try app.store.responses.response(forKey: PopularityFeed.cacheKey("900")) == nil)
+    }
+
     @Test func closingTheSessionForgetsThem() async throws {
         let app = try await App { _ in answer() }
         app.open()

@@ -27,7 +27,7 @@ final class PopularityFeed {
     }
 
     /// Among the account's things, although it is the same for everyone: which albums there are says what is in the library.
-    private nonisolated static let keyPrefix = RawRequest.personalCatalogPrefix + "popular/"
+    nonisolated static let keyPrefix = RawRequest.personalCatalogPrefix + "popular/"
     nonisolated static func cacheKey(_ id: String) -> String { keyPrefix + id }
 
     private let marks: FavoriteMarks
