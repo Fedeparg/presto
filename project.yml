@@ -40,7 +40,7 @@ targets:
         NSHumanReadableCopyright: MIT License
         # The public half of the key that signs updates. EMPTY: the app cannot update itself and Scripts/release.sh stops.
         # How to create it: docs/UPDATES.md.
-        PrestoUpdateKey: ""
+        PrestoUpdateKey: "oGdkJ58Qs/ttd497GDPvYeCsGqebqxdvFSOc8d2n5Jc="
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.presto.Presto
