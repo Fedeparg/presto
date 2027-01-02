@@ -24,6 +24,7 @@
   de verse. Pasar a otra app vacía la cola.
 - **Al desplazarse no arranca ninguna** hasta que la página lleva 0,2 s quieta, y entonces salen de una en una, cada 60 ms, con el
   fundido de siempre. Las que ya se movían siguen mientras se vean.
+- **Only covers that show at least half** (January 2, 2027). Before, 10 % was enough: on Home, a card cut off at the edge of the window cost as much as a whole one.
 - **Solo en primer plano.**
 
 ## Qué ofrece Apple

@@ -61,22 +61,22 @@ private struct AnimatedArtwork: ViewModifier {
                         .accessibilityHidden(true)
                 }
             }
-            .background(alignment: .bottom) {
-                // El sistema no cuenta como visible lo que queda en el margen que la página reserva
-                // para la barra del reproductor, aunque se vea. Esta zona, que sube ese mismo
-                // margen por encima de la carátula, sí se cuenta en cuanto la carátula asoma.
+            .background(alignment: .top) {
+                // A cover moves while at least half of it shows, which is while its middle does. The system does not count as visible
+                // what is in the margin that the page keeps for the player bar, although it can be seen: so this line
+                // ends in the middle of the cover and starts that same margin above it.
                 Color.clear
-                    .frame(width: size.width, height: size.height + PageLayout.playerClearance)
-                    .onScrollVisibilityChange(threshold: 0.1) { isVisible in
+                    .frame(width: 1, height: PageLayout.playerClearance)
+                    .onScrollVisibilityChange(threshold: 0.01) { isVisible in
                         isOnScreen = isVisible
                         move { $0.isOnScreen = isVisible && isPageShown }
                     }
-                    .onScrollVisibilityChange(threshold: 0.5) { isMostly in move { $0.isMostlyOnScreen = isMostly } }
-                    .onGeometryChange(for: CGPoint.self) { $0.frame(in: .named(PageSpace.name)).origin } action: { origin in
-                        move { $0.origin = CGPoint(x: origin.x.rounded(), y: origin.y.rounded()) }
-                    }
+                    .frame(height: size.height / 2, alignment: .bottom)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
+            }
+            .onGeometryChange(for: CGPoint.self) { $0.frame(in: .named(PageSpace.name)).origin } action: { origin in
+                move { $0.origin = CGPoint(x: origin.x.rounded(), y: origin.y.rounded()) }
             }
             .onChange(of: source) { motion.reset() }
             .onChange(of: isPageShown) { move { $0.isOnScreen = isOnScreen && isPageShown } }
