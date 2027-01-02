@@ -159,13 +159,23 @@ Presto 0.1 has no updater. Its users install 0.2 by hand, once.
 `Packages/PrestoKit/Tests/UpdatesTests` publishes made-up versions of a small app on a server on this Mac, and that app updates itself from there, in a temporary folder and with a key made for
 each test. They are real processes, a real network connection and a real swap. `UpdateCoordinatorTests` covers when it checks and what the user is asked, and `UpdateTests`, the window, the menu and the sidebar.
 
-The whole app was also updated this way by hand on January 2, 2027, from a copy with another identifier: checking, downloading, quitting and swapping took under three seconds with the launch included, and its database was
-still there when the new version opened.
+To rehearse it with the whole app, 0.2.0 → 0.2.1, on this Mac and without the real key:
 
-To see the window: `PRESTO_UPDATES=available swift run UIPreview` (the other states are in `UIPreview/PreviewUpdates.swift`). To try it in the whole app, in development builds, `PRESTO_UPDATE_CHECK=<port>` updates from a server on this
-Mac and quits. Only with a copy of the app and with `PRESTO_DATA_DIR`.
+```sh
+Scripts/build.sh Release
+Scripts/update-rehearsal.sh build/Build/Products/Release/Presto.app reopen   # “Install and Reopen”
+Scripts/update-rehearsal.sh build/Build/Products/Release/Presto.app quit     # “Install When I Quit”
+```
 
-**Plain HTTP only exists for that.** The code that allows a server on this Mac is inside `#if !PRESTO_PUBLICA`. A test reads the source to check it, and `comprueba-publicacion.sh` looks for it in the finished
+It makes both versions out of a development build, in a temporary folder, signed like the published one (ad hoc, hardened runtime) and with another identifier and their own data, so it can be run with Presto
+open. It signs the update with `UpdateSigner` and a key that is deleted at the end with everything else. It checks that 0.2.0 quits and leaves a whole 0.2.1 in its place, that the download is gone, that with `reopen` 0.2.1
+opens by itself, once, stays open and uses the same database, and that with `quit` nothing opens. 0.2.1 opens as an app that only lives in the background, so as not to take the keyboard from whoever is using the Mac. Instead of pressing the
+buttons, the app is told which one with `PRESTO_UPDATE_CHECK=<port>` and `PRESTO_UPDATE_REOPEN=1`, which run the same code.
+
+To see the window: `PRESTO_UPDATES=available swift run UIPreview` (the other states are in `UIPreview/PreviewUpdates.swift`). With `PRESTO_UPDATES_READ=1` and `PRESTO_SNAPSHOT=<png>` it prints what VoiceOver receives and what the
+keyboard does.
+
+**Plain HTTP only exists for that.** The code that allows a server on this Mac, and those two variables, are inside `#if !PRESTO_PUBLICA`. A test reads the source to check it, and `comprueba-publicacion.sh` looks for it in the finished
 app and rejects an `Info.plist` that allows unencrypted connections.
 
 **Not covered:** the download from GitHub itself with a real release, `/Applications`, and an app that was downloaded with a browser and approved in System Settings. macOS protects installed apps
@@ -181,7 +191,16 @@ As of January 2, 2027, the updater is finished and switched off: without a key i
 3. Write the section of the version in `CHANGELOG.md`, raise `MARKETING_VERSION` and publish 0.2 with its three files.
 4. Before announcing it, rehearse with real releases and the real key: install 0.2 from the browser in `/Applications`, publish a 0.2.1 and update to it, once with “Install When I Quit” and once with
    “Install and Reopen”. This is what no test covers: GitHub, `/Applications`, *App Management* and the Apple Music permission.
-5. Go through the window, the notice in the sidebar and the switch in Settings with VoiceOver, by ear. The tests only check labels and buttons. Look at them in Spanish and with large text too.
+5. Go through the window, the notice in the sidebar and the switch in Settings with VoiceOver, by ear. With “Keyboard navigation” on, press the buttons with Tab and Space.
+
+### Rehearsed on January 2, 2027
+
+- The whole app, with `Scripts/update-rehearsal.sh`: “Install and Reopen” and “Install When I Quit”, several times each, all good. From opening 0.2.0 to 0.2.1 being open, between 1.1 and 1.7 seconds.
+- The window in Spanish, in the seven cases that the preview has, at 100 % and 200 % of text size: nothing is cut off, and at 200 % the three buttons go one under another. The notice in the sidebar at both sizes, and the section in Settings at 100 %. The notes of
+  a version are always in English, as they come from `CHANGELOG.md`.
+- What VoiceOver receives: the title and the titles of the notes are headings, the notes have a name, the progress has a name and a value, and every button has its text. Not how it sounds.
+- The keyboard: the window opens with no button chosen, Tab goes through them in reading order, Return presses the highlighted one (with music on, the one that does not stop it) and Escape closes the window. Space on a button could
+  not be tried: macOS only attends to it in a window that has the keyboard, and the test ones stay behind.
 
 Noticed in passing, and not caused by the updater: `swift test -Xswiftc -DPRESTO_PUBLICA` does not compile for the whole package (`MetricsTests`, `UIPreview` and `EngineProbe` use things that the
 published build leaves out). `UpdatesTests` was run in that variant from a copy without them.
