@@ -2,13 +2,13 @@
 
 Rama `trabajo/fase-10-red`. Qué se le pide a Apple, cuánto tarda cada cosa y por qué, y qué se ha hecho para esperar menos.
 
-**Cómo leer las cifras.** Todas son de un solo Mac (macOS 27.3, Wi-Fi, España), una cuenta y una mañana, la del 1-1-2027. Cada una lleva cuántas veces se midió (`n`), la mediana y el peor caso. **M**: medido. **D**: deducido de otras medidas. Con otra red, otro país u otra hora saldrán otras. «KB» es lo que viaja, comprimido, salvo que se diga otra cosa.
+**Cómo leer las cifras.** Todas son de un solo Mac (macOS 27.3, Wi-Fi), una cuenta y una sola sesión, de enero de 2027. Cada una lleva cuántas veces se midió (`n`), la mediana y el peor caso. **M**: medido. **D**: deducido de otras medidas. Con otra red, otro país u otra hora saldrán otras. «KB» es lo que viaja, comprimido, salvo que se diga otra cosa.
 
 ## Para quien no programa
 
 ### Desde que pulsas una canción hasta que suena
 
-Ocho clics normales, sin contar el primero de cada sesión. Mediana de **1,24 segundos**, el peor **1,29** (M, n=8, de 08:17 a 10:43):
+Ocho clics normales, sin contar el primero de cada sesión. Mediana de **1,24 segundos**, el peor **1,29** (M, n=8):
 
 | Milisegundo | Qué pasa | Dura (mediana / peor) | De quién es |
 | --- | --- | --- | --- |
@@ -40,23 +40,23 @@ La primera canción de la sesión tarda unos **2,2 segundos** (M, n=4; peor, 2,4
 
 ### Las carátulas que se bajaban una y otra vez
 
-Álbumes salía casi siempre vacía, y no porque Presto no guardara las carátulas. Las guardaba **por su dirección, y la dirección lleva el tamaño**. Desde que las tarjetas crecen con la ventana, cada ancho pedía otro tamaño: otra dirección, otra descarga y otra copia en el disco de la misma imagen. Con 780 álbumes, una hora de uso dejó **941 archivos nuevos**, con más de 900 peticiones en un solo minuto (M, n=1).
+Álbumes salía casi siempre vacía, y no porque Presto no guardara las carátulas. Las guardaba **por su dirección, y la dirección lleva el tamaño**. Desde que las tarjetas crecen con la ventana, cada ancho pedía otro tamaño: otra dirección, otra descarga y otra copia en el disco de la misma imagen. Con una biblioteca de varios cientos de álbumes, una hora de uso dejó **941 archivos nuevos**, con más de 900 peticiones en un solo minuto (M, n=1).
 
 Ahora cada carátula se pide a uno de tres tamaños, sea cual sea la ventana, y se reduce al pintarla. Y las de la biblioteca se bajan de antemano, cuando nadie está esperando nada. Lo que ya está en el disco tarda esto en estar listo para pintarse:
 
 | Carátulas a la vez | La mitad, en | La última, en |
 | --- | --- | --- |
 | Una pantalla, 30 | 22 y 50 ms | 36 y 56 ms |
-| Una biblioteca entera, 780 | 558 ms | 1,08 s |
+| Una biblioteca entera, cerca de 800 | 558 ms | 1,08 s |
 
-(M, dos pasadas con 30 y una con 780, con imágenes de prueba de 167 KB, la versión de desarrollo y el Mac muy cargado. No incluye lo que tarda la página en montar las tarjetas.) Por la red, 62 ms de mediana **cada una**, de seis en seis como mucho.
+(M, dos pasadas con 30 y una con cerca de 800, con imágenes de prueba de 167 KB, la versión de desarrollo y el Mac muy cargado. No incluye lo que tarda la página en montar las tarjetas.) Por la red, 62 ms de mediana **cada una**, de seis en seis como mucho.
 
 ### Lo más curioso
 
 1. **El servidor tarda lo mismo te pongas como te pongas.** Pedir una cosa o cuatro a la vez da igual: cada respuesta tarda lo mismo. Canciones de la biblioteca, 791 ms de una en una y 815 de cuatro en cuatro (M, n=3 y n=16). Lo que se pierde, se pierde pidiendo en fila.
 2. **Saber si una canción es favorita cuesta 250 ms y la respuesta ocupa 11 bytes** cuando no lo es (M, n=4).
 3. **La biblioteca es lo más lento de Apple Music.** Una página de cien álbumes propios tarda 1,6 segundos; la ficha completa de un álbum de la tienda, 0,36 (M, n=8 y n=1). Por eso Presto la lee una vez y la tiene en el Mac: así abre en milisegundos.
-4. **El audio va a saltos según la red, no según la canción.** A las nueve de la mañana el primer trozo llegaba en 16–50 ms y una canción entera en menos de un segundo. A las diez y media, con el mismo Wi-Fi más flojo, 130–860 ms y entre 2 y 7 segundos (M).
+4. **El audio va a saltos según la red, no según la canción.** Al principio de la sesión el primer trozo llegaba en 16–50 ms y una canción entera en menos de un segundo. Dos horas después, con el mismo Wi-Fi más flojo, 130–860 ms y entre 2 y 7 segundos (M).
 
 ## Qué se ha hecho
 
@@ -95,7 +95,7 @@ Ordenado por lo que gana quien escucha.
 «Espera» es lo que pasa entre que sale la petición y llega el primer byte: lo que piensa el servidor más un viaje. En todas las de la API:
 
 - **Servidor** `amp-api.music.apple.com`, HTTP/3, conexión compartida. Abrirla cuesta 29–71 ms y solo lo paga la primera de la sesión (M, n=6).
-- **Cola nuestra:** 0–3 ms. `RateLimitGate` no ha frenado nada: ni un 429 en toda la mañana.
+- **Cola nuestra:** 0–3 ms. `RateLimitGate` no ha frenado nada: ni un 429 en toda la sesión.
 - **DNS:** menos de 5 ms. **Descargar:** 0–16 ms.
 - **Decodificar** fuera del hilo principal: 1–9 ms en una página. **Guardar:** 3 ms de mediana, 26 el peor.
 - Todas traen `ETag`. Presto no usa la caché de `URLSession`: guarda él las respuestas, comprimidas, en su base de datos.
@@ -178,7 +178,7 @@ Servidor `is1-ssl.mzstatic.com`, HTTP/3. Apple las da por buenas 160–190 días
 
 (M, n=24 álbumes, los mismos en cada tamaño.)
 
-**Dónde se guardan.** Las de la biblioteca, en una carpeta sin tope: unos 80 MB para 780 álbumes y unos 130 con playlists y artistas (D). Las demás, en otra de 300 MB, de la que se van las menos usadas. Al cerrar la sesión se borran las dos. De antemano se bajan de cuatro en cuatro, con la prioridad más baja, y nunca con «Modo de datos reducidos» ni con la conexión compartida de un móvil.
+**Dónde se guardan.** Las de la biblioteca, en una carpeta sin tope: unos 80 MB para cerca de 800 álbumes y unos 130 con playlists y artistas (D). Las demás, en otra de 300 MB, de la que se van las menos usadas. Al cerrar la sesión se borran las dos. De antemano se bajan de cuatro en cuatro, con la prioridad más baja, y nunca con «Modo de datos reducidos» ni con la conexión compartida de un móvil.
 
 Los tiempos de esta tabla son de antes del cambio, con el tamaño ajustado a cada hueco:
 
@@ -198,7 +198,7 @@ Van por el reproductor web de Apple, dentro de una vista web: su guion, el permi
 
 ### El servicio de audio de macOS
 
-No son peticiones de Presto: las hace el sistema cuando Presto le dice qué tocar. Presto solo decide cuándo. Del registro del sistema, 11 sesiones entre las 08:17 y las 10:43 (M).
+No son peticiones de Presto: las hace el sistema cuando Presto le dice qué tocar. Presto solo decide cuándo. Del registro del sistema, 11 sesiones en menos de tres horas (M).
 
 | Petición | n | Total med / p90 / peor | Baja | Bloquea |
 | --- | --- | --- | --- | --- |
@@ -213,11 +213,11 @@ No son peticiones de Presto: las hace el sistema cuando Presto le dice qué toca
 **El permiso.**
 - Casi todo es espera al servidor: 399 ms de mediana de los 412 con la conexión abierta (n=100).
 - **No depende de la conexión.** Con una nueva la espera es la misma, 378 ms, y se le suman 28–197 de abrirla, solo en la primera de la sesión. Tampoco de cuánto lleve parada.
-- **Cambia con la hora:** 319–364 ms de mediana entre las 08:10 y las 08:59; 413–420 entre las 10:30 y las 10:49. Son dos tramos de una mañana: no dice cuál es la hora buena.
+- **Cambia con la hora:** 319–364 ms de mediana en la primera hora; 413–420 dos horas después. Son dos tramos del mismo día: no dice cuál es la hora buena.
 - **Solo se adelanta preparando la canción**, que es lo que hace Presto al pasar el ratón. La conexión es de otro proceso y Presto no puede abrirla antes.
 - El de la canción **siguiente** lo pide el sistema 1,3–1,9 s después del clic. Quien pulsa «siguiente» antes de eso lo paga entero.
 
-**Por qué el audio tarda unas veces 60 ms y otras 700.** Por la red de cada momento y por tener que abrir otra conexión. De 08:17 a 08:53 bajaba a unos 80–110 Mb/s, acababa antes del segundo y la conexión quedaba libre para la siguiente. Desde las 10:33 bajaba a 5–35 Mb/s: la anterior seguía ocupada, había que abrir otra (100–550 ms), y el propio sistema apuntaba una calidad de enlace «moderada». **Dos versiones del motor medidas a horas distintas no se pueden comparar**: la red sola explica diferencias de 600 ms. Eso no demuestra que el motor tarde lo mismo, solo que esas medidas no lo dicen.
+**Por qué el audio tarda unas veces 60 ms y otras 700.** Por la red de cada momento y por tener que abrir otra conexión. Al principio bajaba a unos 80–110 Mb/s, acababa antes del segundo y la conexión quedaba libre para la siguiente. Dos horas después bajaba a 5–35 Mb/s: la anterior seguía ocupada, había que abrir otra (100–550 ms), y el propio sistema apuntaba una calidad de enlace «moderada». **Dos versiones del motor medidas a horas distintas no se pueden comparar**: la red sola explica diferencias de 600 ms. Eso no demuestra que el motor tarde lo mismo, solo que esas medidas no lo dicen.
 
 ## Cómo se ha medido
 

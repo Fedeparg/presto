@@ -9,13 +9,13 @@ private func song(_ id: String) -> MediaCard { MediaCard(id: id, title: "Tema \(
 @MainActor
 @Suite struct SearchPanelPiecesTests {
     @Test func whatIsTypedIsTheBrightPart() {
-        #expect(SearchMatch.ofTerm("the beatles", typed: "the") == 3)
-        #expect(SearchMatch.ofTerm("the beatles", typed: " The ") == 4)
+        #expect(SearchMatch.ofTerm("the example", typed: "the") == 3)
+        #expect(SearchMatch.ofTerm("the example", typed: " The ") == 4)
         #expect(SearchMatch.ofTerm("canción", typed: "cancio") == 6, "sin distinguir acentos")
-        #expect(SearchMatch.ofTerm("the cure", typed: "the b") == 4, "mientras llegan otros, hasta donde coincide")
+        #expect(SearchMatch.ofTerm("the name", typed: "the b") == 4, "mientras llegan otros, hasta donde coincide")
         #expect(SearchMatch.ofTerm("otra cosa", typed: "the") == 0)
-        // Como en Música: «The Cure» va entero en claro al escribir «the».
-        #expect(SearchMatch.ofTitle("the cure", typed: "the ") == 3 && SearchMatch.ofTitle("The Cure", typed: "the") == 8)
+        // Como en Música: «The Name» va entero en claro al escribir «the».
+        #expect(SearchMatch.ofTitle("the name", typed: "the ") == 3 && SearchMatch.ofTitle("The Name", typed: "the") == 8)
     }
 
     /// El panel nace con su alto: lo que se calcula es lo que ocupan las filas.
