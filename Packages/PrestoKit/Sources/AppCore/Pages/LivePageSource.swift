@@ -944,6 +944,8 @@ public final class LivePageSource: PageSource {
         // Al arrancar sin saber de quién es la cuenta, lo normal es que sea la de siempre: la página
         // abierta se vuelve a pedir, pero no se quita de la vista.
         if change != .unknown(isNewToken: false) { resetPages() }
+        // An album opened while the library was being emptied has asked for its dots again, and its key names it.
+        if change == .closed || change == .another { _ = try? await cache.removeAll(withPrefix: PopularityFeed.keyPrefix) }
         if change != .closed { await access.verifyStorefront(again: true) }
     }
 

@@ -230,6 +230,17 @@ struct PopularityFeedTests {
         #expect(try app.store.responses.response(forKey: PopularityFeed.cacheKey("900")) == nil)
     }
 
+    /// The library of the earlier account is still there for a moment.
+    @Test func anAlbumOpenedInTheMiddleOfAnAccountSwitchLeavesNothing() async throws {
+        let app = try await App { _ in answer() }
+        await app.service.willForgetAccount?(.another)
+        app.open()
+        #expect(await app.isSaved())
+        await app.leave()
+        await app.service.didForgetAccount?(.another)
+        #expect(try app.store.responses.response(forKey: PopularityFeed.cacheKey("900")) == nil)
+    }
+
     @Test func closingTheSessionForgetsThem() async throws {
         let app = try await App { _ in answer() }
         app.open()
