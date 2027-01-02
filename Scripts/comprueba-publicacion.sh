@@ -13,6 +13,10 @@ BIN="$APP/Contents/MacOS/Presto"
 [[ -f "$BIN" ]] || { echo "No hay ejecutable en $APP" >&2; exit 1; }
 fail() { echo "No se puede repartir: $1" >&2; exit 1; }
 
+# Presto is for Macs with Apple silicon. One without this would take the place of an app that works.
+archs=$(lipo -archs "$BIN") || fail "its processor cannot be read"
+[[ " $archs " == *" arm64 "* ]] || fail "it is not made for Apple silicon, only for: $archs"
+
 # Los nombres de variables de prueba que queden. Sin «grep -q»: cortaría la tubería antes de tiempo y,
 # con pipefail, un hallazgo pasaría por limpio.
 found=$(strings -a "$BIN" | { grep -o 'PRESTO_[A-Z_]*' || true; } | sort -u)

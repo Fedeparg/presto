@@ -27,6 +27,8 @@ public enum UpdateError: Error, Equatable, Sendable {
     case notWritable
     /// Someone replaced the app while it was open.
     case replacedMeanwhile
+    /// Another copy of the app is running from the same place.
+    case openElsewhere
     /// The swap itself was refused.
     case swapFailed(code: Int32)
     case noSpace

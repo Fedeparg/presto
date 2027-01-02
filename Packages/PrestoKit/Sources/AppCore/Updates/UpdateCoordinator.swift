@@ -137,17 +137,27 @@ final class UpdateCoordinator {
         return passed < 0 ? 0 : Self.interval - passed
     }
 
-    /// Only speaks if there is something new, and never over something the user is looking at.
+    /// Nothing is being done. What the window or the sidebar say, a failure included, stays until there is something to offer.
+    private var canCheckQuietly: Bool {
+        guard job == nil else { return false }
+        return switch model.phase {
+        case .idle, .upToDate, .available, .failed: true
+        case .checking, .preparing, .ready, .unavailable: false
+        }
+    }
+
+    /// Only speaks if there is something new. What is already on offer only gives way to a later version.
     private func checkQuietly() async {
-        guard let work, job == nil, [.idle, .upToDate].contains(model.phase) else { return }
+        guard let work, canCheckQuietly else { return }
         defaults.set(now(), forKey: Key.lastCheck)
         do {
             guard let update = try await work.check(), update.version.description != defaults.string(forKey: Key.skipped) else { return }
             // Meanwhile the user may have asked too.
-            guard !Task.isCancelled, job == nil, [.idle, .upToDate].contains(model.phase) else { return }
+            guard !Task.isCancelled, canCheckQuietly else { return }
+            if case .available = model.phase, let found, update.version <= found.version { return }
             show(update)
         } catch {
-            log.notice("no answer: \(String(describing: error), privacy: .public)")
+            log.notice("no answer: \(Self.logName(error), privacy: .public) \(String(describing: error), privacy: .private)")
             if error as? UpdateError == .unreachable { defaults.set(now().addingTimeInterval(Self.offlineInterval - Self.interval), forKey: Key.lastCheck) }
         }
     }
@@ -193,7 +203,11 @@ final class UpdateCoordinator {
                 }
             }
             // A rehearsal: if it cannot be installed, better to know now than after quitting.
-            work.discard(try await work.stage(zip, found))
+            do { work.discard(try await work.stage(zip, found)) } catch {
+                // Cancelled, there may be another download on its way to the same folder.
+                if !Task.isCancelled { work.forget() }
+                throw error
+            }
             try Task.checkCancellation()
             accepted = (found, zip)
             timer?.cancel()
@@ -237,10 +251,18 @@ final class UpdateCoordinator {
             guard let self, !Task.isCancelled else { return }
             job = nil
             if let failure {
-                log.error("failed: \(String(describing: failure), privacy: .public)")
+                log.error("failed: \(Self.logName(failure), privacy: .public) \(String(describing: failure), privacy: .private)")
                 model.phase = .failed(Self.text(failure))
             }
         }
+    }
+
+    /// What anyone can read in the system log. Ours are a fixed name with a number or a version at most; those of the system can carry the
+    /// path of a file, and with it the name of the user.
+    static func logName(_ error: any Error) -> String {
+        if let error = error as? UpdateError { return String(describing: error) }
+        let error = error as NSError
+        return "\(error.domain) \(error.code)"
     }
 
     private static func text(_ error: any Error) -> String { (error as? UpdateError ?? .toolFailed("")).text }
@@ -257,7 +279,10 @@ final class UpdateCoordinator {
             try await sleep(Self.quitLimit)
             task.cancel()
         }
-        do { staged = try await task.value } catch { remember(error) }
+        do { staged = try await task.value } catch {
+            remember(error)
+            work.forget()
+        }
         limit.cancel()
     }
 
@@ -267,9 +292,9 @@ final class UpdateCoordinator {
         if let staged {
             do {
                 try work.swap(staged)
-                work.forget()
                 defaults.set(now(), forKey: Key.lastCheck)
             } catch { remember(error) }
+            work.forget()
             work.discard(staged)
         }
         if reopens { try? work.reopen() }
@@ -282,7 +307,7 @@ final class UpdateCoordinator {
     }
 
     private func remember(_ error: any Error) {
-        log.error("not installed: \(String(describing: error), privacy: .public)")
+        log.error("not installed: \(Self.logName(error), privacy: .public) \(String(describing: error), privacy: .private)")
         defaults.set(Self.text(error), forKey: Key.failure)
     }
 }

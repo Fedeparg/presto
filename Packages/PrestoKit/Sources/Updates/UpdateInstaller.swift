@@ -29,6 +29,22 @@ public struct UpdateInstaller: Sendable {
         // To exchange two folders you need to be able to write in the one that holds them and in the folders themselves.
         guard access(folder.path, W_OK) == 0, access(app.bundle.path, W_OK) == 0 else { throw UpdateError.notWritable }
         guard (try? app.bundle.resourceValues(forKeys: [.volumeSupportsSwapRenamingKey]))?.volumeSupportsSwapRenaming == true else { throw UpdateError.swapFailed(code: ENOTSUP) }
+        try checkNobodyElseHasItOpen()
+    }
+
+    /// Another process of this same app, in this session or in another user's, would go on reading from a folder that has been deleted.
+    private func checkNobodyElseHasItOpen() throws {
+        guard let folder = realpath(app.bundle.path, nil) else { throw UpdateError.notWritable }
+        defer { free(folder) }
+        let inside = String(cString: folder) + "/"
+        // With room for the ones that start meanwhile.
+        var processes = [pid_t](repeating: 0, count: Int(proc_listallpids(nil, 0)) + 64)
+        let count = Int(proc_listallpids(&processes, Int32(processes.count * MemoryLayout<pid_t>.stride)))
+        var path = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
+        for process in processes.prefix(max(0, count)) where process != getpid() {
+            guard proc_pidpath(process, &path, UInt32(path.count)) > 0 else { continue }
+            if String(cString: path).hasPrefix(inside) { throw UpdateError.openElsewhere }
+        }
     }
 
     /// Unzips and checks the new app. The installed one is not touched.
@@ -57,6 +73,7 @@ public struct UpdateInstaller: Sendable {
     public func swap(_ staged: StagedUpdate) throws {
         // If the user has replaced the app by hand while it was open, theirs wins.
         guard Self.version(of: app.bundle) == app.version else { throw UpdateError.replacedMeanwhile }
+        try checkNobodyElseHasItOpen()
         // With its old date, Launch Services can keep showing the previous version and icon.
         try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: staged.app.path)
         try exchange(staged)
@@ -110,9 +127,13 @@ public struct UpdateInstaller: Sendable {
         }
         try Task.checkCancellation()
         guard status == 0 else {
-            let free = try? folder.deletingLastPathComponent().resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity
-            throw free.map { $0 < 50 << 20 } == true ? UpdateError.noSpace : .toolFailed("ditto")
+            throw isAlmostFull(folder.deletingLastPathComponent()) ? UpdateError.noSpace : .toolFailed("ditto")
         }
+    }
+
+    static func isAlmostFull(_ folder: URL) -> Bool {
+        let free = try? folder.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity
+        return free.map { $0 < 50 << 20 } == true
     }
 
     private static func onlyApp(in folder: URL) throws -> URL {
@@ -130,11 +151,22 @@ public struct UpdateInstaller: Sendable {
 
     static func version(of app: URL) -> AppVersion? { (info(of: app)?["CFBundleShortVersionString"] as? String).flatMap({ AppVersion($0) }) }
 
+    /// Made for the processor this one is running on. The signature is just as good in one that macOS could not open.
+    private static func runsHere(_ app: URL) -> Bool {
+#if arch(arm64)
+        let needed = NSBundleExecutableArchitectureARM64
+#else
+        let needed = NSBundleExecutableArchitectureX86_64
+#endif
+        return (CFBundleCopyExecutableArchitecturesForURL(app as CFURL) as? [Int])?.contains(needed) == true
+    }
+
     /// The app is the one announced, newer than the installed one, able to run here and with its own signature intact.
     private static func check(_ new: URL, _ manifest: UpdateManifest, replacing app: InstalledApp) throws {
         guard let info = info(of: new), let version = version(of: new), info["CFBundleIdentifier"] as? String == app.identifier,
               version == AppVersion(manifest.version) else { throw UpdateError.badContents }
         guard version > app.version else { throw UpdateError.notNewer }
+        guard runsHere(new) else { throw UpdateError.badContents }
         try UpdateClient.requireSystem(info["LSMinimumSystemVersion"] as? String ?? manifest.minimumSystemVersion)
         var code: SecStaticCode?
         let flags = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSCheckNestedCode | kSecCSStrictValidate)

@@ -14,7 +14,7 @@ public struct UpdateClient: Sendable {
 
     public init(app: InstalledApp, source: UpdateSource = .presto) { (self.app, self.source) = (app, source) }
 
-    /// One for each time, since there is one a day at most and a session keeps memory while it exists.
+    /// One for each time, since there is about one a day and a session keeps memory while it exists.
     private static func makeSession() -> URLSession {
         // No cookies and no cache on disk, and the same headers for everyone: GitHub does not learn the version of
         // Presto or of macOS, nor the languages of the Mac, which are what the system sends by default.
@@ -34,8 +34,12 @@ public struct UpdateClient: Sendable {
         var assets: [Asset]
     }
 
-    /// The newest version, if it is newer than this one.
+    /// As many as are asked for in the list. Whoever answers could send a longer one.
+    private static let candidateLimit = 10
+
+    /// The newest version that is newer than this one, signed with the key in this app and able to run on this Mac.
     ///
+    /// The newest of all may not be: it can be signed with a later key, which only a version in between brings, or need another macOS.
     /// On most days it is a single request. A release counts only if it has the signed file, so leaving that file out is
     /// how to publish something without offering it to everyone.
     @concurrent
@@ -45,20 +49,29 @@ public struct UpdateClient: Sendable {
         defer { session.finishTasksAndInvalidate() }
         let answer = try await data(source.releases, limit: 4 << 20, in: session)
         guard let releases = try? JSONDecoder().decode([Release].self, from: answer) else { throw UpdateError.unexpectedAnswer }
-        let newest = releases.compactMap { release -> (version: AppVersion, tag: String)? in
+        let candidates = releases.compactMap { release -> (version: AppVersion, tag: String)? in
             guard release.draft != true, let version = AppVersion(tag: release.tag_name), version > app.version,
                   release.assets.contains(where: { $0.name == SignedManifest.fileName(version: version.description) }) else { return nil }
             return (version, release.tag_name)
-        }.max { $0.version < $1.version }
-        guard let newest else { return nil }
+        }.sorted { $0.version > $1.version }.prefix(Self.candidateLimit)
 
-        let file = try await data(source.asset(SignedManifest.fileName(version: newest.version.description), tag: newest.tag), limit: 1 << 20, in: session)
-        let manifest = try SignedManifest.verifiedManifest(in: file, publicKey: key)
-        // An old manifest is still well signed. Under a newer tag it would bring back an old version, with its holes.
-        guard manifest.bundleIdentifier == app.identifier, AppVersion(manifest.version) == newest.version,
-              manifest.archive == "Presto-\(newest.version).zip", manifest.length > 0 else { throw UpdateError.wrongUpdate }
-        try Self.requireSystem(manifest.minimumSystemVersion)
-        return AvailableUpdate(manifest: manifest, version: newest.version, tag: newest.tag)
+        var reason: UpdateError?
+        for candidate in candidates {
+            do {
+                let file = try await data(source.asset(SignedManifest.fileName(version: candidate.version.description), tag: candidate.tag), limit: Int64(SignedManifest.sizeLimit), in: session)
+                let manifest = try SignedManifest.acceptedManifest(in: file, publicKey: key, identifier: app.identifier, version: candidate.version)
+                try Self.requireSystem(manifest.minimumSystemVersion)
+                return AvailableUpdate(manifest: manifest, version: candidate.version, tag: candidate.tag)
+            } catch let error as UpdateError {
+                switch error {
+                // It is not about this version: the next one would say the same.
+                case .unreachable, .rateLimited, .noSpace, .toolFailed: throw error
+                default: reason = reason ?? error
+                }
+            }
+        }
+        if let reason { throw reason }
+        return nil
     }
 
     /// Leaves the zip in a folder that is only for this, whole and checked. If it is already there, from an earlier attempt, nothing is downloaded.
@@ -102,10 +115,25 @@ public struct UpdateClient: Sendable {
     }
 
     private func reach<Answer>(_ request: () async throws -> Answer) async throws -> Answer {
-        do { return try await request() } catch let error as URLError {
+        do { return try await request() } catch {
+            if error is CancellationError { throw error }
             // Cancelled by `TransferGuard` for sending more than it should, and not by whoever was waiting.
-            if error.code == .cancelled { throw Task.isCancelled ? CancellationError() : UpdateError.damagedDownload }
-            throw UpdateError.unreachable
+            if (error as? URLError)?.code == .cancelled { throw Task.isCancelled ? CancellationError() : UpdateError.damagedDownload }
+            throw Self.transferError(error, isDiskFull: UpdateInstaller.isAlmostFull(FileManager.default.temporaryDirectory))
+        }
+    }
+
+    /// A download is written to the disk while it arrives, and a full one is not the network's fault. `URLSession` documents its own codes for
+    /// that, but when a write fails halfway what arrives is the bare POSIX error. The network has POSIX errors too.
+    static func transferError(_ error: any Error, isDiskFull: Bool) -> UpdateError {
+        let code = (error as NSError).code
+        if (error as NSError).domain == NSPOSIXErrorDomain {
+            if [ENOSPC, EDQUOT].contains(Int32(code)) { return .noSpace }
+            return [EIO, EFBIG, EROFS, EACCES, EPERM].contains(Int32(code)) ? .toolFailed("disk") : .unreachable
+        }
+        return switch (error as? URLError)?.code {
+        case .cannotCreateFile, .cannotOpenFile, .cannotWriteToFile, .cannotCloseFile, .cannotMoveFile, .cannotRemoveFile: isDiskFull ? .noSpace : .toolFailed("disk")
+        default: .unreachable
         }
     }
 

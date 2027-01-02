@@ -35,15 +35,17 @@ again.
 ## What happens
 
 1. Three minutes after the first page, if a day has passed since the last time, Presto asks GitHub for the last ten releases. Without
-   network it tries again three hours later. The timer lets macOS choose the moment, within a margin.
+   an answer it tries again three hours later. The timer lets macOS choose the moment, within a margin. It goes on for as long as Presto is open, also after a failure and with a version already on
+   offer, which only gives way to a later one. It stops once an update has been accepted.
 2. A release counts if its tag is a newer version and it has a `Presto-<version>.update.json`. **Pre-releases count too**: GitHub's “latest
    release” skips them, and until now all of ours are. To publish something without offering it to everyone, leave that file out.
 3. That file says the version, the macOS it needs, the size and SHA-256 of the zip, and the notes. Nothing in it is used until its signature
-   is checked with the public key inside the app.
+   is checked with the public key inside the app. The newest release is tried first. If it is signed with another key, needs another macOS or is wrong in any other way, the one before it is, and so on: a
+   copy that skipped the version that changes the key is offered that one, and then the rest. At most one file for each of the ten. If none can be used, the window gives the reason of the newest.
 4. A line appears in the sidebar, above the account. It opens the Software Update window, with the notes and three choices: skip this version,
    install when quitting, or install and reopen. If something is playing, the window says that reopening will stop it, and the default button becomes the other one.
 5. Once chosen, the zip is downloaded, compared with what was signed, unzipped in a temporary folder and checked: one app, with our
-   identifier, the announced version, newer than this one, and with its code signature intact. This first time it is a rehearsal, so that whatever is wrong is said
+   identifier, the announced version, newer than this one, made for this processor, and with its code signature intact. This first time it is a rehearsal, so that whatever is wrong is said
    while the user is still there.
 6. When Presto quits, and after saving everything, it is unzipped and checked again, and the two apps swap places.
 
@@ -56,12 +58,14 @@ It is only done while quitting because an open app keeps reading texts and image
 
 | | What happens |
 | --- | --- |
-| Wrong signature, changed or cut zip, another app inside, older version | It is rejected and deleted. The window says why |
+| Wrong signature, changed or cut zip, another app inside, older version, another processor | It is rejected, and what had been downloaded is deleted. The window says why. In the automatic check it is only written in the system log |
 | Old release published again under a new tag | Rejected: the version is part of what is signed |
 | No network, or GitHub's limit (60 requests an hour per address) | In the automatic check, nothing is said. If the user asked, it is explained |
 | The user cannot write in the app's folder, or the disk is not APFS | It is said before downloading, with a button to the download page |
 | Presto was opened from Downloads and macOS runs it from a read-only copy (*app translocation*) | It asks to move it to Applications |
-| It fails while quitting | The old version stays. The next time it opens, the sidebar says so, once |
+| Presto is open twice, or also in another user's session | Nothing is replaced: the other one is still reading from the app's folder. It is said before downloading and, if the other one was opened later, the next time Presto opens |
+| The disk is full | It is said, and nothing is changed |
+| It fails while quitting | The old version stays and the download is deleted. The next time it opens, the sidebar says so, once |
 | The app was replaced by hand while it was open | The one that was put there stays |
 | Killed halfway | One of the two apps is there, whole. The temporary folder is emptied by macOS |
 | Forced to quit after choosing “Install When I Quit” | Nothing is installed. It is offered again the next time Presto opens |
@@ -97,7 +101,7 @@ Measured on January 2, 2027, on an M1 Pro, against the commit before the updater
 | Of that, creating everything the app needs | 12.1 ms | 12.5 ms |
 
 The difference in launch is within the noise. Measured with a development build that had no access to Apple Music, so up to the window and not to the first page; the updater does nothing between one
-and the other. Afterwards there is one timer, and one request a day of a few kilobytes, off the main thread.
+and the other. Afterwards there is one timer, and about one request a day of a few kilobytes, off the main thread.
 
 ## The key
 
@@ -130,20 +134,22 @@ it to be downloaded and installed by hand. From then on it works again.
 With the key alone they cannot do anything: they also have to be able to publish in the repository. With both, they can install what they want on every Mac with Presto.
 
 1. Secure the GitHub account first: password, two-factor authentication, sessions and tokens. Delete any release that is not ours.
-2. Create another key, in another file, and put its public half in `project.yml`. Publish **one** version signed with the old key, which is the one installed copies know:
+2. Create another key, in another file, save it like the first one, and put its public half in `project.yml`. Publish **one** version signed with the old key, which is the one installed copies know:
 
    ```sh
-   PRESTO_UPDATE_PREVIOUS_KEY=<old public key> PRESTO_UPDATE_KEY_FILE=<old private key> Scripts/release.sh <version>
+   PRESTO_UPDATE_PREVIOUS_KEY=<old public key> PRESTO_UPDATE_KEY_FILE=<old private key file> PRESTO_UPDATE_NEW_KEY_FILE=<new private key file> Scripts/release.sh <version>
    ```
 
-   Whoever installs it will only trust the new key. From the next version on, sign with the new one, as always. Whoever skipped that version has to install by hand.
+   Whoever installs it will only trust the new key, so the script also asks for its private half and checks it: without it, that would be the last version they get. From the next version on, sign with the new one, as always.
+   Whoever skips that version is offered it first, and then the later ones, as long as it is one of the last ten releases. Do not delete it. Whoever
+   chose “Skip This Version” on it only gets it by asking with **Check for Updates…**.
 3. Say it openly, in the release and in a security advisory, and ask whoever has not updated to do it by hand.
 
 Keep two-factor authentication on in GitHub: it is the other lock.
 
 ## Publishing a version
 
-1. Raise `MARKETING_VERSION` in `project.yml`. Write its section in `CHANGELOG.md`, `## [0.2.0] …`: it is what people will read in the app, in English, so keep it short. The script fails without it.
+1. Raise `MARKETING_VERSION` in `project.yml`, always with three numbers: installed copies do not find `0.3`, and the script does not accept it. Write its section in `CHANGELOG.md`, `## [0.2.0] …`: it is what people will read in the app, in English, so keep it short. The script fails without it.
 2. `Scripts/release.sh 0.2.0`. It signs the zip and checks the result with the key inside the app.
 3. Create the release with the tag `v0.2.0` (`v0.2.0-beta` is the same version) and upload the **three** files: the zip, its `.sha256` and the `.update.json`.
    Without changing their names, and all at once: create it as a draft and publish it when they are there.
@@ -152,7 +158,18 @@ Never replace the files of a published release. If something is wrong, publish a
 
 Presto 0.1 has no updater. Its users install 0.2 by hand, once.
 
-**Before the first one that is published:** install a build signed with the real key in `/Applications` and update it to another, from a real release. No test covers that: see below.
+### Before publishing 0.2: the rehearsal in `/Applications`
+
+**0.2 is not published until an update from a real release has worked in `/Applications`.** No test covers GitHub, *App Management*, an app downloaded with a browser or the Apple Music permission. If the swap did not work there,
+everyone who installed 0.2 would have to install the next one by hand.
+
+It can be done before because 0.1 has no updater, so nobody is offered what is published for the rehearsal. With the real key already in `project.yml`, in a branch that is not merged:
+
+1. Prepare 0.1.90 and 0.1.91 with `Scripts/release.sh`, each with its `MARKETING_VERSION` and its section in `CHANGELOG.md`. They are lower than 0.2.0, so that a forgotten copy still updates to it.
+2. Publish both in GitHub as pre-releases, with their three files and saying that they are a test.
+3. Download 0.1.90 with the browser, put it in `/Applications`, approve it in System Settings and open it. **Check for Updates…** and “Install and Reopen”: 0.1.91 has to open, with the library and the settings as they were.
+4. Install 0.1.90 again in the same way, and now choose “Install When I Quit”, quit and open it.
+5. Delete both releases and their tags. Only then, publish 0.2.
 
 ## Tests
 
@@ -180,7 +197,7 @@ app and rejects an `Info.plist` that allows unencrypted connections.
 
 **Not covered:** the download from GitHub itself with a real release, `/Applications`, and an app that was downloaded with a browser and approved in System Settings. macOS protects installed apps
 from other apps (*App Management*). Presto replaces itself, and Sparkle's source says that swapping is fine when the bundle has no Team ID, but it has not been tried here. If macOS refuses, the old version stays and the window
-explains it.
+explains it. That is why [it is rehearsed](#before-publishing-02-the-rehearsal-in-applications) before publishing 0.2. Two user sessions at once have not been tried either: the tests open the app twice in the same one.
 
 ## What is left
 
@@ -188,10 +205,9 @@ As of January 2, 2027, the updater is finished and switched off: without a key i
 
 1. **The owner creates the key** and puts the public half in `project.yml`. See [Creating it](#creating-it-once-the-owner). Until then `Scripts/release.sh` stops.
 2. The owner confirms that automatic checks come switched on, as they do now. The other option is to ask the first time Presto opens.
-3. Write the section of the version in `CHANGELOG.md`, raise `MARKETING_VERSION` and publish 0.2 with its three files.
-4. Before announcing it, rehearse with real releases and the real key: install 0.2 from the browser in `/Applications`, publish a 0.2.1 and update to it, once with “Install When I Quit” and once with
-   “Install and Reopen”. This is what no test covers: GitHub, `/Applications`, *App Management* and the Apple Music permission.
-5. Go through the window, the notice in the sidebar and the switch in Settings with VoiceOver, by ear. With “Keyboard navigation” on, press the buttons with Tab and Space.
+3. [The rehearsal in `/Applications`](#before-publishing-02-the-rehearsal-in-applications), with the real key and real releases, and both buttons. 0.2 waits for it.
+4. Go through the window, the notice in the sidebar and the switch in Settings with VoiceOver, by ear. With “Keyboard navigation” on, press the buttons with Tab and Space.
+5. Write the section of the version in `CHANGELOG.md`, raise `MARKETING_VERSION` and publish 0.2 with its three files.
 
 ### Rehearsed on January 2, 2027
 

@@ -61,6 +61,98 @@ struct EndToEndTests {
         #expect(log.contains("found 0.10.0"))
     }
 
+    /// Signed with a later key, or for a later macOS, the newest one is not for this copy. The one before it is, and it may be what brings that key.
+    @Test(arguments: [true, false]) func ifTheNewestCannotBeUsedTheNextOneIsOffered(withAnotherKey: Bool) async throws {
+        let log = try await attempt(expecting: "0.2.0") { workshop in
+            var newest = try await workshop.release("0.4.0"), next = try await workshop.release("0.3.0")
+            if withAnotherKey { newest.signer = Curve25519.Signing.PrivateKey() } else { newest.manifest.minimumSystemVersion = "99.0" }
+            next.signer = Curve25519.Signing.PrivateKey()
+            try await workshop.publish(workshop.release("0.2.0"), newest, next, workshop.release("0.1.0"))
+        }
+        #expect(log == ["open 0.1.0", "found 0.2.0", "downloaded", "staged", "installed"])
+    }
+
+    /// Nothing older is looked at, and the reason is that of the newest.
+    @Test func ifNoneCanBeUsedNothingIsOffered() async throws {
+        let log = try await attempt(expecting: "0.1.0", #"needsNewerSystem("99.0")"#) { workshop in
+            var newest = try await workshop.release("0.4.0"), next = try await workshop.release("0.3.0")
+            newest.manifest.minimumSystemVersion = "99.0"
+            next.signer = Curve25519.Signing.PrivateKey()
+            try await workshop.publish(workshop.release("0.0.9"), workshop.release("0.1.0"), next, newest)
+        }
+        #expect(log.count == 2)
+    }
+
+    @Test func aLongListDoesNotMeanManyRequests() async throws {
+        let workshop = try await Workshop()
+        defer { workshop.close() }
+        let releases = (1...40).map { ["tag_name": "v1.\($0).0", "assets": [["name": "Presto-1.\($0).0.update.json"]]] as [String: Any] }
+        workshop.server["/releases"] = .init(body: try JSONSerialization.data(withJSONObject: releases))
+        #expect(try await workshop.runApp(until: "check").log.last == "error server(status: 404)")
+        #expect(workshop.server.requests.count == 11)
+        #expect(workshop.server.requests[1].contains("/v1.40.0/"))
+    }
+
+    /// Without network in the middle, an older one is not offered in its place: it is asked again later.
+    @Test func aLimitInTheMiddleEndsTheSearch() async throws {
+        _ = try await attempt(expecting: "0.1.0", "rateLimited(until: nil)") { workshop in
+            try await workshop.publish(workshop.release("0.2.0"), workshop.release("0.3.0"))
+            workshop.server["/download/v0.3.0/Presto-0.3.0.update.json"] = .init(status: 429)
+        }
+    }
+
+    /// Well signed, and macOS could not open it on this Mac.
+    @Test func anAppForAnotherProcessorIsRejected() async throws {
+        _ = try await attempt(expecting: "0.1.0", "badContents") { workshop in
+#if arch(arm64)
+            let other = "x86_64"
+#else
+            let other = "arm64"
+#endif
+            let source = workshop.root.appending(path: "main.c"), binary = workshop.root.appending(path: "other")
+            try Data("int main(void) { return 0; }".utf8).write(to: source)
+            let compiled = try await run("/usr/bin/xcrun", ["clang", "-arch", other, source.path, "-o", binary.path])
+            try #require(compiled.status == 0, "\(compiled.output)")
+            try await workshop.publish(workshop.release("0.2.0", program: binary))
+        }
+    }
+
+    /// Opened twice, or in the session of another user: the other one goes on reading from the app's folder.
+    @Test func whileAnotherCopyIsOpenItIsNotReplaced() async throws {
+        let workshop = try await Workshop()
+        defer { workshop.close() }
+        try await workshop.publish(workshop.release("0.2.0"))
+        let other = try await OpenCopy(of: workshop)
+        defer { other.kill() }
+        let (status, log) = try await workshop.runApp()
+        #expect(status == 1 && log.last == "error openElsewhere", "\(log)")
+        #expect(!workshop.server.requests.contains { $0.contains(".zip") }, "said before downloading")
+        #expect(workshop.installedVersion == "0.1.0")
+
+        try #require(await other.close())
+        #expect(try await workshop.runApp().status == 0)
+        #expect(workshop.installedVersion == "0.2.0")
+    }
+
+    /// The other one is opened when everything was ready: the last moment counts too.
+    @Test func aCopyOpenedAtTheLastMomentAlsoStopsIt() async throws {
+        let workshop = try await Workshop()
+        defer { workshop.close() }
+        let app = InstalledApp(bundle: workshop.installed, identifier: Workshop.identifier, version: AppVersion("0.1.0")!, key: workshop.key.publicKey.rawRepresentation.base64EncodedString())
+        try await workshop.publish(workshop.release("0.2.0"))
+        let client = UpdateClient(app: app, source: .local(port: workshop.server.port)), installer = UpdateInstaller(app: app)
+        let update = try #require(try await client.check())
+        let staged = try await installer.stage(client.download(update, to: workshop.root.appending(path: "Updates")), update)
+        defer { installer.discard(staged) }
+        let other = try await OpenCopy(of: workshop)
+        defer { other.kill() }
+        #expect(throws: UpdateError.openElsewhere) { try installer.swap(staged) }
+        #expect(workshop.installedVersion == "0.1.0")
+        try #require(await other.close())
+        try installer.swap(staged)
+        #expect(workshop.installedVersion == "0.2.0")
+    }
+
     @Test func aWrongSignatureIsRejectedBeforeDownloading() async throws {
         let log = try await attempt(expecting: "0.1.0", "badSignature") { workshop in
             var release = try await workshop.release("0.2.0")

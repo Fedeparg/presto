@@ -59,6 +59,8 @@ en español.
 - Que Presto cambie tu biblioteca o tu cuenta sin que lo pidas.
 - Que un contenido llegado de la red (respuestas de la API, letras, imágenes, la página del videoclip) consiga que Presto
   ejecute código, lea o escriba archivos o actúe sobre tu cuenta.
+- Que Presto instale una actualización que no esté firmada con su clave, una versión anterior o algo que no venga de las versiones publicadas en este
+  repositorio ([cómo funciona](docs/UPDATES.md), en inglés).
 - Problemas en el zip publicado o en los guiones de compilación y publicación, como que se empaquete algo que no debería ir.
 
 **Qué no entra:**

@@ -222,8 +222,8 @@ the script it loads to show music videos. Apple receives
 what any use of Apple Music sends it, such as what you play and the changes you make to your library, under
 [its own privacy policy](https://www.apple.com/legal/privacy/).
 
-**Updates.** Once a day at most, a few minutes after opening, Presto asks GitHub for the list of its own published versions. GitHub receives your IP address, the time, and
-that the request comes from Presto, the same for everyone: not your account, your library, your language or your version of macOS. If there is a newer version, Presto also downloads the file that describes it,
+**Updates.** About once a day, a few minutes after opening, Presto asks GitHub for the list of its own published versions. GitHub receives your IP address, the time, and
+that the request comes from Presto, the same for everyone: not your account, your library, your language or your version of macOS. If there are newer versions, Presto also downloads the file that describes the newest, or those of the ones before it if that one is not for your copy,
 and, only if you choose to install it, the app: from that GitHub can tell that yours was older. It has [its own privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 To turn it off, use **Settings → Updates → Check for updates automatically**: then it only asks when you choose **Check for Updates…**.
 

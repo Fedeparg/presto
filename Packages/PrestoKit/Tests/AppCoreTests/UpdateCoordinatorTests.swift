@@ -16,6 +16,7 @@ private final class FakeUpdater: Sendable {
     }
 
     let state = Mutex(State())
+    let holdsChecks = Mutex(false), holdsDownloads = Mutex(false)
     var calls: [String] { state.withLock { $0.calls } }
 
     private func note(_ call: String, _ error: (State) -> UpdateError? = { _ in nil }) throws {
@@ -30,11 +31,13 @@ private final class FakeUpdater: Sendable {
             checkPlace: { try self.note("place") { $0.placeError } },
             check: {
                 try self.note("check")
+                while self.holdsChecks.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(2)) }
                 return try self.state.withLock { $0.checks.count > 1 ? $0.checks.removeFirst() : $0.checks[0] }.get()
             },
             download: { _, progress in
                 progress(0.5)
                 try self.note("download") { $0.downloadError }
+                while self.holdsDownloads.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(2)) }
                 return URL(filePath: "/nowhere/Presto.zip")
             },
             stage: { _, update in
@@ -53,6 +56,7 @@ private final class FakeUpdater: Sendable {
 private final class TestTimer: Sendable {
     private let state = Mutex<(asked: [Duration], waiting: [CheckedContinuation<Void, any Error>])>(([], []))
     var asked: [Duration] { state.withLock { $0.asked } }
+    var isWaiting: Bool { state.withLock { !$0.waiting.isEmpty } }
 
     func sleep(_ duration: Duration) async throws {
         try await withCheckedThrowingContinuation { continuation in
@@ -97,7 +101,8 @@ private final class Rig {
     }
 
     func until(_ condition: () -> Bool) async -> Bool {
-        for _ in 0..<3000 {
+        // The timer has background priority: with the Mac busy it can take many seconds to get its turn.
+        for _ in 0..<60_000 {
             if condition() { return true }
             try? await Task.sleep(for: .milliseconds(2))
         }
@@ -106,7 +111,7 @@ private final class Rig {
 
     /// Lets the timer go off and waits until the next one is set.
     func fire() async {
-        _ = await until { !timer.asked.isEmpty }
+        _ = await until { timer.isWaiting }
         let asked = timer.asked.count
         timer.fire()
         _ = await until { timer.asked.count > asked }
@@ -214,6 +219,79 @@ struct UpdateCoordinatorTests {
         #expect(rig.model.notice == L10n.updateAvailable.text("0.3.0"))
     }
 
+    /// The app is left open for weeks: one check by hand without Wi-Fi must not be the last one.
+    @Test(arguments: [true, false]) func afterAFailureItGoesOnLooking(whileDownloading: Bool) async {
+        let rig = whileDownloading ? Rig(.success(update("0.2.0")), .success(nil), .success(update("0.2.0"))) : Rig(.failure(.unreachable), .success(nil), .success(update("0.2.0")))
+        rig.updater.state.withLock { $0.downloadError = .unreachable }
+        rig.coordinator.start()
+        await rig.check()
+        if whileDownloading { await rig.install(.whenQuitting) }
+        let failed = UpdateModel.Phase.failed(UpdateError.unreachable.text)
+        #expect(rig.model.phase == failed)
+        rig.date += UpdateCoordinator.interval
+        await rig.fire()
+        #expect(rig.updater.calls.count { $0 == "check" } == 2 && rig.model.phase == failed, "with nothing new, what is written stays")
+        rig.date += UpdateCoordinator.interval
+        await rig.fire()
+        #expect(rig.model.notice == L10n.updateAvailable.text("0.2.0"))
+    }
+
+    /// 0.2.1 may have been withdrawn because of an error.
+    @Test func anOfferOnlyGivesWayToALaterVersion() async {
+        let rig = Rig(.success(update("0.2.1")), .success(update("0.2.0")), .failure(.unreachable), .success(nil), .success(update("0.2.2")))
+        rig.coordinator.start()
+        await rig.fire()
+        for checks in 2...4 {
+            rig.date += UpdateCoordinator.interval
+            await rig.fire()
+            #expect(rig.updater.calls.count { $0 == "check" } == checks && rig.model.notice == L10n.updateAvailable.text("0.2.1"))
+        }
+        rig.date += UpdateCoordinator.interval
+        await rig.fire()
+        #expect(rig.model.notice == L10n.updateAvailable.text("0.2.2"))
+        // And it is the one that is installed.
+        await rig.install(.whenQuitting)
+        #expect(rig.model.notice == L10n.updateReady.text("0.2.2"))
+    }
+
+    /// The timer goes off while it is downloading, and the answer to a check that had started before arrives in the middle.
+    @Test(arguments: [true, false]) func whatIsBeingInstalledIsNotReplaced(checkStartedBefore: Bool) async {
+        let rig = Rig(.success(update("0.2.1")), .success(update("0.2.2")))
+        rig.coordinator.start()
+        await rig.fire()
+        rig.date += UpdateCoordinator.interval
+        if checkStartedBefore {
+            rig.updater.holdsChecks.withLock { $0 = true }
+            rig.timer.fire()
+            #expect(await rig.until { rig.updater.calls.count { $0 == "check" } == 2 })
+        }
+        rig.updater.holdsDownloads.withLock { $0 = true }
+        rig.model.actions.install(.whenQuitting)
+        #expect(await rig.until { rig.updater.calls.contains("download") })
+        if checkStartedBefore {
+            let asked = rig.timer.asked.count
+            rig.updater.holdsChecks.withLock { $0 = false }
+            #expect(await rig.until { rig.timer.asked.count > asked })
+        } else {
+            await rig.fire()
+            #expect(rig.updater.calls.count { $0 == "check" } == 1)
+        }
+        guard case .preparing(let version, _) = rig.model.phase else { return #expect(Bool(false), "\(rig.model.phase)") }
+        #expect(version.number == "0.2.1")
+        rig.updater.holdsDownloads.withLock { $0 = false }
+        #expect(await rig.until { rig.coordinator.installsWhenQuitting })
+        #expect(rig.model.notice == L10n.updateReady.text("0.2.1"))
+    }
+
+    /// What could not be installed is not kept: the next attempt downloads it again.
+    @Test func whatIsRejectedIsDeleted() async {
+        let rig = Rig(.success(update("0.2.0")))
+        rig.updater.state.withLock { $0.stageError = .badContents }
+        await rig.check()
+        await rig.install(.whenQuitting)
+        #expect(rig.model.phase == .failed(UpdateError.badContents.text) && rig.updater.calls.last == "forget")
+    }
+
     @Test func installingWhenQuittingDoesNotQuit() async {
         let rig = Rig(.success(update("0.2.0")))
         await rig.check()
@@ -276,14 +354,22 @@ struct UpdateCoordinatorTests {
         rig.updater.state.withLock { if whileSwapping { $0.swapError = .swapFailed(code: 1) } else { $0.stageError = .noSpace } }
         await rig.quit()
         #expect(rig.updater.calls.last == "reopen", "what was installed opens again")
+        #expect(rig.updater.calls.contains("forget"), "the download is not kept")
         let failure = (whileSwapping ? UpdateError.swapFailed(code: 1) : .noSpace).text
         #expect(rig.defaults.string(forKey: UpdateCoordinator.Key.failure) == failure)
 
-        let next = Rig(.success(nil), previous: [UpdateCoordinator.Key.failure: failure, UpdateCoordinator.Key.lastCheck: Date(timeIntervalSince1970: 1_800_000_000)])
+        let next = Rig(.success(nil), .success(update("0.2.0")), previous: [UpdateCoordinator.Key.failure: failure, UpdateCoordinator.Key.lastCheck: Date(timeIntervalSince1970: 1_800_000_000)])
         next.coordinator.start()
         await next.fire()
         #expect(next.model.phase == .failed(failure) && next.model.notice == L10n.updateFailed.text)
         #expect(next.defaults.string(forKey: UpdateCoordinator.Key.failure) == nil, "only once")
+        // A check that finds nothing does not take it away, and nobody has to look at it for the checks to go on.
+        next.date += UpdateCoordinator.interval
+        await next.fire()
+        #expect(next.updater.calls == ["check"] && next.model.phase == .failed(failure) && next.model.notice == L10n.updateFailed.text)
+        next.date += UpdateCoordinator.interval
+        await next.fire()
+        #expect(next.model.notice == L10n.updateAvailable.text("0.2.0"))
     }
 
     /// “Install and Reopen” quits from a task. AppKit then waits, holding the thread, for another task that has to be able to run.
@@ -339,10 +425,23 @@ struct UpdateCoordinatorTests {
         #expect(info["NSAppTransportSecurity"] == nil, "nothing without encryption")
     }
 
+    /// The log can be read by other apps and ends up in the reports that people send.
+    @Test func theLogNamesTheErrorAndNotTheFile() throws {
+        let path = "/Users/alguien/Library/Caches/app.presto.Presto/Updates"
+        let error = CocoaError(.fileWriteNoPermission, userInfo: [NSFilePathErrorKey: path, NSUnderlyingErrorKey: URLError(.badURL, userInfo: [NSURLErrorKey: URL(filePath: path)])])
+        #expect(String(describing: error).contains("alguien"), "the whole of it does say it")
+        #expect(UpdateCoordinator.logName(error) == "NSCocoaErrorDomain 513")
+        #expect(UpdateCoordinator.logName(UpdateError.swapFailed(code: 1)) == "swapFailed(code: 1)")
+        // No line goes back to writing it whole.
+        let file = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Sources/AppCore/Updates/UpdateCoordinator.swift")
+        let lines = try String(contentsOf: file, encoding: .utf8).split(separator: "\n").filter { $0.contains("log.") && $0.contains("rror") }
+        #expect(lines.count == 3 && lines.allSatisfy { $0.contains("logName(") && !$0.contains(/String\(describing: \w+\), privacy: \.public/) }, "\(lines)")
+    }
+
     @Test func everyErrorHasItsWords() {
         let errors: [UpdateError] = [
             .noKey, .unreachable, .rateLimited(until: nil), .rateLimited(until: .now), .server(status: 500), .unexpectedAnswer, .badSignature, .wrongUpdate, .notNewer,
-            .needsNewerSystem("27.0"), .damagedDownload, .badContents, .translocated, .notWritable, .replacedMeanwhile, .swapFailed(code: 1), .noSpace, .toolFailed("x"),
+            .needsNewerSystem("27.0"), .damagedDownload, .badContents, .translocated, .notWritable, .replacedMeanwhile, .openElsewhere, .swapFailed(code: 1), .noSpace, .toolFailed("x"),
         ]
         for error in errors { #expect(!error.text.contains("updates.error") && !error.text.contains("%@"), "\(error)") }
     }

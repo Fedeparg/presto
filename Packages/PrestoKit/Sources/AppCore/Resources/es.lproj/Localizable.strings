@@ -125,5 +125,6 @@
 "updates.error.translocated" = "macOS está usando una copia temporal de Presto. Sal, mueve Presto a la carpeta Aplicaciones, ábrelo desde ahí y vuelve a intentarlo.";
 "updates.error.notWritable" = "Presto no tiene permiso para sustituirse en la carpeta en la que está. Descarga la versión nueva y sustitúyelo tú, o mueve Presto a otra carpeta.";
 "updates.error.replaced" = "Alguien ha sustituido Presto mientras estaba abierto. Sal y vuelve a abrirlo.";
+"updates.error.openElsewhere" = "Presto está abierto más de una vez en este Mac, quizá en la sesión de otro usuario. Cierra el otro y vuelve a intentarlo.";
 "updates.error.noSpace" = "No hay suficiente espacio libre en el disco.";
 "updates.error.generic" = "Algo ha fallado al preparar la versión nueva. Vuelve a intentarlo, o descárgala y sustituye Presto tú.";

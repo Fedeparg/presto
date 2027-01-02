@@ -477,4 +477,4 @@
 "updates.opensWindow" = "Opens Software Update";
 "settings.updates" = "Updates";
 "settings.updates.automatic" = "Check for updates automatically";
-"settings.updates.footer" = "Once a day at most, Presto asks GitHub whether there is a new version. GitHub sees your IP address and that you use Presto, and nothing about your account or your library. Nothing is downloaded or installed without asking you.";
+"settings.updates.footer" = "About once a day, Presto asks GitHub whether there is a new version. GitHub sees your IP address and that you use Presto, and nothing about your account or your library. Nothing is downloaded or installed without asking you.";

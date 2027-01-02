@@ -15,6 +15,8 @@ cd "$(dirname "$0")/.."
 VERSION=${1:-}
 [[ -n "$VERSION" ]] || { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 EXPECTED=$(sed -n 's/^ *MARKETING_VERSION: *"\(.*\)".*/\1/p' project.yml)
+# Installed copies look for the files of a version by its three numbers: 0.3 would be published and nobody would be offered it.
+[[ "$VERSION" =~ '^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$' ]] || { echo "✗ The version has to be three numbers, such as 0.2.0, and it is $VERSION" >&2; exit 1; }
 [[ "$VERSION" == "$EXPECTED" ]] || { echo "Has pedido la $VERSION, pero project.yml dice $EXPECTED (MARKETING_VERSION)" >&2; exit 1; }
 [[ -z "$(git status --porcelain 2>/dev/null)" ]] || echo "Aviso: hay cambios sin guardar en git; el zip no corresponderá a ningún commit." >&2
 
@@ -28,6 +30,11 @@ swift build --package-path Packages/PrestoKit --product UpdateSigner >&2
 SIGNER="$(swift build --package-path Packages/PrestoKit --show-bin-path)/UpdateSigner"
 # To change the key, one version carries the new one and is signed with the previous one, the one installed copies know.
 [[ "$("$SIGNER" public-key "$KEY_FILE")" == "${PRESTO_UPDATE_PREVIOUS_KEY:-$PUBLIC_KEY}" ]] || { echo "✗ The key in $KEY_FILE is not the pair of the one in project.yml: nobody could install this version." >&2; exit 1; }
+if [[ -n "${PRESTO_UPDATE_PREVIOUS_KEY:-}" ]]; then
+  # Whoever installs it will only trust the new key. Without its private half, it would be the last version they get.
+  [[ -f "${PRESTO_UPDATE_NEW_KEY_FILE:-}" ]] || { echo "✗ To change the key, say in PRESTO_UPDATE_NEW_KEY_FILE where the new private key is. See docs/UPDATES.md." >&2; exit 1; }
+  [[ "$("$SIGNER" public-key "$PRESTO_UPDATE_NEW_KEY_FILE")" == "$PUBLIC_KEY" ]] || { echo "✗ The new key in $PRESTO_UPDATE_NEW_KEY_FILE is not the pair of the one in project.yml: whoever installed this version could never update again." >&2; exit 1; }
+fi
 
 BUILT=$(Scripts/build.sh Release --publica | tail -1)
 [[ -d "$BUILT" ]] || { echo "La compilación no ha dejado ninguna app" >&2; exit 1; }
@@ -65,7 +72,7 @@ ditto -c -k --norsrc --keepParent "$APP" "$ZIP"
 ditto -x -k "$ZIP" "$STAGE/descomprimida"
 Scripts/comprueba-publicacion.sh "$STAGE/descomprimida/Presto.app"
 
-MANIFEST=$("$SIGNER" sign "$KEY_FILE" "$APP" "$ZIP" CHANGELOG.md "$OUT" "${PRESTO_UPDATE_PREVIOUS_KEY:-}")
+MANIFEST=$("$SIGNER" sign "$KEY_FILE" "$APP" "$ZIP" CHANGELOG.md "$OUT" "${PRESTO_UPDATE_PREVIOUS_KEY:-}" "${PRESTO_UPDATE_NEW_KEY_FILE:-}")
 UPDATE_SIGNER="$SIGNER" Scripts/comprueba-publicacion.sh "$STAGE/descomprimida/Presto.app" "$ZIP" "$MANIFEST"
 
 (cd "$OUT" && shasum -a 256 "Presto-$VERSION.zip" > "Presto-$VERSION.zip.sha256")

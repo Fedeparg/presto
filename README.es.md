@@ -221,8 +221,8 @@ si hay una versión nueva. De Apple usa la web y la API de Apple Music, los serv
 el guion que carga para enseñar los videoclips. Apple recibe lo que recibe con cualquier uso de Apple Music, como lo que escuchas y los cambios que haces en tu
 biblioteca, según [su propia política de privacidad](https://www.apple.com/es/legal/privacy/).
 
-**Actualizaciones.** Una vez al día como mucho, unos minutos después de abrirse, Presto le pide a GitHub la lista de sus versiones publicadas. GitHub recibe tu dirección IP, la hora y que
-la petición viene de Presto, igual para todo el mundo: ni tu cuenta, ni tu biblioteca, ni tu idioma, ni tu versión de macOS. Si hay una versión más nueva, Presto descarga también el archivo que la describe
+**Actualizaciones.** Más o menos una vez al día, unos minutos después de abrirse, Presto le pide a GitHub la lista de sus versiones publicadas. GitHub recibe tu dirección IP, la hora y que
+la petición viene de Presto, igual para todo el mundo: ni tu cuenta, ni tu biblioteca, ni tu idioma, ni tu versión de macOS. Si hay versiones más nuevas, Presto descarga también el archivo que describe la última, o los de las anteriores si esa no vale para tu copia,
 y, solo si decides instalarla, la app: por eso GitHub puede saber que la tuya era anterior. Tiene [su propia declaración de privacidad](https://docs.github.com/es/site-policy/privacy-policies/github-general-privacy-statement).
 Para apagarlo, **Ajustes → Actualizaciones → Buscar actualizaciones automáticamente**: entonces solo pregunta cuando eliges **Buscar actualizaciones…**.
 
