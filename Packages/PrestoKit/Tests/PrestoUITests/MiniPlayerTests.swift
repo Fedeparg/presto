@@ -166,8 +166,7 @@ struct MiniPlayerLayoutTests {
 
         window.toolbarStyle = .unified
         window.toolbar = NSToolbar(identifier: "prueba")
-        for _ in 0..<1000 where heights.count < 2 { await Task.yield() }
-        #expect(heights.count == 2 && heights.last! > plain, "con barra de herramientas es más alta (\(heights))")
+        #expect(heights.count == 2 && heights.last! > plain, "con barra de herramientas es más alta (\(heights)), and it is known at once: SwiftUI measures the window next")
 
         reader.frame.origin.y = 0
         window.setContentSize(CGSize(width: 320, height: 320))
