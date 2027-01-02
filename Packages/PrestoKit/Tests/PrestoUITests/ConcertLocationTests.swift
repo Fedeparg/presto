@@ -867,14 +867,17 @@ extension MountedTests {
                 concerts: rig.location, automaticUpdates: hasUpdates ? automatic : nil, session: AccountSession(defaults: .temporary())
             )
             let height = SettingsView.idealHeight(hasCrossfade: true, hasConcerts: true, hasUpdates: hasUpdates)
-            let mounted = Mounted(SettingsView(model: model).defaultAppStorage(.temporary()), size: CGSize(width: 500, height: height), isAccessible: true)
+            let mounted = Mounted(SettingsView(model: model).defaultAppStorage(.temporary()), size: CGSize(width: 500, height: height), styleMask: [.titled, .closable, .fullSizeContentView], isAccessible: true)
             defer { mounted.close() }
             #expect(await mounted.until { mounted.element(L10n.concertsCity.text) != nil })
             await mounted.settle()
             let scroll = try #require(mounted.views(NSScrollView.self).first), content = try #require(scroll.documentView)
+            // The title bar is over the content, and the height of the window counts it.
+            let titleBar = scroll.contentInsets.top
+            #expect(titleBar > 0)
             print("Settings with concerts\(hasUpdates ? " and updates" : ""): \(content.frame.height) of \(height)")
-            #expect(content.frame.height <= scroll.contentSize.height)
-            #expect(height - content.frame.height < 50, "nor is there a gap at the end")
+            #expect(content.frame.height + titleBar <= scroll.contentSize.height)
+            #expect(height - content.frame.height - titleBar < 50, "nor is there a gap at the end")
         }
 
         /// El sitio se ve en el campo sin estar escrito en él. Al pulsar se escribe como siempre, y si no se elige nada vuelve.

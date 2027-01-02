@@ -35,6 +35,16 @@ enum LoadGauge {
         return Double(info.ri_instructions)
     }
 
+    /// How many times slower than at full speed this thread goes right now. Alone on a quiet Mac the processor does not
+    /// bother to speed up for something short, and the same work takes up to twice as long as with the Mac busy.
+    static func drowsiness() -> Double {
+        let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        for _ in 0..<3 where chunk() == 0 { print("") }
+        return max(1, Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start) / 1e6 / awake)
+    }
+    /// Milliseconds of those sums at full speed, on the same Mac as `calm`.
+    private static let awake = 0.6
+
     private static func work() async -> Double {
         await withCheckedContinuation { done in
             DispatchQueue.global(qos: .userInteractive).async {

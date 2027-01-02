@@ -13,14 +13,16 @@ enum ListSelfTest {
         if measures { await thousands() }
         await playing(source: source)
         await discs()
+        await coveredField()
         UIAutomation.forgetSorts()
     }
 
     // MARK: Barra de herramientas
 
     /// Lo que hay en la barra de la ventana, sin los separadores: el campo de buscar y cuántas cosas más.
+    /// Under Now Playing the toolbar is still mounted, hidden: what cannot be seen does not count.
     private static var toolbar: (hasField: Bool, buttons: Int) {
-        let items = SelfTest.window.toolbar?.items.filter { $0.isVisible } ?? []
+        let items = SelfTest.window.toolbar?.items.filter { $0.isVisible && ($0.view ?? ($0 as? NSSearchToolbarItem)?.searchField)?.isHiddenOrHasHiddenAncestor != true } ?? []
         let field = items.compactMap { $0 as? NSSearchToolbarItem }.first
         return (field != nil, items.count { !($0 is NSSearchToolbarItem) && !($0 is NSTrackingSeparatorToolbarItem) && ![.flexibleSpace, .space].contains($0.itemIdentifier) })
     }
@@ -44,8 +46,9 @@ enum ListSelfTest {
         }
         check("la barra mide lo mismo en todas (\(heights))", heights.count == 1)
         UIAutomation.toggleLyricsFullScreen()
-        await SelfTest.pause(600)
-        check("con la letra a pantalla completa no hay campo (\(toolbar))", !toolbar.hasField)
+        // It goes once the sheet has arrived: until then it is seen over the page.
+        await settle { !toolbar.hasField }
+        check("with the full-screen lyrics nothing of the page is seen in the toolbar (\(toolbar))", !toolbar.hasField && toolbar.buttons == 0)
         UIAutomation.toggleLyricsFullScreen()
         await SelfTest.pause(400)
     }
@@ -54,7 +57,8 @@ enum ListSelfTest {
 
     /// Da una orden y espera a que lo nuevo esté pintado. Devuelve lo que ha gastado el hilo principal, que es lo
     /// que puede quitarle fotogramas a la ventana, y lo que ha tardado en verse.
-    private static func change(_ action: () -> Void) async -> (main: Double, total: Double) {
+    private static func change(_ action: () -> Void) async -> (main: Double, total: Double, work: Double) {
+        let instructions = MainInstructions.now
         let old = UIAutomation.shownItemIDs, start = ContinuousClock.now
         var main = 0.0
         /// Con lo que se pinta, sin ceder el turno.
@@ -69,8 +73,8 @@ enum ListSelfTest {
         turn(action)
         while UIAutomation.isListingPage { try? await Task.sleep(for: .milliseconds(1)) }
         turn {}
-        if UIAutomation.shownItemIDs == old { return (.infinity, .infinity) }
-        return (main, (ContinuousClock.now - start) / .milliseconds(1))
+        if UIAutomation.shownItemIDs == old { return (.infinity, .infinity, .infinity) }
+        return (main, (ContinuousClock.now - start) / .milliseconds(1), (MainInstructions.now - instructions) / 1e6)
     }
 
     private static var threadTime: Double { Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)) / 1e6 }
@@ -92,18 +96,28 @@ enum ListSelfTest {
             ("ordenar", ["title", "artist", "album", "time"].map { field in { UIAutomation.pressColumn(field) } }),
             ("buscar", ["m", "ma", "mar", "", "f", "fa", ""].map { text in { UIAutomation.findInPage(text) } }),
         ] {
-            var main: [Double] = [], total: [Double] = []
+            var main: [Double] = [], total: [Double] = [], work: [Double] = [], drowsiness: [Double] = []
             for turn in 0..<16 {
                 BodyCount.reset()
+                drowsiness.append(LoadGauge.drowsiness())
                 let time = await change(steps[turn % steps.count])
                 await SelfTest.pause(120)
                 main.append(time.main)
                 total.append(time.total)
+                work.append(time.work)
             }
             main.sort()
             total.sort()
+            work.sort()
+            drowsiness.sort()
             print("  \(name) entre 3.000: hilo principal, mediana \(format(main[8])), máximo \(format(main[15])); en verse, mediana \(format(total[8])), máximo \(format(total[15]))")
-            check("\(name) entre 3.000 cabe normalmente en un fotograma de 60 Hz (mediana de \(format(main[8])))", main[8] < 16.7)
+            let slowdown = drowsiness[8]
+            print("  \(Int(work[8])) million instructions; the processor, \(slowdown.formatted(.number.precision(.fractionLength(2)))) times slower than it can go")
+            let fits = "\(name) entre 3.000 cabe normalmente en un fotograma de 60 Hz (mediana de \(format(main[8])))"
+            // As with the keys of Search: over the limit only because the processor was not at full speed is neither right nor wrong.
+            if main[8] >= 16.7, main[8] / slowdown < 16.7 { SelfTest.skip(fits, "the processor was not at full speed") } else { check(fits, main[8] < 16.7) }
+            // This does not depend on the speed: 202 to 212 now, and 175 to 186 before the actions of each row were named ones.
+            check("\(name) takes no more work than before (\(Int(work[8])) million instructions)", work[8] < 230)
             SelfTest.checkFewBodies("SongDrawing", atMost: 30, "\(name) solo hace las filas que se ven")
         }
         UIAutomation.findInPage("")
@@ -171,6 +185,54 @@ enum ListSelfTest {
         await SelfTest.pause(200)
         check("escribir «ma» salta a la primera que empieza así (\(UIAutomation.selectedTrackTitle ?? "-"))", UIAutomation.selectedTrackTitle?.lowercased().hasPrefix("ma") == true)
         UIAutomation.deselectTrack()
+    }
+
+    /// Hidden is not enough: nothing typed, clicked or read by VoiceOver can reach the field while Now Playing covers it.
+    private static func coveredField() async {
+        AccessibleElement.enable()
+        UIAutomation.open(.libraryAlbums)
+        await SelfTest.pause(1200)
+        guard let field = SelfTest.window.toolbar?.items.lazy.compactMap({ $0 as? NSSearchToolbarItem }).first?.searchField else { return check("the albums have a field", false) }
+        var isTyping: Bool { field.currentEditor() != nil }
+        /// The field as a click or VoiceOver finds it.
+        func isClicked() -> Bool { SelfTest.window.contentView?.superview?.hitTest(field.convert(CGPoint(x: field.bounds.midX, y: field.bounds.midY), to: nil))?.isDescendant(of: field) == true }
+        func isRead() -> Bool { SelfTest.accessibleElements().contains { $0.role == kAXTextFieldRole } }
+        UIAutomation.askToFindInPage()
+        await settle { isTyping }
+        SelfTest.key("m", code: 46)
+        await settle { UIAutomation.pageFilter == "m" }
+        check("⌥⌘F goes to the field, which can be typed in, clicked and read", isTyping && field.stringValue == "m" && UIAutomation.pageFilter == "m" && isClicked() && isRead())
+
+        UIAutomation.toggleLyricsFullScreen()
+        await settle { field.isHiddenOrHasHiddenAncestor }
+        // The focus moves one turn later.
+        await SelfTest.pause(300)
+        check("covered, the field lets go of the keyboard", field.isHiddenOrHasHiddenAncestor && !isTyping)
+        SelfTest.key("x", code: 7)
+        var entered = isTyping
+        for _ in 0..<30 {
+            SelfTest.key("\t", code: 48)
+            await SelfTest.pause(20)
+            entered = entered || isTyping
+        }
+        check("neither the letters nor the Tab key reach it", !entered && field.stringValue == "m" && UIAutomation.pageFilter == "m")
+        UIAutomation.askToFindInPage()
+        await SelfTest.pause(400)
+        check("nor ⌥⌘F, a click or VoiceOver", !isTyping && !isClicked() && !isRead() && UIAutomation.isLyricsFullScreen)
+
+        UIAutomation.toggleLyricsFullScreen()
+        await settle { !field.isHiddenOrHasHiddenAncestor && isClicked() }
+        check("uncovered, it is where it was, with what it had", field.window != nil && field.stringValue == "m" && UIAutomation.pageFilter == "m" && isClicked() && isRead())
+        UIAutomation.askToFindInPage()
+        await settle { isTyping }
+        check("and ⌥⌘F goes to it again", isTyping)
+        SelfTest.window.makeFirstResponder(nil)
+        UIAutomation.findInPage("")
+        await SelfTest.pause(300)
+    }
+
+    private static func settle(_ condition: () -> Bool) async {
+        for _ in 0..<50 where !condition() { await SelfTest.pause(100) }
     }
 
     private static func discs() async {

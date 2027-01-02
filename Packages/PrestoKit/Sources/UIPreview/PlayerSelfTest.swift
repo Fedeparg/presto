@@ -112,17 +112,19 @@ enum PlayerSelfTest {
                 SelfTest.check("a \(width) con \(name), la barra entera y centrada en la página, sin pisar el panel \(isPlaced ? "" : "\(SelfTest.playerControls(from: 0))")", isPlaced)
                 SelfTest.shot("barra-\(width)-\(name == "la cola" ? "cola" : "letra")")
                 toggle()
-                let isBack = await settles { SelfTest.playerControls() == closed }
+                let isBack = await settles { SelfTest.playerControls() == closed && isSidebarShown }
                 SelfTest.check("y al cerrarla, donde estaba", isBack && !closed.isEmpty)
             }
             // Con la barra lateral oculta, la barra se centra en la ventana.
+            // Before, it is not an order yet, and the sidebar comes back.
+            _ = await settles { !UIAutomation.isSidebarMoving }
             sidebar()?.toggleSidebar(nil)
             func isCentered(_ frames: [CGRect]) -> Bool { frames.count == 10 && abs((frames.first!.minX + frames.last!.maxX) / 2 - CGFloat(width) / 2) < 8 }
-            let centered = await settles { isCentered(SelfTest.playerControls(from: 0)) }
+            let centered = await settles { isCentered(SelfTest.playerControls(from: 0)) && !isSidebarShown }
             SelfTest.check("a \(width) sin barra lateral queda centrada en la ventana", centered)
             SelfTest.shot("barra-\(width)-sin-lateral")
             sidebar()?.toggleSidebar(nil)
-            let returned = await settles { SelfTest.playerControls() == closed }
+            let returned = await settles { SelfTest.playerControls() == closed && isSidebarShown }
             SelfTest.check("y al volver, donde estaba", returned)
         }
     }
@@ -571,10 +573,12 @@ enum PlayerSelfTest {
         for percent in [200, 125, 100] {
             UIAutomation.textSize = percent
             await SelfTest.pause(500)
-            let resized = top()
+            // With a busy Mac the table places its rows again after the jump, and it is corrected a little later.
+            let follows = await settles { top() == 0 }
             model.actions.next?()
             await SelfTest.pause(500)
-            SelfTest.check("con el texto al \(percent) % a media escucha, la cola sigue por lo siguiente (\(resized), \(top()))", resized == 0 && top() == 0)
+            let goesOn = await settles { top() == 0 }
+            SelfTest.check("con el texto al \(percent) % a media escucha, la cola sigue por lo siguiente (\(follows), \(top()))", follows && goesOn)
         }
     }
 
@@ -627,11 +631,14 @@ enum PlayerSelfTest {
         await SelfTest.pause(200)
         if UIAutomation.isSearchFieldFocused {
             (SelfTest.window.firstResponder as? NSText)?.insertText("a")
-            await SelfTest.pause(300)
-            let written = UIAutomation.searchText
+            _ = await settles { UIAutomation.isSearchPanelShown }
+            let written = UIAutomation.searchText, hadSuggestions = UIAutomation.isSearchPanelShown
             SelfTest.escape()
             await SelfTest.pause(150)
-            SelfTest.check("en el campo de Buscar borra lo escrito y no cierra la cola", written == "a" && UIAutomation.searchText.isEmpty && UIAutomation.isQueueVisible)
+            SelfTest.check("with suggestions under the Search field it closes them, and what is written stays", written == "a" && hadSuggestions && !UIAutomation.isSearchPanelShown && UIAutomation.searchText == "a" && UIAutomation.isSearchFieldFocused && UIAutomation.isQueueVisible)
+            SelfTest.escape()
+            await SelfTest.pause(150)
+            SelfTest.check("without them it clears what is written and does not close the queue", UIAutomation.searchText.isEmpty && UIAutomation.isSearchFieldFocused && UIAutomation.isQueueVisible)
             SelfTest.escape()
             await SelfTest.pause(150)
             SelfTest.check("vacío, sale del campo", !UIAutomation.isSearchFieldFocused && UIAutomation.isQueueVisible)
@@ -640,8 +647,9 @@ enum PlayerSelfTest {
             SelfTest.check("y ya fuera, cierra la cola", !UIAutomation.isQueueVisible)
         } else {
             SelfTest.skip("Escape en el campo de Buscar", "no ha tomado el foco")
-            UIAutomation.toggleQueue()
         }
+        // Left open, every later step would open and close it the other way round, and fail without a reason of its own.
+        if UIAutomation.isQueueVisible { UIAutomation.toggleQueue() }
         if let route, route != .search { UIAutomation.goBack() }
         await SelfTest.pause(500)
     }
