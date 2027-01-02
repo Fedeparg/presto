@@ -6,10 +6,17 @@ struct LyricsPanelOverlay: View {
     let player: PlayerBarModel
     let root: RootModel
 
+    /// La canción que había al taparse. No se observa: se apunta mientras se pinta.
+    private final class Kept { var song: String? }
+    @State private var kept = Kept()
+
     var body: some View {
-        // A pantalla completa la letra ya se ve: dos a la vez trabajarían el doble.
-        if root.isLyricsVisible || root.leavingPanel == .lyrics, !root.nowPlaying.covers {
-            LyricsPanel(player: player, root: root)
+        // A pantalla completa la letra ya se ve: esta se queda quieta, para no montarla otra vez al cerrar, y si cambia la
+        // canción se quita, que dos a la vez trabajarían el doble.
+        let isCovered = root.nowPlaying.covers
+        let _ = isCovered ? () : (kept.song = player.lyrics.entryID)
+        if root.isLyricsVisible || root.leavingPanel == .lyrics, !isCovered || kept.song == player.lyrics.entryID {
+            LyricsPanel(player: player, root: root, isIdle: isCovered)
                 // Si se abre debajo del ratón, aclarar su botón era un envío por fotograma mientras se movía todo.
                 .transaction { [motion = root.panelMotion] in if motion.isMoving { $0.disablesAnimations = true } }
         }
@@ -19,11 +26,12 @@ struct LyricsPanelOverlay: View {
 struct LyricsPanel: View {
     let player: PlayerBarModel
     let root: RootModel
+    var isIdle = false
 
     static let width = QueuePanel.width
 
     var body: some View {
-        AfterFirstFrame { LyricsContent(player: player, root: root, style: .panel) }
+        AfterFirstFrame { LyricsContent(player: player, root: root, style: .panel, isIdle: isIdle) }
             .frame(maxWidth: .infinity)
             .modifier(LyricsCorner(player: player) { root.toggleLyricsFullScreen() })
             .background { LyricsPanelBackground(player: player, root: root) }

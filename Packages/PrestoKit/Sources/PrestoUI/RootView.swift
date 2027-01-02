@@ -51,7 +51,7 @@ public struct RootView: View {
                 .toolbar(removing: .title)
                 .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         }
-        .modifier(Covered(isCovered: root.nowPlaying.covers, isHidden: root.isLyricsFullScreen))
+        .modifier(Covered(isCovered: root.nowPlaying.covers, isHidden: root.isLyricsFullScreen, isDisabled: false))
         // Mide siempre lo que la ventana: al abrir un panel en una estrecha, las columnas se salen
         // de ella un momento.
         .frame(minWidth: 760, maxWidth: .infinity, minHeight: 480, maxHeight: .infinity)

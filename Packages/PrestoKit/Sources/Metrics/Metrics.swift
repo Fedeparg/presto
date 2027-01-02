@@ -31,7 +31,7 @@ public enum Metrics {
         public func end(_ extra: String = "", label: String? = nil) -> Double {
             if let label {
                 let cpu = cpuStart.flatMap { start in ThreadCPUTime.now()?.milliseconds(since: start) }.map { Int($0.rounded()) } ?? -1
-                signposter.endInterval(name, state, "\(label, privacy: .public), \(cpu) ms de procesador")
+                signposter.endInterval(name, state, "\(label, privacy: .public), \(cpu) ms CPU")
             } else {
                 signposter.endInterval(name, state)
             }

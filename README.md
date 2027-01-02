@@ -4,7 +4,17 @@
 
 # Presto
 
-**A native client for Apple Music on the Mac, built to be fast and light.**
+**Apple Music on your Mac, without the wait or the weight.**
+
+In music, *presto* means very fast. This is a native client that works the way the Music app does,<br>opens sooner and uses about a third of the memory.
+
+| | Music | Presto 0.1 |
+| :-- | --: | --: |
+| Window on screen | 1.08 s | **0.63 s** |
+| Finished launching | 4.6 s | **0.8 s** |
+| Memory, open on Home | 295 MB | **108 MB** |
+
+<sub>Medians on one MacBook Pro with M1 Pro, December 31, 2026, nothing playing. [How it was measured, and where Presto loses](#performance)</sub>
 
 An independent project: not made, sponsored or endorsed by Apple. You need your own Apple Music subscription.
 
@@ -22,13 +32,48 @@ English · [Español](README.es.md)
 > **Presto 0.1 is a beta: the first public version, in early development.** Expect rough edges.
 > The project is open to suggestions: [open an issue](../../issues) with ideas, bugs or comparisons with Music.
 
-## What it is
+## Why Presto
 
-Presto is a Mac app, written in Swift and SwiftUI, for listening to Apple Music with your own subscription. It is an
-alternative to the official client, built around three goals: respond quickly, feel at home on macOS, and use little memory.
+If you know the Music app, you already know Presto: the same places, the same gestures, the look of a Mac app. What changes is what
+it costs to use. **Speed and memory come before new features**, and there is a rule for it: when something you do takes more than
+150 ms to show, it gets profiled and worked on.
 
-It plays songs through MusicKit, Apple's own framework. There is no browser wrapped in a window: the only web view is the
-one that shows music videos, because MusicKit has no video on the Mac.
+- **It starts from your disk.** What you have already seen is saved on your Mac, and your library is a local database. The page
+  appears first and the network catches up.
+- **It gets ready before you click.** Resting the pointer on a song, an album or the queue button prepares it.
+- **It draws what you can see.** Long lists do not build the rows that are out of view.
+- **Going back does not start over.** The page you came from stays ready instead of being built again.
+- **It is native all the way.** Swift, SwiftUI and MusicKit, Apple's own framework. There is no browser wrapped in a window: the
+  only web view is the one that shows music videos, because MusicKit has no video on the Mac.
+
+It does not do everything Music does: see [what is missing](#what-it-does-not-do).
+
+## Performance
+
+Measured on December 31, 2026, against the Music app, on one Mac: a MacBook Pro with M1 Pro and 32 GB, on macOS 27.3.1. Both apps
+opened on Home, with windows of the same size, the same account and nothing playing. Medians; less is better in every row.
+
+| | Music | Presto 0.1 |
+| --- | --- | --- |
+| Window on screen after launch, app closed for a while | 1,084 ms | **630 ms** |
+| Until launch work settles, app closed for a while | 4,635 ms | **772 ms** |
+| Window on screen, just after closing the app | 1,073 ms | **620 ms** |
+| Memory after a minute, app and its own processes | 312 MB | **66 MB** |
+| Memory after a while in front on Home, same count | 295 MB | **108 MB** |
+| Processor, idle behind another app (% of one core) | 0.17 | **0.02** |
+| Processor, idle in front on Home (% of one core) | **12.2** | 22.3 |
+| Size on disk | 62.8 MB | **28.6 MB** |
+
+- **Presto loses in one row.** With Home in front and nobody touching it, it uses almost twice the processor time of Music, and macOS also works
+  more to draw it. The likely cause is that it plays more moving artwork at once. You can turn it off in Settings.
+- Launch rows come from 9 or 10 runs of each app; memory and idle rows, from only 4. "A window" is not the same as "content".
+- Music does things that Presto does not, such as local files, devices and purchases, and part of its code ships inside macOS.
+- **Not measured:** opening an album, searching or going back to a page compared with Music, and memory while playing.
+
+The method and the full tables are in [docs/COMPARATIVA.md](docs/COMPARATIVA.md), and the measurements made during development, in
+[docs/MEDICIONES.md](docs/MEDICIONES.md) (both in Spanish).
+
+## What it looks like
 
 <table>
 <tr>
@@ -135,31 +180,6 @@ That builds Presto and opens it. If something is missing, it tells you what and 
 
 macOS asks for Apple Music access again after every build you make, because without a certificate each build looks like a different app.
 A free local certificate avoids it: see [docs/COMPILAR.md](docs/COMPILAR.md) (in Spanish).
-
-## Performance
-
-Measured on December 31, 2026, against the Music app, on one Mac: a MacBook Pro with M1 Pro and 32 GB, on macOS 27.3.1. Both apps
-opened on Home, with windows of the same size, the same account and nothing playing. Medians; less is better in every row.
-
-| | Music | Presto 0.1 |
-| --- | --- | --- |
-| Window on screen after launch, app closed for a while | 1,084 ms | **630 ms** |
-| Until launch work settles, app closed for a while | 4,635 ms | **772 ms** |
-| Window on screen, just after closing the app | 1,073 ms | **620 ms** |
-| Memory after a minute, app and its own processes | 312 MB | **66 MB** |
-| Memory after a while in front on Home, same count | 295 MB | **108 MB** |
-| Processor, idle behind another app (% of one core) | 0.17 | **0.02** |
-| Processor, idle in front on Home (% of one core) | **12.2** | 22.3 |
-| Size on disk | 62.8 MB | **28.6 MB** |
-
-- **Presto loses in one row.** With Home in front and nobody touching it, it uses almost twice the processor time of Music, and macOS also works
-  more to draw it. The likely cause is that it plays more moving artwork at once. You can turn it off in Settings.
-- Launch rows come from 9 or 10 runs of each app; memory and idle rows, from only 4. "A window" is not the same as "content".
-- Music does things that Presto does not, such as local files, devices and purchases, and part of its code ships inside macOS.
-- **Not measured:** opening an album, searching or going back to a page compared with Music, and memory while playing.
-
-The method and the full tables are in [docs/COMPARATIVA.md](docs/COMPARATIVA.md), and the measurements made during development, in
-[docs/MEDICIONES.md](docs/MEDICIONES.md) (both in Spanish).
 
 ## How it works
 

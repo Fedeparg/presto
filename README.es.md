@@ -4,7 +4,17 @@
 
 # Presto
 
-**Un cliente nativo para Apple Music en el Mac, hecho para ser rápido y ligero.**
+**Apple Music en tu Mac, sin la espera ni el peso.**
+
+En música, *presto* quiere decir muy rápido. Es un cliente nativo que funciona como la app Música,<br>se abre antes y usa alrededor de un tercio de la memoria.
+
+| | Música | Presto 0.1 |
+| :-- | --: | --: |
+| Ventana en pantalla | 1,08 s | **0,63 s** |
+| Termina de abrirse | 4,6 s | **0,8 s** |
+| Memoria, abierta en Inicio | 295 MB | **108 MB** |
+
+<sub>Medianas en un MacBook Pro con M1 Pro, 31 de diciembre de 2026, sin nada sonando. [Cómo se ha medido, y dónde pierde Presto](#rendimiento)</sub>
 
 Un proyecto independiente: ni hecho, ni patrocinado, ni aprobado por Apple. Hace falta tu propia suscripción a Apple Music.
 
@@ -22,13 +32,48 @@ Un proyecto independiente: ni hecho, ni patrocinado, ni aprobado por Apple. Hace
 > **Presto 0.1 es una beta: la primera versión pública, en desarrollo temprano.** Tiene cosas por pulir.
 > El proyecto está abierto a sugerencias: [abre una incidencia](../../issues) con ideas, fallos o comparaciones con Música.
 
-## Qué es
+## Por qué Presto
 
-Presto es una app de Mac, escrita en Swift y SwiftUI, para escuchar Apple Music con tu propia suscripción. Es una alternativa al
-cliente oficial, con tres objetivos: responder rápido, sentirse en casa en macOS y gastar poca memoria.
+Si conoces la app Música, ya conoces Presto: los mismos sitios, los mismos gestos, el aspecto de una app de Mac. Lo que cambia es lo
+que cuesta usarla. **La velocidad y la memoria van antes que las funciones nuevas**, y hay una regla para eso: cuando algo que haces
+tarda más de 150 ms en verse, se mide por dentro y se trabaja para bajarlo.
 
-Reproduce las canciones con MusicKit, el framework de Apple. No es un navegador metido en una ventana: la única vista web es la
-que enseña los videoclips, porque MusicKit no tiene vídeo en el Mac.
+- **Empieza por tu disco.** Lo que ya has visto está guardado en tu Mac, y tu biblioteca es una base de datos local. La página sale
+  primero y la red llega después.
+- **Se prepara antes del clic.** Al posar el ratón en una canción, un álbum o el botón de la cola, lo deja listo.
+- **Dibuja lo que se ve.** Las listas largas no montan las filas que quedan fuera de la vista.
+- **Volver no es empezar de nuevo.** La página de la que vienes se queda lista en vez de montarse otra vez.
+- **Es nativa de arriba abajo.** Swift, SwiftUI y MusicKit, el framework de Apple. No es un navegador metido en una ventana: la única
+  vista web es la que enseña los videoclips, porque MusicKit no tiene vídeo en el Mac.
+
+No hace todo lo que hace Música: mira [qué le falta](#qué-no-hace).
+
+## Rendimiento
+
+Medido el 31 de diciembre de 2026 contra la app Música, en un solo Mac: un MacBook Pro con M1 Pro y 32 GB, con macOS 27.3.1. Las dos
+abiertas en Inicio, con la ventana del mismo tamaño, la misma cuenta y nada sonando. Medianas; menos es mejor en todas las filas.
+
+| | Música | Presto 0.1 |
+| --- | --- | --- |
+| Ventana en pantalla, con la app cerrada desde hace un rato | 1084 ms | **630 ms** |
+| Hasta que se calma el trabajo de abrirse, igual | 4635 ms | **772 ms** |
+| Ventana en pantalla, recién cerrada la app | 1073 ms | **620 ms** |
+| Memoria al cabo de un minuto, app y procesos propios | 312 MB | **66 MB** |
+| Memoria tras un rato delante en Inicio, igual | 295 MB | **108 MB** |
+| Procesador en reposo, detrás de otra app (% de un núcleo) | 0,17 | **0,02** |
+| Procesador en reposo, delante y en Inicio (% de un núcleo) | **12,2** | 22,3 |
+| Tamaño en disco | 62,8 MB | **28,6 MB** |
+
+- **Presto pierde en una fila.** Con Inicio delante y sin tocar nada gasta casi el doble de procesador que Música, y macOS también trabaja más
+  para pintarlo. La causa probable es que mueve más ilustraciones dinámicas a la vez. Se apagan en Ajustes.
+- Las filas de arranque salen de 9 o 10 pasadas por app; las de memoria y reposo, de solo 4. «Ventana» no es lo mismo que «contenido».
+- Música hace cosas que Presto no, como archivos locales, dispositivos y compras, y parte de su código va dentro de macOS.
+- **Sin medir:** abrir un álbum, buscar o volver a una página comparado con Música, y la memoria con música sonando.
+
+El método y las tablas completas están en [docs/COMPARATIVA.md](docs/COMPARATIVA.md), y las mediciones hechas durante el desarrollo, en
+[docs/MEDICIONES.md](docs/MEDICIONES.md).
+
+## Cómo se ve
 
 <table>
 <tr>
@@ -135,31 +180,6 @@ Eso compila Presto y lo abre. Si falta algo, te dice qué y cómo conseguirlo.
 
 macOS vuelve a pedir el acceso a Apple Music con cada compilación tuya, porque sin certificado cada una le parece una app distinta.
 Un certificado local gratuito lo evita: está en [docs/COMPILAR.md](docs/COMPILAR.md).
-
-## Rendimiento
-
-Medido el 31 de diciembre de 2026 contra la app Música, en un solo Mac: un MacBook Pro con M1 Pro y 32 GB, con macOS 27.3.1. Las dos
-abiertas en Inicio, con la ventana del mismo tamaño, la misma cuenta y nada sonando. Medianas; menos es mejor en todas las filas.
-
-| | Música | Presto 0.1 |
-| --- | --- | --- |
-| Ventana en pantalla, con la app cerrada desde hace un rato | 1084 ms | **630 ms** |
-| Hasta que se calma el trabajo de abrirse, igual | 4635 ms | **772 ms** |
-| Ventana en pantalla, recién cerrada la app | 1073 ms | **620 ms** |
-| Memoria al cabo de un minuto, app y procesos propios | 312 MB | **66 MB** |
-| Memoria tras un rato delante en Inicio, igual | 295 MB | **108 MB** |
-| Procesador en reposo, detrás de otra app (% de un núcleo) | 0,17 | **0,02** |
-| Procesador en reposo, delante y en Inicio (% de un núcleo) | **12,2** | 22,3 |
-| Tamaño en disco | 62,8 MB | **28,6 MB** |
-
-- **Presto pierde en una fila.** Con Inicio delante y sin tocar nada gasta casi el doble de procesador que Música, y macOS también trabaja más
-  para pintarlo. La causa probable es que mueve más ilustraciones dinámicas a la vez. Se apagan en Ajustes.
-- Las filas de arranque salen de 9 o 10 pasadas por app; las de memoria y reposo, de solo 4. «Ventana» no es lo mismo que «contenido».
-- Música hace cosas que Presto no, como archivos locales, dispositivos y compras, y parte de su código va dentro de macOS.
-- **Sin medir:** abrir un álbum, buscar o volver a una página comparado con Música, y la memoria con música sonando.
-
-El método y las tablas completas están en [docs/COMPARATIVA.md](docs/COMPARATIVA.md), y las mediciones hechas durante el desarrollo, en
-[docs/MEDICIONES.md](docs/MEDICIONES.md).
 
 ## Cómo funciona por dentro
 
