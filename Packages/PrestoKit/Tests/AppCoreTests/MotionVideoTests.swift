@@ -214,6 +214,15 @@ struct MotionVideoRepositoryTests {
         }
     }
 
+    @Test func whatFailsForOneTypeDoesNotSilenceTheOthers() async throws {
+        let server = StubServer { url, _ in url.path().contains("stations") ? StubServer.Reply(status: 400, body: Data("{}".utf8)) : Self.batch(url) }
+        try store.state.set(testContext, for: .apiContext)
+        let videos = MotionVideoRepository(access: APIAccess(state: store.state) { makeClient(server, context: $0) }, cache: store.responses, retryDelay: .seconds(600))
+        #expect(await videos.video(for: MotionSource(kind: .station, id: "ra.1")) == nil)
+        #expect(await ask(videos, [2, 4].map { MotionSource(kind: .album, id: "\($0)") }) == ["2": "albums-2.m3u8", "4": "albums-4.m3u8"])
+        await videos.saving?.value
+    }
+
     @Test("Las playlists de la gente y lo que no está en el catálogo no se preguntan")
     func notWorthAsking() {
         #expect(MotionSource(.playlist, catalogID: "pl.u-abc") == nil)

@@ -60,7 +60,15 @@ struct PageStackTests {
         _ = held.show(model(.home), in: history, width: 900)
         history.open(album)
         _ = held.show(page, in: history, width: 900)
-        #expect(held.show(page, in: history, width: 700).map(\.id) == [history.current.id])
+        // The one behind is not laid out again, and goes when it is in nobody's way.
+        let items = held.show(page, in: history, width: 700)
+        #expect(items.map(\.width) == [900, 700] && items.last?.id == history.current.id)
+        #expect(held.trim(in: history) && held.items.map(\.id) == [history.current.id])
+        // Coming back to it before that, it is laid out like any other.
+        history.open(.album(id: "8", library: false))
+        _ = held.show(model(history.current.route), in: history, width: 900)
+        history.goBack()
+        #expect(held.show(page, in: history, width: 800).first { $0.page === page }?.width == 800)
     }
 
     @Test(arguments: [Route.search, .librarySongs, .libraryArtists]) func lasQueSueltanLoSuyoNoSeConservan(_ route: Route) {
@@ -99,6 +107,7 @@ struct PageStackTests {
         #expect(await mounted.until { mounted.window.firstResponder !== focused }, "las flechas no la mueven: \(String(describing: focused)) \(String(describing: mounted.window.firstResponder))")
         #expect(await mounted.until { root.toolbarPage?.route == album && root.toolbarPage?.hasPageBehind == true }, "la barra llega con la página ya puesta")
 
+        source.page = content("Inicio")
         root.goBack()
         #expect(await mounted.until { mounted.elements.contains { $0.label.hasPrefix("Inicio 1") } && !mounted.elements.contains { $0.label.hasPrefix("Disco 1") } })
         #expect(scrolls().contains { $0 === first }, "es la misma")
@@ -122,9 +131,11 @@ struct PageStackTests {
         vertical.contentView.scroll(to: CGPoint(x: 0, y: 500))
         #expect(await mounted.until { page.scrollOffset > 400 })
 
+        let shelves = source.page
         source.page = content("Disco")
         root.open(album)
         #expect(await mounted.until { mounted.elements.contains { $0.label.hasPrefix("Disco 1") } })
+        source.page = shelves
         root.select(section: .home)
         #expect(await mounted.until { mounted.elements.contains { $0.label.hasPrefix("Card 1") } && !mounted.elements.contains { $0.label.hasPrefix("Disco 1") } })
         #expect(root.page(for: root.navigation.current) === page && scrolls { $0.height > 1200 }.contains { $0 === vertical }, "the same one, still mounted")
@@ -167,6 +178,38 @@ struct PageStackTests {
         page.apply(PageState(content: source.page))
         page.filter("card")
         #expect(!page.canStartOver && root.heldSections.count == RootModel.keptSections - 1)
+    }
+
+    /// Taking a page down is not done while the next one is being waited for.
+    @Test func theSectionThatNoLongerFitsLeavesAfterwards() {
+        let held = HeldPages(), history = NavigationModel(section: .home)
+        var kept: [NavigationModel.Entry.ID] = []
+        func visit(_ route: Route) -> [NavigationModel.Entry.ID] {
+            history.select(section: route)
+            kept = (kept + [history.current.id]).suffix(3)
+            return held.show(model(route), in: history, width: 900, sections: Set(kept)).map(\.id)
+        }
+        let first = history.current.id
+        kept = [first]
+        _ = held.show(model(.home), in: history, width: 900, sections: [first])
+        for route in [Route.browse, .radio] { _ = visit(route) }
+        #expect(visit(.recentlyAdded).contains(first), "still there when the new one is drawn")
+        #expect(held.trim(in: history, sections: Set(kept)) && !held.items.contains { $0.id == first })
+        // Without stopping, they do not pile up.
+        for step in 0..<20 { #expect(visit(step.isMultiple(of: 2) ? .home : .browse).count <= 3 + HeldPages.maximumLeaving + 1) }
+    }
+
+    /// The library changed while the page was not seen: its first frame is already the new one.
+    @Test func whatChangedMeanwhileIsThereFromTheStart() {
+        let page = model(.libraryAlbums)
+        func grid(_ count: Int) -> PageContent { .grid(title: "Grid", (0..<count).map { MediaCard(id: "\($0)", title: "Card \($0)") }) }
+        source.page = grid(3)
+        page.activate(paint: nil)
+        page.deactivate()
+        source.page = grid(4)
+        #expect(page.startOver())
+        page.activate(paint: nil)
+        #expect(page.shown == grid(4))
     }
 
     /// What was chosen or searched for in a list does not survive a new visit.

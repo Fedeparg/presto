@@ -123,6 +123,9 @@ final class PageModel {
             relist()
             checkReordering()
             origin = .cache
+        } else if subscribes, state.content != nil, let cached = source.cachedState(for: route), cached.content != nil {
+            // It may have changed while the page was not seen: its first frame is already the new one.
+            apply(cached)
         }
         if subscribes { subscribe() }
     }

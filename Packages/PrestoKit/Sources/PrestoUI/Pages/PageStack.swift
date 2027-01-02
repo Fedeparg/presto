@@ -24,14 +24,17 @@ struct PageStack: View {
     var body: some View {
         let _ = trims
         let entry = root.navigation.current
-        let pages = held.show(root.page(for: entry), in: root.navigation, width: width, sections: root.heldSections)
+        let pages = held.show(root.page(for: entry), in: root.navigation, width: width, sections: root.heldSections, layout: layout, breakpoints: breakpoints)
         ZStack {
             ForEach(pages) { item in
                 let isShown = item.id == entry.id
                 PageView(page: item.page)
-                    .environment(\.pageLayout, layout)
-                    .environment(\.pageBreakpoints, breakpoints)
+                    .environment(\.pageLayout, item.layout ?? layout)
+                    .environment(\.pageBreakpoints, item.breakpoints ?? breakpoints)
                     .modifier(HeldPage(page: item.page, isShown: isShown))
+                    // One that is not seen stays as wide as it was, without changing what the stack measures.
+                    .frame(width: isShown ? nil : item.width, alignment: .leading)
+                    .frame(width: isShown ? nil : width, alignment: .leading)
                     // Instantáneo, como hace el sistema al cambiar de sección o de página: la nueva se
                     // ve entera en el primer fotograma.
                     .transition(.identity)
@@ -41,13 +44,15 @@ struct PageStack: View {
         .onChange(of: isRead, initial: true) { PageModel.isRead = isRead }
         .background { PageName(page: root.page(for: entry)) }
         .onChange(of: entry.id, initial: true) { bringToolbar() }
-        .task(id: entry.id) {
+        .task(id: Visit(entry: entry.id, width: width)) {
             // Cuando ya se ve la nueva y nada se mueve: desmontar una página pasa de un fotograma.
             try? await Task.sleep(for: .milliseconds(600))
             await MotionSettings.shared.settled()
             if !Task.isCancelled, held.trim(in: root.navigation, sections: root.heldSections) { trims += 1 }
         }
     }
+
+    private struct Visit: Hashable { let entry: NavigationModel.Entry.ID, width: CGFloat }
 
     /// Lo que la página pone en la barra, cuando ya se ve la página. Colocar la barra cuesta unos 50 ms de sistema. Also after its covers, which come
     /// from the disk a moment later and would wait for it.
@@ -110,28 +115,47 @@ final class HeldPages {
         let id: NavigationModel.Entry.ID
         /// La suya, aunque el historial ya la haya olvidado.
         let page: PageModel
+        /// What it was laid out for the last time it was seen, or could be seen at once.
+        var width: CGFloat
+        var layout: PageLayout?
+        var breakpoints: PageBreakpoints?
     }
 
     private(set) var items: [Item] = []
     private var width: CGFloat?
     /// La última que se ha enseñado.
     private var shown: NavigationModel.Entry.ID?
+    private var sections: Set<NavigationModel.Entry.ID> = []
+    /// Sections no longer kept but still mounted: taking one down is left for `trim`, when nobody is waiting for a page.
+    private var leaving: [NavigationModel.Entry.ID] = []
+    /// However fast the sections go by, no more than these wait for it.
+    static let maximumLeaving = 2
 
     /// La que se va a ver y, debajo, la que se deja, aquella a la que se vuelve y las de `sections`: pasando deprisa de
-    /// una a otra no se juntan más. Con otro ancho, solo la que se ve: colocar las demás no lo ve nadie.
-    func show(_ page: PageModel, in navigation: NavigationModel, width: CGFloat, sections: Set<NavigationModel.Entry.ID> = []) -> [Item] {
+    /// una a otra no se juntan más. Con otro ancho, solo se coloca la que se ve. The others stay as they were until `trim`
+    /// takes them down: doing it at once doubled what the first frame of the queue or of a resize took.
+    func show(
+        _ page: PageModel, in navigation: NavigationModel, width: CGFloat, sections: Set<NavigationModel.Entry.ID> = [],
+        layout: PageLayout? = nil, breakpoints: PageBreakpoints? = nil
+    ) -> [Item] {
         let id = navigation.current.id
-        keep(width == self.width ? [id, shown, Self.back(in: navigation)] : [id], or: width == self.width ? sections : [])
-        (self.width, shown) = (width, id)
+        leaving = (leaving + self.sections.subtracting(sections).subtracting(leaving)).filter { !sections.contains($0) }.suffix(Self.maximumLeaving)
+        keep([id, shown, Self.back(in: navigation)] + leaving, or: sections)
+        (self.width, shown, self.sections) = (width, id, sections)
         items.removeAll { $0.id == id ? $0.page !== page : !$0.page.route.canBeHeld }
-        if !items.contains(where: { $0.id == id }) { items.append(Item(id: id, page: page)) }
+        if !items.contains(where: { $0.id == id }) { items.append(Item(id: id, page: page, width: width)) }
+        for index in items.indices where items[index].id == id || items[index].width == width {
+            (items[index].width, items[index].layout, items[index].breakpoints) = (width, layout, breakpoints)
+        }
         return items
     }
 
-    /// Deja la que se ve, aquella a la que se vuelve y las de `sections`. Devuelve si sobraba alguna.
+    /// Deja la que se ve, aquella a la que se vuelve y las de `sections`, if they are as wide as the page now. Devuelve si sobraba alguna.
     func trim(in navigation: NavigationModel, sections: Set<NavigationModel.Entry.ID> = []) -> Bool {
         let count = items.count
+        leaving = []
         keep([navigation.current.id, Self.back(in: navigation)], or: sections)
+        items.removeAll { $0.width != width }
         return items.count != count
     }
 

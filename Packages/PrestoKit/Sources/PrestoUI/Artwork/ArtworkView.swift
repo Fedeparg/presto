@@ -73,7 +73,7 @@ struct ArtworkView: View {
         .overlay { if hasBorder { ArtworkBorder(shape: shape) } }
         .accessibilityHidden(true)
         // Con la suya ya en memoria no hay nada que esperar, y una tarea por carátula se nota.
-        .background { if holder.request != request || holder.image == nil { Color.clear.task(id: request) { await load(request) } } }
+        .background { if holder.request != request || holder.image == nil { ArtworkLoad(request: request) { await load(request) } } }
     }
 
     /// Lo que se ve mientras llega la imagen.
@@ -144,6 +144,21 @@ struct ArtworkView: View {
         }
         keep(image, from: request)
         revision += 1
+    }
+}
+
+/// Asks for a cover while it is missing, and only on the page being seen: one that failed, without network, is asked for
+/// again on coming back to it. It is a view of its own so that the covers that are already there do not depend on that.
+private struct ArtworkLoad: View {
+    let request: ArtworkRequest?
+    let load: () async -> Void
+
+    @Environment(\.isPageShown) private var isPageShown
+
+    private struct Key: Hashable { let request: ArtworkRequest?, isPageShown: Bool }
+
+    var body: some View {
+        Color.clear.task(id: Key(request: request, isPageShown: isPageShown)) { if isPageShown { await load() } }
     }
 }
 
