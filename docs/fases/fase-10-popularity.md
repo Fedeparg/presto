@@ -74,3 +74,12 @@ alternating passes, `PRESTO_MEASURE=1` and `LibraryPageCostTests/openingAnAlbumF
 
 The 0.07 ms more are reading the catalog identifiers of its songs and what is kept. They are spent out of the main thread
 when the album has been hovered over first.
+
+On screen, until the page is there, with made-up data that does not go through the database: no difference. Medians in ms of
+eight openings of albums never seen before with the window in front, three alternating passes, `PRESTO_FLUID_USE=nuevas` and
+the route of the library:
+
+| | Before | After |
+| --- | --- | --- |
+| Album of the library | 65 · 66 · 61 | 66 · 64 · 67 |
+| The 24 openings together | 64 | 64 |
