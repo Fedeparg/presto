@@ -158,7 +158,18 @@ Never replace the files of a published release. If something is wrong, publish a
 
 Presto 0.1 has no updater. Its users install 0.2 by hand, once.
 
-**Before the first one that is published:** install a build signed with the real key in `/Applications` and update it to another, from a real release. No test covers that: see below.
+### Before publishing 0.2: the rehearsal in `/Applications`
+
+**0.2 is not published until an update from a real release has worked in `/Applications`.** No test covers GitHub, *App Management*, an app downloaded with a browser or the Apple Music permission. If the swap did not work there,
+everyone who installed 0.2 would have to install the next one by hand.
+
+It can be done before because 0.1 has no updater, so nobody is offered what is published for the rehearsal. With the real key already in `project.yml`, in a branch that is not merged:
+
+1. Prepare 0.1.90 and 0.1.91 with `Scripts/release.sh`, each with its `MARKETING_VERSION` and its section in `CHANGELOG.md`. They are lower than 0.2.0, so that a forgotten copy still updates to it.
+2. Publish both in GitHub as pre-releases, with their three files and saying that they are a test.
+3. Download 0.1.90 with the browser, put it in `/Applications`, approve it in System Settings and open it. **Check for Updates…** and “Install and Reopen”: 0.1.91 has to open, with the library and the settings as they were.
+4. Install 0.1.90 again in the same way, and now choose “Install When I Quit”, quit and open it.
+5. Delete both releases and their tags. Only then, publish 0.2.
 
 ## Tests
 
@@ -186,7 +197,7 @@ app and rejects an `Info.plist` that allows unencrypted connections.
 
 **Not covered:** the download from GitHub itself with a real release, `/Applications`, and an app that was downloaded with a browser and approved in System Settings. macOS protects installed apps
 from other apps (*App Management*). Presto replaces itself, and Sparkle's source says that swapping is fine when the bundle has no Team ID, but it has not been tried here. If macOS refuses, the old version stays and the window
-explains it.
+explains it. That is why [it is rehearsed](#before-publishing-02-the-rehearsal-in-applications) before publishing 0.2. Two user sessions at once have not been tried either: the tests open the app twice in the same one.
 
 ## What is left
 
@@ -194,10 +205,9 @@ As of January 2, 2027, the updater is finished and switched off: without a key i
 
 1. **The owner creates the key** and puts the public half in `project.yml`. See [Creating it](#creating-it-once-the-owner). Until then `Scripts/release.sh` stops.
 2. The owner confirms that automatic checks come switched on, as they do now. The other option is to ask the first time Presto opens.
-3. Write the section of the version in `CHANGELOG.md`, raise `MARKETING_VERSION` and publish 0.2 with its three files.
-4. Before announcing it, rehearse with real releases and the real key: install 0.2 from the browser in `/Applications`, publish a 0.2.1 and update to it, once with “Install When I Quit” and once with
-   “Install and Reopen”. This is what no test covers: GitHub, `/Applications`, *App Management* and the Apple Music permission.
-5. Go through the window, the notice in the sidebar and the switch in Settings with VoiceOver, by ear. With “Keyboard navigation” on, press the buttons with Tab and Space.
+3. [The rehearsal in `/Applications`](#before-publishing-02-the-rehearsal-in-applications), with the real key and real releases, and both buttons. 0.2 waits for it.
+4. Go through the window, the notice in the sidebar and the switch in Settings with VoiceOver, by ear. With “Keyboard navigation” on, press the buttons with Tab and Space.
+5. Write the section of the version in `CHANGELOG.md`, raise `MARKETING_VERSION` and publish 0.2 with its three files.
 
 ### Rehearsed on January 2, 2027
 
