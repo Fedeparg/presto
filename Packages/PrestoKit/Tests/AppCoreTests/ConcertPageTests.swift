@@ -360,6 +360,27 @@ struct ConcertPageTests {
         #expect(await eventually { await concerts() == 0 }, "siguen en el disco")
     }
 
+    /// Going back to one that was open asks for it again, but does not save where it is.
+    @Test func withConcertsOffTheirPagesAreNotSavedAgain() async throws {
+        let music = ConcertServer(), store = LocalStore.inMemory()
+        try store.state.set(testContext, for: .apiContext)
+        let source = makeSource(music, store: store), concert = Route.concert(id: "ce.1")
+        @Sendable func isSaved() async -> Bool { ((try? await keys(store)) ?? []).contains { $0.contains("/concerts/ce.1") } }
+        source.searchConcerts(ConcertSearch(zone: .here))
+        _ = await settled(source, concert)
+        #expect(await eventually { await isSaved() })
+        source.searchConcerts(nil)
+        #expect(await eventually { await !isSaved() })
+        source.reload(concert)
+        #expect(await settled(source, concert) != nil)
+        #expect(music.server.count(path: "/v1/catalog/es/concerts/ce.1") == 2)
+        // Saved after it, and by then the concert would have been too.
+        _ = await settled(source)
+        #expect(await eventually { (try? await keys(store).contains { $0.contains("recommendations") }) == true })
+        await drain()
+        #expect(await !isSaved())
+    }
+
     @Test func cerrarLaSesiónBorraTambiénLasFichasAbiertas() async throws {
         for change in [LibraryService.AccountChange.closed, .another, .unknown(isNewToken: false)] {
             let music = ConcertServer(), store = LocalStore.inMemory()

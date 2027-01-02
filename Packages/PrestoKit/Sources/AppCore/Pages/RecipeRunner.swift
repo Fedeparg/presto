@@ -93,7 +93,7 @@ enum RecipeRunner {
                     do {
                         let body = try done.result.get()
                         try recipe.absorb(body, step: done.step.id, into: &progress)
-                        save(body, forKey: done.step.request.cacheKey, in: cache, ticket: ticket)
+                        if done.step.isSaved { save(body, forKey: done.step.request.cacheKey, in: cache, ticket: ticket) }
                     } catch where done.step.isOptional {
                         // Mejor lo de la última vez que nada.
                         if saved(done.step.request, in: cache).flatMap({ try? recipe.absorb($0.body, step: done.step.id, into: &progress) }) == nil {

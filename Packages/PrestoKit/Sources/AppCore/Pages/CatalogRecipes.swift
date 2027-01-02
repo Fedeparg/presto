@@ -10,11 +10,13 @@ struct SingleRecipe<Response: Decodable & Sendable>: PageRecipe {
     let freshness: Duration
     /// Lanza `RecipeError.notFound` si la respuesta no trae lo que se pedía.
     let render: @Sendable (Response) throws -> PageContent
+    /// Whether the answer may stay in the cache. Asked when the request is about to be made.
+    var isSaved: @Sendable () -> Bool = { true }
 
     func start() -> PageContent? { nil }
 
     func pendingSteps(after progress: PageContent?, context: APIContext) -> [RecipeStep] {
-        progress == nil ? [RecipeStep(id: 0, request: RawRequest(request, context: context))] : []
+        progress == nil ? [RecipeStep(id: 0, request: RawRequest(request, context: context), isSaved: isSaved())] : []
     }
 
     func absorb(_ body: Data, step: Int, into progress: inout PageContent?) throws {

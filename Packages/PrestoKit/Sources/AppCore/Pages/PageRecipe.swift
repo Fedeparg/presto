@@ -10,6 +10,8 @@ struct RecipeStep: Sendable {
     var isOptional = false
     /// Apple contesta con un 404 cuando la lista está vacía: se toma como una lista sin nada.
     var canBeEmpty = false
+    /// The answer stays in the cache.
+    var isSaved = true
 }
 
 enum RecipeError: Error { case notFound, unexpectedStep }
