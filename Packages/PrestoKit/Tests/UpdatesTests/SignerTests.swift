@@ -67,8 +67,49 @@ struct SignerTests {
         #expect(try await bench.sign().output.contains("not the pair"))
         try bench.write(key: "")
         #expect(try await bench.sign().status == 1)
-        try bench.write(key: try await bench.signer("public-key", bench.key.path).output.trimmingCharacters(in: .whitespacesAndNewlines), version: "0.4.0")
-        #expect(try await bench.sign().output.contains("no section for 0.4.0"))
+        try bench.write(key: try await bench.signer("public-key", bench.key.path).output.trimmingCharacters(in: .whitespacesAndNewlines))
+        try Data("# Changelog\n\n## [0.3.0]\n\n- Another one.\n".utf8).write(to: bench.changelog)
+        #expect(try await bench.sign().output.contains("no section for 0.2.0"))
+    }
+
+    /// Installed copies only look for three numbers, in the names of the files too.
+    @Test(arguments: ["0.3", "0.03.0", "0.3.0-beta"]) func aVersionThatNobodyWouldBeOfferedIsNotSigned(version: String) async throws {
+        let bench = Bench()
+        defer { bench.close() }
+        try await bench.prepare()
+        let key = try await bench.signer("public-key", bench.key.path).output.trimmingCharacters(in: .whitespacesAndNewlines)
+        try bench.write(key: key, version: version)
+        try Data("## [\(version)]\n\n- This one.\n".utf8).write(to: bench.changelog)
+        let zip = bench.root.appending(path: "Presto-\(version).zip")
+        try Data("a zip".utf8).write(to: zip)
+        #expect(try await bench.signer("sign", bench.key.path, bench.app.path, zip.path, bench.changelog.path, bench.root.path).output.contains("three numbers"))
+        // Signed some other way, the last check stops it too.
+        let manifest = UpdateManifest(bundleIdentifier: "app.presto.Presto", version: version, minimumSystemVersion: "26.0", archive: zip.lastPathComponent, length: 5, sha256: try FileDigest.sha256(of: zip).hex, notes: "")
+        let privateKey = try Curve25519.Signing.PrivateKey(rawRepresentation: #require(Data(base64Encoded: String(contentsOf: bench.key, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines))))
+        let signed = bench.root.appending(path: "Presto-\(version).update.json")
+        try JSONEncoder().encode(SignedManifest(manifest, privateKey: privateKey)).write(to: signed)
+        #expect(try await bench.signer("verify", bench.app.path, zip.path, signed.path).output.contains("three numbers"))
+    }
+
+    /// The same question as an installed copy, and by the names it looks for.
+    @Test func whatAnInstalledCopyWouldRejectDoesNotPassTheCheck() async throws {
+        let bench = Bench()
+        defer { bench.close() }
+        try await bench.prepare()
+        #expect(try await bench.sign().status == 0)
+        let renamed = bench.root.appending(path: "Presto-0.2.update.json"), zip = bench.root.appending(path: "Presto.zip")
+        try FileManager.default.copyItem(at: bench.signed, to: renamed)
+        #expect(try await bench.signer("verify", bench.app.path, bench.zip.path, renamed.path).output.contains("has to be called"))
+        try FileManager.default.copyItem(at: bench.zip, to: zip)
+        #expect(try await bench.signer("sign", bench.key.path, bench.app.path, zip.path, bench.changelog.path, bench.root.path).output.contains("has to be called"))
+        let privateKey = try Curve25519.Signing.PrivateKey(rawRepresentation: #require(Data(base64Encoded: String(contentsOf: bench.key, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines))))
+        let good = try SignedManifest.verifiedManifest(in: Data(contentsOf: bench.signed), publicKey: privateKey.publicKey)
+        for spoil in [{ $0.version = "0.3.0" }, { $0.archive = "Presto.zip" }, { $0.length = 0 }, { $0.minimumSystemVersion = "" }, { $0.bundleIdentifier = "app.presto.other" }] as [(inout UpdateManifest) -> Void] {
+            var manifest = good
+            spoil(&manifest)
+            try JSONEncoder().encode(SignedManifest(manifest, privateKey: privateKey)).write(to: bench.signed)
+            #expect(try await bench.verify().output.contains("wrongUpdate"), "\(manifest)")
+        }
     }
 
     /// With the key leaked: one version signed with the old key carries the new one.
@@ -77,9 +118,19 @@ struct SignerTests {
         defer { bench.close() }
         try await bench.prepare()
         let old = try await bench.signer("public-key", bench.key.path).output.trimmingCharacters(in: .whitespacesAndNewlines)
-        try bench.write(key: Curve25519.Signing.PrivateKey().publicKey.rawRepresentation.base64EncodedString())
+        let new = bench.root.appending(path: "new.key"), stranger = bench.root.appending(path: "stranger.key")
+        try bench.write(key: try await bench.signer("new-key", new.path).output.trimmingCharacters(in: .whitespacesAndNewlines))
+        _ = try await bench.signer("new-key", stranger.path)
         #expect(try await bench.sign().status == 1)
-        #expect(try await bench.signer("sign", bench.key.path, bench.app.path, bench.zip.path, bench.changelog.path, bench.root.path, old).status == 0)
+        func sign(_ last: String...) async throws -> (status: Int32, output: String) {
+            try await run(builtProgram("UpdateSigner").path, ["sign", bench.key.path, bench.app.path, bench.zip.path, bench.changelog.path, bench.root.path] + last)
+        }
+        // Whoever installs it will only trust the new key: somebody has to have it.
+        #expect(try await sign(old).status == 1)
+        #expect(try await sign(old, bench.root.appending(path: "nothing.key").path).status == 1)
+        #expect(try await sign(old, stranger.path).output.contains("new private key is not the pair"))
+        #expect(!FileManager.default.fileExists(atPath: bench.signed.path))
+        #expect(try await sign(old, new.path).status == 0)
         #expect(try await bench.signer("verify", bench.app.path, bench.zip.path, bench.signed.path, old).status == 0)
         _ = try SignedManifest.verifiedManifest(in: Data(contentsOf: bench.signed), publicKey: #require(UpdateKey.publicKey(old)))
     }

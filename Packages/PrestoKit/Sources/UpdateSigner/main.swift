@@ -24,6 +24,13 @@ func info(_ app: String, _ name: String) -> String {
     return info[name] as? String ?? ""
 }
 
+/// Installed copies look for the files of a version by its three numbers: `0.3` would be published and nobody would be offered it.
+func installableVersion(of app: String) -> AppVersion {
+    let text = info(app, "CFBundleShortVersionString")
+    guard let version = AppVersion(text), version.description == text else { stop("The version has to be three numbers, such as 0.2.0, and the app says “\(text)”") }
+    return version
+}
+
 /// The key that the copies already installed will check the signature with. It is the one inside the app, except in the one version that
 /// changes it: that one is signed with the previous key, whose public half is the last argument.
 func installedKey(_ app: String, previous: String?) -> String {
@@ -55,9 +62,14 @@ case ("new-key", 2):
     print(key.publicKey.rawRepresentation.base64EncodedString())
 case ("public-key", 2):
     print(privateKey(arguments[1]).publicKey.rawRepresentation.base64EncodedString())
-case ("sign", 6...7):
-    // sign <private key> <app> <zip> <changelog> <output folder> [<previous public key>]
-    let key = privateKey(arguments[1]), app = arguments[2], zip = URL(filePath: arguments[3]), version = info(app, "CFBundleShortVersionString")
+case ("sign", 6), ("sign", 8):
+    // sign <private key> <app> <zip> <changelog> <output folder> [<previous public key> <new private key>]
+    let key = privateKey(arguments[1]), app = arguments[2], zip = URL(filePath: arguments[3]), version = installableVersion(of: app).description
+    guard zip.lastPathComponent == SignedManifest.archiveName(version: version) else { stop("The zip has to be called \(SignedManifest.archiveName(version: version))") }
+    if arguments.count == 8, !arguments[6].isEmpty {
+        // Whoever installs this version will only trust the new key. If nobody has its private half, it is the last one they get.
+        guard privateKey(arguments[7]).publicKey.rawRepresentation.base64EncodedString() == info(app, UpdateKey.infoKey) else { stop("The new private key is not the pair of the public one in the app") }
+    }
     guard key.publicKey.rawRepresentation.base64EncodedString() == installedKey(app, previous: arguments.dropFirst(6).first) else { stop("The private key is not the pair of the public one: nobody could update") }
     let digest = try FileDigest.sha256(of: zip)
     let manifest = UpdateManifest(
@@ -71,12 +83,12 @@ case ("sign", 6...7):
 case ("verify", 4...5):
     // verify <app> <zip> <signed file> [<previous public key>], with the key inside the app, as the version before this one will do.
     guard let key = UpdateKey.publicKey(installedKey(arguments[1], previous: arguments.dropFirst(4).first)) else { stop("The previous key is not a public key") }
-    let zip = URL(filePath: arguments[2])
+    let zip = URL(filePath: arguments[2]), file = URL(filePath: arguments[3]), version = installableVersion(of: arguments[1])
+    guard file.lastPathComponent == SignedManifest.fileName(version: version.description) else { stop("The signed file has to be called \(SignedManifest.fileName(version: version.description))") }
     do {
-        let manifest = try SignedManifest.verifiedManifest(in: Data(contentsOf: URL(filePath: arguments[3])), publicKey: key), digest = try FileDigest.sha256(of: zip)
+        let manifest = try SignedManifest.acceptedManifest(in: Data(contentsOf: file), publicKey: key, identifier: info(arguments[1], "CFBundleIdentifier"), version: version), digest = try FileDigest.sha256(of: zip)
         guard manifest.archive == zip.lastPathComponent, manifest.length == digest.length, manifest.sha256 == digest.hex else { stop("The zip is not the one that was signed") }
-        guard manifest.version == info(arguments[1], "CFBundleShortVersionString"), manifest.bundleIdentifier == info(arguments[1], "CFBundleIdentifier"),
-              manifest.minimumSystemVersion == info(arguments[1], "LSMinimumSystemVersion") else { stop("What was signed does not describe this app") }
+        guard manifest.minimumSystemVersion == info(arguments[1], "LSMinimumSystemVersion") else { stop("What was signed does not describe this app") }
         print("Signed: \(manifest.archive), \(manifest.version)")
     } catch { stop("\(error)") }
 default:
@@ -84,7 +96,7 @@ default:
     Use:
       UpdateSigner new-key <file>         creates a private key and prints the public one
       UpdateSigner public-key <file>      prints the public one again
-      UpdateSigner sign <file> <app> <zip> <changelog> <folder> [<previous public key>]
+      UpdateSigner sign <file> <app> <zip> <changelog> <folder> [<previous public key> <new private key file>]
       UpdateSigner verify <app> <zip> <signed file> [<previous public key>]
     """)
 }

@@ -132,20 +132,22 @@ it to be downloaded and installed by hand. From then on it works again.
 With the key alone they cannot do anything: they also have to be able to publish in the repository. With both, they can install what they want on every Mac with Presto.
 
 1. Secure the GitHub account first: password, two-factor authentication, sessions and tokens. Delete any release that is not ours.
-2. Create another key, in another file, and put its public half in `project.yml`. Publish **one** version signed with the old key, which is the one installed copies know:
+2. Create another key, in another file, save it like the first one, and put its public half in `project.yml`. Publish **one** version signed with the old key, which is the one installed copies know:
 
    ```sh
-   PRESTO_UPDATE_PREVIOUS_KEY=<old public key> PRESTO_UPDATE_KEY_FILE=<old private key> Scripts/release.sh <version>
+   PRESTO_UPDATE_PREVIOUS_KEY=<old public key> PRESTO_UPDATE_KEY_FILE=<old private key file> PRESTO_UPDATE_NEW_KEY_FILE=<new private key file> Scripts/release.sh <version>
    ```
 
-   Whoever installs it will only trust the new key. From the next version on, sign with the new one, as always. Whoever skipped that version has to install by hand.
+   Whoever installs it will only trust the new key, so the script also asks for its private half and checks it: without it, that would be the last version they get. From the next version on, sign with the new one, as always.
+   Whoever skips that version is offered it first, and then the later ones, as long as it is one of the last ten releases. Do not delete it. Whoever
+   chose “Skip This Version” on it only gets it by asking with **Check for Updates…**.
 3. Say it openly, in the release and in a security advisory, and ask whoever has not updated to do it by hand.
 
 Keep two-factor authentication on in GitHub: it is the other lock.
 
 ## Publishing a version
 
-1. Raise `MARKETING_VERSION` in `project.yml`. Write its section in `CHANGELOG.md`, `## [0.2.0] …`: it is what people will read in the app, in English, so keep it short. The script fails without it.
+1. Raise `MARKETING_VERSION` in `project.yml`, always with three numbers: installed copies do not find `0.3`, and the script does not accept it. Write its section in `CHANGELOG.md`, `## [0.2.0] …`: it is what people will read in the app, in English, so keep it short. The script fails without it.
 2. `Scripts/release.sh 0.2.0`. It signs the zip and checks the result with the key inside the app.
 3. Create the release with the tag `v0.2.0` (`v0.2.0-beta` is the same version) and upload the **three** files: the zip, its `.sha256` and the `.update.json`.
    Without changing their names, and all at once: create it as a draft and publish it when they are there.

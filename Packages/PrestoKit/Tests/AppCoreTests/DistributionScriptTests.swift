@@ -109,25 +109,34 @@ struct DistributionScriptTests {
     }
 
     /// `release.sh` with a project that has this public key and this private one, or none. It never gets to compile the app.
-    private static func release(publicKey: String, hasPrivateKey: Bool) async throws -> (status: Int32, output: String, calls: String) {
+    /// - Parameter change: the previous public key, and what the signer says the new private one is the pair of. Nil if there is no such file.
+    private static func release(version: String = "0.1.0", publicKey: String, hasPrivateKey: Bool, change: (previous: String, newPair: String?)? = nil) async throws -> (status: Int32, output: String, calls: String) {
         let files = FileManager.default
         let root = files.temporaryDirectory.appending(path: "presto-release-\(UUID().uuidString)", directoryHint: .isDirectory)
         defer { try? files.removeItem(at: root) }
         for folder in ["Scripts", "bin"] { try files.createDirectory(at: root.appending(path: folder), withIntermediateDirectories: true) }
         try files.copyItem(at: repository.appending(path: "Scripts/release.sh"), to: root.appending(path: "Scripts/release.sh"))
-        try "    MARKETING_VERSION: \"0.1.0\"\n        PrestoUpdateKey: \"\(publicKey)\"\n".write(to: root.appending(path: "project.yml"), atomically: true, encoding: .utf8)
+        try "    MARKETING_VERSION: \"\(version)\"\n        PrestoUpdateKey: \"\(publicKey)\"\n".write(to: root.appending(path: "project.yml"), atomically: true, encoding: .utf8)
         // Makes `swift build` give a signer whose private key is always the pair of “good”.
         for (path, body) in [
             ("Scripts/build.sh", "echo build.sh >> \"$STUB_LOG\"\nexit 1"),
-            ("bin/swift", "case \"$*\" in *--show-bin-path*) echo \"$HOME/bin\" ;; esac"), ("bin/UpdateSigner", "echo good"),
+            ("bin/swift", "case \"$*\" in *--show-bin-path*) echo \"$HOME/bin\" ;; esac"), ("bin/UpdateSigner", "case \"$2\" in *new.key) cat \"$2\" ;; *) echo good ;; esac"),
         ] {
             try "#!/bin/sh\n\(body)\n".write(to: root.appending(path: path), atomically: true, encoding: .utf8)
             try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: root.appending(path: path).path)
         }
         let key = root.appending(path: "private.key"), log = root.appending(path: "calls.log")
         if hasPrivateKey { try Data("made up".utf8).write(to: key) }
-        let environment = ["PATH": root.appending(path: "bin").path + ":/usr/bin:/bin", "HOME": root.path, "STUB_LOG": log.path, "PRESTO_UPDATE_KEY_FILE": key.path]
-        let (status, output) = try await runTool("/bin/zsh", ["-f", root.appending(path: "Scripts/release.sh").path, "0.1.0"], environment: environment)
+        var environment = ["PATH": root.appending(path: "bin").path + ":/usr/bin:/bin", "HOME": root.path, "STUB_LOG": log.path, "PRESTO_UPDATE_KEY_FILE": key.path]
+        if let change {
+            environment["PRESTO_UPDATE_PREVIOUS_KEY"] = change.previous
+            if let pair = change.newPair {
+                let file = root.appending(path: "new.key")
+                try Data(pair.utf8).write(to: file)
+                environment["PRESTO_UPDATE_NEW_KEY_FILE"] = file.path
+            }
+        }
+        let (status, output) = try await runTool("/bin/zsh", ["-f", root.appending(path: "Scripts/release.sh").path, version], environment: environment)
         return (status, output, (try? String(contentsOf: log, encoding: .utf8)) ?? "")
     }
 
@@ -137,6 +146,23 @@ struct DistributionScriptTests {
         let run = try await Self.release(publicKey: publicKey, hasPrivateKey: hasPrivateKey)
         #expect(run.status == 1 && run.output.contains(reason), "\(run.output)")
         #expect(run.calls.isEmpty)
+    }
+
+    /// It would be signed and published, and every installed copy would say that it is up to date.
+    @Test(arguments: ["0.3", "0.03.0", "0.3.0-beta", "0.3.0.1"]) func aVersionNotWrittenWithThreeNumbersStopsBeforeCompiling(version: String) async throws {
+        let run = try await Self.release(version: version, publicKey: "good", hasPrivateKey: true)
+        #expect(run.status == 1 && run.output.contains("three numbers"), "\(run.output)")
+        #expect(run.calls.isEmpty)
+    }
+
+    /// The version that changes the key is signed with the previous one. If nobody has the new one, nothing can come after it.
+    @Test func changingTheKeyNeedsTheNewPrivateOne() async throws {
+        for (pair, reason) in [(nil, "PRESTO_UPDATE_NEW_KEY_FILE"), ("another", "could never update again")] as [(String?, String)] {
+            let run = try await Self.release(publicKey: "new", hasPrivateKey: true, change: ("good", pair))
+            #expect(run.status == 1 && run.output.contains(reason), "\(run.output)")
+            #expect(run.calls.isEmpty)
+        }
+        #expect(try await Self.release(publicKey: "new", hasPrivateKey: true, change: ("good", "new")).calls == "build.sh\n")
     }
 
     @Test func aReleaseWithItsKeyCompiles() async throws {
