@@ -137,14 +137,26 @@ final class UpdateCoordinator {
         return passed < 0 ? 0 : Self.interval - passed
     }
 
-    /// Only speaks if there is something new, and never over something the user is looking at.
+    /// Nothing is being done and there is nothing that the user still has to read. A failure of something they asked for was read when it
+    /// happened; one while quitting stays in the sidebar until they look at it, and looking at it asks again.
+    private var canCheckQuietly: Bool {
+        guard job == nil else { return false }
+        return switch model.phase {
+        case .idle, .upToDate, .available: true
+        case .failed: !model.failedWhileQuitting
+        case .checking, .preparing, .ready, .unavailable: false
+        }
+    }
+
+    /// Only speaks if there is something new. What is already on offer only gives way to a later version.
     private func checkQuietly() async {
-        guard let work, job == nil, [.idle, .upToDate].contains(model.phase) else { return }
+        guard let work, canCheckQuietly else { return }
         defaults.set(now(), forKey: Key.lastCheck)
         do {
             guard let update = try await work.check(), update.version.description != defaults.string(forKey: Key.skipped) else { return }
             // Meanwhile the user may have asked too.
-            guard !Task.isCancelled, job == nil, [.idle, .upToDate].contains(model.phase) else { return }
+            guard !Task.isCancelled, canCheckQuietly else { return }
+            if case .available = model.phase, let found, update.version <= found.version { return }
             show(update)
         } catch {
             log.notice("no answer: \(String(describing: error), privacy: .public)")
