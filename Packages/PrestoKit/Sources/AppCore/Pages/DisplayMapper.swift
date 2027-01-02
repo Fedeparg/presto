@@ -141,6 +141,8 @@ enum DisplayMapper {
     private static func card(_ resource: Resource, in row: Recommendation) -> MediaCard? {
         if row.isHighlighted { return largeCard(resource, in: row) }
         guard var card = card(resource) else { return nil }
+        // On Home only the large cards move, as in Music. The others do not even ask for their video.
+        card.motion = nil
         // Entre álbumes y playlists, una emisora con el nombre de un artista no se distingue de él.
         if row.kind == "recently-played", case .station = resource, card.subtitle == nil { card.subtitle = Strings.text("card.radioStation") }
         return card
@@ -164,6 +166,10 @@ enum DisplayMapper {
     private static func largeCard(_ resource: Resource, in row: Recommendation) -> MediaCard? {
         guard var card = card(resource) else { return nil }
         let placement = row.placements[resource.id]
+        // Which of the large ones move, Apple says with the video itself: Music plays the one made for a vertical card
+        // and leaves still what only has the video of its page, as the editorial playlists do.
+        if case .station(let station) = resource { card.motion = MotionSource(.station, catalogID: station.id) }
+        card.motion?.needsTallVideo = true
         if row.showsReasons { card.badge = placement?.reason }
         switch resource {
         case .playlist(let playlist):

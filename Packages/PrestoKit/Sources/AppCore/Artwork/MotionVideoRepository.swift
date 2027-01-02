@@ -10,12 +10,17 @@ extension MotionSource {
         case .album: .albums
         case .playlist: .playlists
         case .artist: .artists
+        case .station: .stations
+        case .station: .stations
         }
     }
 }
 
 extension EditorialVideos {
-    fileprivate func video(for source: MotionSource) -> URL? { source.isTall ? tallCard : header }
+    fileprivate func video(for source: MotionSource) -> URL? {
+        if source.needsTallVideo { return playlists[.tall] }
+        return source.isTall ? tallCard : header
+    }
 }
 
 /// Averigua qué carátulas tienen versión en movimiento y dónde está.

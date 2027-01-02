@@ -139,7 +139,11 @@ struct LargeCardView: View {
         return CGSize(width: width, height: isTall ? (width * PageLayout.largeRatio).rounded() : width)
     }
 
-    private var motion: MotionSource? { card.motion.map { MotionSource(kind: $0.kind, id: $0.id, isTall: true) } }
+    private var motion: MotionSource? {
+        guard var tall = card.motion else { return nil }
+        tall.isTall = true
+        return tall
+    }
 
     @ViewBuilder private func artwork(reflection: CGImage?) -> some View {
         if card.artwork?.urlTemplate.isEmpty != false {

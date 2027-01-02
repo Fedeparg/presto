@@ -136,9 +136,19 @@ final class PageModel {
         if state.content != nil { origin = .retained }
     }
 
-    /// Leaves it as if it had just been opened. `false` if it has more to forget than where its shelves were.
+    /// Whether all there is to forget is where it was scrolled to: shelves and grids. A list of songs has what was
+    /// chosen in it, and a header what was unfolded.
+    var canStartOver: Bool {
+        guard route.canBeHeld, state.errorMessage == nil, !request.isFiltering else { return false }
+        return switch shown {
+        case .shelves, .grid: true
+        default: false
+        }
+    }
+
+    /// Leaves it as if it had just been opened. `false` if it has to be built again for that.
     func startOver() -> Bool {
-        guard route != .search, case .shelves = shown else { return false }
+        guard canStartOver else { return false }
         scrollOffset = 0
         shelfOffsets = [:]
         rewinds += 1

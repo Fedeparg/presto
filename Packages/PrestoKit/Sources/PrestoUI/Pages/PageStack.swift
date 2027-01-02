@@ -1,6 +1,9 @@
 import SwiftUI
 
-/// La página que se ve y, debajo y sin pintarse, la anterior.
+/// La página que se ve y, debajo y sin pintarse, la anterior y las de las secciones por las que se ha pasado.
+///
+/// Choosing a section again is the other thing done all the time, and building its page took most of the change, a good
+/// part of it taking down the page being left. The section pages that can start over stay mounted.
 ///
 /// Volver es lo que más se hace después de abrir algo, y montar Inicio otra vez costaba lo mismo que la primera. Y al
 /// abrir, lo que tardaba en desmontarse la anterior lo esperaba la nueva. La que no se ve no se pulsa, no se lee, no tiene
@@ -21,7 +24,7 @@ struct PageStack: View {
     var body: some View {
         let _ = trims
         let entry = root.navigation.current
-        let pages = held.show(root.page(for: entry), in: root.navigation, width: width)
+        let pages = held.show(root.page(for: entry), in: root.navigation, width: width, sections: root.heldSections)
         ZStack {
             ForEach(pages) { item in
                 let isShown = item.id == entry.id
@@ -42,7 +45,7 @@ struct PageStack: View {
             // Cuando ya se ve la nueva y nada se mueve: desmontar una página pasa de un fotograma.
             try? await Task.sleep(for: .milliseconds(600))
             await MotionSettings.shared.settled()
-            if !Task.isCancelled, held.trim(in: root.navigation) { trims += 1 }
+            if !Task.isCancelled, held.trim(in: root.navigation, sections: root.heldSections) { trims += 1 }
         }
     }
 
@@ -114,32 +117,32 @@ final class HeldPages {
     /// La última que se ha enseñado.
     private var shown: NavigationModel.Entry.ID?
 
-    /// La que se va a ver y, debajo, la que se deja y aquella a la que se vuelve: pasando deprisa de una a otra no se
-    /// juntan más. Con otro ancho, solo la que se ve: colocar las demás no lo ve nadie.
-    func show(_ page: PageModel, in navigation: NavigationModel, width: CGFloat) -> [Item] {
+    /// La que se va a ver y, debajo, la que se deja, aquella a la que se vuelve y las de `sections`: pasando deprisa de
+    /// una a otra no se juntan más. Con otro ancho, solo la que se ve: colocar las demás no lo ve nadie.
+    func show(_ page: PageModel, in navigation: NavigationModel, width: CGFloat, sections: Set<NavigationModel.Entry.ID> = []) -> [Item] {
         let id = navigation.current.id
-        keep(width == self.width ? [id, shown, Self.back(in: navigation)] : [id])
+        keep(width == self.width ? [id, shown, Self.back(in: navigation)] : [id], or: width == self.width ? sections : [])
         (self.width, shown) = (width, id)
         items.removeAll { $0.id == id ? $0.page !== page : !$0.page.route.canBeHeld }
         if !items.contains(where: { $0.id == id }) { items.append(Item(id: id, page: page)) }
         return items
     }
 
-    /// Deja la que se ve y aquella a la que se vuelve. Devuelve si sobraba alguna.
-    func trim(in navigation: NavigationModel) -> Bool {
+    /// Deja la que se ve, aquella a la que se vuelve y las de `sections`. Devuelve si sobraba alguna.
+    func trim(in navigation: NavigationModel, sections: Set<NavigationModel.Entry.ID> = []) -> Bool {
         let count = items.count
-        keep([navigation.current.id, Self.back(in: navigation)])
+        keep([navigation.current.id, Self.back(in: navigation)], or: sections)
         return items.count != count
     }
 
-    private func keep(_ ids: [NavigationModel.Entry.ID?]) { items.removeAll { !ids.contains($0.id) } }
+    private func keep(_ ids: [NavigationModel.Entry.ID?], or others: Set<NavigationModel.Entry.ID>) { items.removeAll { !ids.contains($0.id) && !others.contains($0.id) } }
 
     private static func back(in navigation: NavigationModel) -> NavigationModel.Entry.ID? {
         navigation.canGoBack ? navigation.entries[navigation.index - 1].id : nil
     }
 }
 
-private extension Route {
+extension Route {
     /// Buscar, Canciones y Artistas llevan su propio teclado y sueltan lo suyo al desmontarse.
     var canBeHeld: Bool { ![.search, .librarySongs, .libraryArtists].contains(self) }
 }
