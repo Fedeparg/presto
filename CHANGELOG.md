@@ -3,7 +3,7 @@
 Notable changes in each version. Each one says what is **new**, what has **changed** and what is **fixed**.
 The app shows the section of a version when it offers it, and so does its [release page](https://github.com/Fedeparg/presto/releases).
 
-## [0.2.0] beta
+## [0.2.0] beta - 2027-01-02
 
 ### New
 

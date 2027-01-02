@@ -72,7 +72,7 @@ Medianas; menos es mejor en todas las filas.
   solo tramo por app, 60 segundos de Música y 30 de Presto, y cuenta la app y la decodificación. macOS también trabaja para pintarlas: 13,5 con Música y 11,7 con Presto.
 - **Contra la 0.1:** la ventana tarda más o menos lo mismo en salir. Presto gasta ahora más memoria desde el principio (la 0.1, 66 MB tras un minuto), porque
   prepara el reproductor y la copia de tu biblioteca de Apple antes de la primera canción.
-- Las filas de arranque salen de 8 a 10 pasadas por app; las de memoria y reposo, de solo 4 o 5. «Ventana» no es lo mismo que «contenido».
+- Las filas de arranque salen de 8 a 10 pasadas por app; las de memoria y reposo, de solo 4 o 5. Son de justo antes de dejar quietas las ilustraciones que se ven menos de la mitad. «Ventana» no es lo mismo que «contenido».
 - Música hace cosas que Presto no, como archivos locales, dispositivos y compras, y parte de su código va dentro de macOS.
 - **Sin medir:** abrir un álbum, buscar o volver a una página comparado con Música, y la memoria con música sonando.
 

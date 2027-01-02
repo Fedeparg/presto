@@ -42,18 +42,18 @@ Que esté en la tabla no quiere decir que se haya probado con una cuenta: ver [S
 
 ## Rendimiento
 
-Medido el 31-12-2026 en un MacBook Pro M1 Pro con macOS 27.3.1, con las dos apps en Inicio y nada sonando. Las tablas completas y el método están en [COMPARATIVA.md](COMPARATIVA.md).
+Medido el 2-1-2027 en un MacBook Pro M1 Pro con macOS 27.3.1, con las dos apps en Inicio y nada sonando. La ventana de Música era más alta que la de Presto. Las tablas completas y el método están en [COMPARATIVA.md](COMPARATIVA.md).
 
-| Medida (medianas) | Música | Presto 0.1 |
+| Medida (medianas) | Música | Presto 0.2 |
 | --- | --- | --- |
-| Arranque en frío: ventana | 1084 ms | 630 ms |
-| Arranque en frío: procesador asentado | 4635 ms | 772 ms |
-| Memoria tras un minuto, app y procesos propios | 312 MB | 66 MB |
-| Memoria tras un rato delante, igual | 295 MB | 108 MB |
-| Procesador en reposo, detrás (% de un núcleo) | 0,17 | 0,02 |
-| Procesador en reposo, delante (% de un núcleo) | 12,2 | **22,3** |
+| Arranque en frío: ventana | 1071 ms | 730 ms |
+| Arranque en frío: procesador asentado | 3021 ms | 845 ms |
+| Memoria tras un minuto, app y procesos propios | 270 MB | 130 MB |
+| Memoria tras un rato delante, igual | 229 MB | 190 MB |
+| Procesador en reposo, detrás (% de un núcleo) | 0,14 | 0,02 |
+| Procesador, la misma playlist con la carátula en movimiento (% de un núcleo) | 7,3 | 4,1 |
 
-**Presto pierde en reposo con Inicio delante:** casi el doble de procesador, y WindowServer también trabaja más. La causa probable son las ilustraciones dinámicas que se mueven a la vez.
+Moving covers are all that costs processor at rest, about 5 % of a core for each one on Home, in both apps. Presto only moves one while at least half of it shows.
 
 Sin medir en esta versión: el objetivo de enseñar Inicio pintado en menos de 400 ms y el de volver a una sección en menos de 50 ms, abrir un álbum, del clic a que suena, y la memoria con una canción sonando.
 
