@@ -8,30 +8,30 @@ Presto pedía `GET /v1/me/recommendations` sin más. Apple contesta entonces una
 
 La petición completa está en `APIRequest.home` y explicada en [`API-SIN-DOCUMENTAR.md`](../API-SIN-DOCUMENTAR.md#la-portada). Sale de leer el cliente web de Apple y de probar parámetros uno a uno, solo con GET (`Scripts/api-probe.sh --lecturas`). No se ha mirado el tráfico de la app Música: que ella pida lo mismo se deduce de que sus tres primeras filas coinciden.
 
-## 2. Filas, en el orden de Apple
+## 2. Qué filas vienen
 
-Leído el 31-12-2026 con la cuenta del dueño. Las filas cambian con las horas y con lo que se escucha. «Vista en Música»: comparada con una captura de la app de Apple; de lo que queda más abajo no hay captura, y el orden es el de la respuesta, que es el que usa su cliente web.
+Leído con una cuenta de verdad. Las filas y su orden cambian con las horas y con lo que se escucha: aquí van por orden alfabético, y Presto las enseña en el que manda Apple. «Vista en Música»: comparada con una captura de la app de Apple; de lo que queda más abajo no hay captura, y vale la respuesta, que es lo que usa su cliente web.
 
-| # | Fila | Antes | Ahora | Vista en Música |
-| --- | --- | --- | --- | --- |
-| 1 | Top Picks for You: emisoras, estados de ánimo, estrenos, directos | No | Sí, grandes, con su motivo | Sí, primera |
-| 2 | Recently Played, con «Ver todo» | Sí | Sí | Sí, segunda |
-| 3 | New Releases for You, con «Ver todo» | Sí | Sí | Sí, tercera |
-| 4 | Concerts | No | Solo con una ciudad o la ubicación ([fase-10-conciertos.md](fase-10-conciertos.md)) | Sin captura |
-| 5 | Back in Rotation | No | Sí | Sin captura |
-| 6, 8, 12, 14, 15, 17, 19, 20, 22 | Géneros, novedades de un género y décadas | Sí, en otro orden | Sí | Sin captura |
-| 7 | Stations for You | Sí | Sí | Sin captura |
-| 9 | Find Your Mood: siete emisoras por estado de ánimo | No | Sí | Sin captura |
-| 10 | Playlists Made for You | Sí, primera | Sí, grandes, con sus artistas | La tarjeta sí; su posición no |
-| 11 | Exclusive DJ Mix: una sola tarjeta, con su imagen vertical | No | Sí | Sin captura |
-| 13, 16, 21 | More Like … | Una | Sí | Sin captura |
-| 18 | … Fans Like | Sí | Sí | Sin captura |
-| 23 | Favourite Artists: emisoras, con «Ver todo» | No | Sí | Sin captura |
-| 24 | Replay: Your Top Music | No | Sí, siete playlists; su enlace a la web, no | Sin captura |
+| Fila | Antes | Ahora | Vista en Música |
+| --- | --- | --- | --- |
+| Back in Rotation | No | Sí | Sin captura |
+| Concerts | No | Solo con una ciudad o la ubicación ([fase-10-conciertos.md](fase-10-conciertos.md)) | Sin captura |
+| Exclusive DJ Mix: una sola tarjeta, con su imagen vertical | No | Sí | Sin captura |
+| … Fans Like | Sí | Sí | Sin captura |
+| Favourite Artists: emisoras, con «Ver todo» | No | Sí | Sin captura |
+| Find Your Mood: siete emisoras por estado de ánimo | No | Sí | Sin captura |
+| Géneros, novedades de un género y décadas | Sí | Sí | Sin captura |
+| More Like … | Sí, una | Sí | Sin captura |
+| New Releases for You, con «Ver todo» | Sí | Sí | Sí |
+| Playlists Made for You | Sí | Sí, grandes, con sus artistas | La tarjeta sí |
+| Recently Played, con «Ver todo» | Sí | Sí | Sí |
+| Replay: Your Top Music | No | Sí, una playlist por año; su enlace a la web, no | Sin captura |
+| Stations for You | Sí | Sí | Sin captura |
+| Top Picks for You: emisoras, estados de ánimo, estrenos, directos | No | Sí, grandes, con su motivo | Sí |
 
 La portada antigua traía además dos filas «More from <artista>» que en la nueva no vienen. «Ver todo» de las tres filas que lo tienen contesta con los identificadores nuevos.
 
-El contenido de «Top Picks» y su orden interno varían entre dos peticiones separadas por minutos: en las capturas de las 21:38 y las 22:55 salía un mix personal que a las 23:00 ya no venía.
+El contenido de «Top Picks» y su orden interno varían entre dos peticiones separadas por minutos: un mix personal que salía en dos capturas ya no venía minutos después.
 
 ## 3. Qué dice cada tarjeta
 
