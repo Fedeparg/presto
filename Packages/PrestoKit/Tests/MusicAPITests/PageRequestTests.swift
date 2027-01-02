@@ -198,6 +198,14 @@ import Testing
         #expect(!former.cacheKey.contains("meta"))
     }
 
+    /// For an album shown from the library: the value, the identifiers and as little else as Apple allows. It is the same for every account.
+    @Test func thePopularityOfAnAlbumAloneAsksForNothingElse() {
+        let request = APIRequest.catalogAlbumPopularity(id: "1")
+        #expect(request.path == "/v1/catalog/{storefront}/albums/1/tracks" && !request.requiresUserToken)
+        #expect(parts(request).own == ["omit[resource]": "autos", "limit": "300", "meta[albums:tracks]": "popularity"])
+        #expect(parts(request).fields == ["songs", "music-videos"] && request["fields[songs]"] == "name" && request["fields[music-videos]"] == "name")
+    }
+
     /// The songs that do not fit in the album's answer carry it only if it is asked for again.
     @Test func theRestOfALongAlbumAlsoAsksForPopularity() throws {
         let page = Page<Resource>(data: [], next: "/v1/catalog/es/albums/1/tracks?offset=300")
