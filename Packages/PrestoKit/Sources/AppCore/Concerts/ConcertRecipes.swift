@@ -1,6 +1,7 @@
 import Foundation
 import MusicAPI
 import PrestoUI
+import Store
 import Synchronization
 
 /// Lo que se busca ahora, para quien monta las páginas: las recetas trabajan fuera del hilo principal.
@@ -25,6 +26,15 @@ extension RawRequest {
         let request = APIRequest.homeConcerts(zone: search.zone.code).resolved(storefront: context.storefront, language: context.language)
         let key = request.setting(APIParameter.zone, to: nil).setting("timezone", to: nil).cacheKey
         self.init(cacheKey: Self.concertsPrefix(search) + key) { try await $0.data(for: request.updatingTimeZone()) }
+    }
+}
+
+extension ConcertSearch {
+    /// Whether it is one of the concerts kept for this place.
+    func hasSaved(concert id: String, context: APIContext, in cache: ResponseCache) -> Bool {
+        guard let saved = try? cache.response(forKey: RawRequest(concertsNear: self, context: context).cacheKey),
+              let row = try? APIRequest.homeConcerts(zone: zone.code).decode(saved.body).data.first else { return false }
+        return row.concerts.contains { $0.id == id }
     }
 }
 

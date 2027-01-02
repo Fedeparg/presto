@@ -1,6 +1,7 @@
 import Foundation
 import MusicAPI
 import PrestoUI
+import Store
 
 /// Una petición que le falta a una receta. `id` la identifica dentro de la receta.
 struct RecipeStep: Sendable {
@@ -10,8 +11,8 @@ struct RecipeStep: Sendable {
     var isOptional = false
     /// Apple contesta con un 404 cuando la lista está vacía: se toma como una lista sin nada.
     var canBeEmpty = false
-    /// The answer stays in the cache.
-    var isSaved = true
+    /// Whether the answer stays in the cache. Asked once it has arrived, away from the main thread. `nil`: always.
+    var isSaved: (@Sendable (ResponseCache) -> Bool)?
 }
 
 enum RecipeError: Error { case notFound, unexpectedStep }

@@ -64,14 +64,19 @@ import Testing
         }
     }
 
-    /// Like the rest of the account: not even in the parts of the file that are no longer used.
-    @Test func theRecentSearchesLeaveNoTraceInTheFile() async throws {
+    /// Like the rest of the account: not even in the parts of the file that are no longer used. One at a time: erasing either
+    /// of them cleans the whole file.
+    @Test(arguments: [true, false]) func theRecentSearchesAndTheMixesLeaveNoTraceInTheFile(isMix: Bool) async throws {
         try await withApp { app, _, _ in
             let recents = try #require(app.search.recents), file = try #require(app.store.fileURL).path
             func isInTheFile() -> Bool {
                 ["", "-wal"].contains { (try? Data(contentsOf: URL(filePath: file + $0)))?.range(of: Data("Zarzamora".utf8)) != nil }
             }
-            recents.add(RecentSearch(TrackRow(id: "1", title: "Zarzamora", artist: "Alguien"), isLibrary: false))
+            if isMix {
+                try app.store.state.set(LibraryMixer.Memory(seeds: ["i.Zarzamora"], songs: ["i.Zarzamora"]), for: .libraryMix)
+            } else {
+                recents.add(RecentSearch(TrackRow(id: "1", title: "Zarzamora", artist: "Alguien"), isLibrary: false))
+            }
             #expect(await eventually(isInTheFile))
             let forget = try #require(app.library.didForgetAccount)
             await forget(.closed)

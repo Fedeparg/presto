@@ -73,7 +73,7 @@ final class LibraryMixer {
     }
 
     /// La cuenta ya no es la que era: lo que ha sonado, tampoco.
-    func forget() { state?.remove(.libraryMix) }
+    func forget() { state?.erase(.libraryMix) }
 
     private var memory: Memory { state?.value(for: .libraryMix) ?? Memory() }
 
