@@ -326,6 +326,38 @@ struct AutoplayTests {
         #expect(backend.isPlaying == (then != .pauses))
     }
 
+    @Test("Turning it on never cuts the song off, even if “Next” was pressed on it earlier", arguments: [false, true])
+    func turnedOnAfterSkipping(wasOn: Bool) async {
+        songs.holds = wasOn
+        if wasOn { bar.actions.toggleAutoplay?() }
+        await play("A")
+        bar.actions.next?()
+        if wasOn { bar.actions.toggleAutoplay?() }
+        await settle(5000)
+        bar.actions.toggleAutoplay?()
+        songs.answer()
+        await settle()
+        #expect(bar.nowPlaying?.title == "A" && backend.isPlaying && bar.queue.autoplayCount == 10)
+        let next = bar.queue.upcoming.first?.title
+        await reachEnd()
+        #expect(bar.nowPlaying?.title == next && backend.isPlaying)
+    }
+
+    /// There was nothing to skip to yet, and nobody was asking for similar songs.
+    @Test("“Next” on the last song loaded, with the rest of the list on its way, does not cut it off later", arguments: ["A", "ABC"])
+    func skippingBeforeTheRestArrives(whole: String) async {
+        bar.actions.toggleAutoplay?()
+        coordinator.playAll(in: page("A"), shuffled: false, routeName: "playlist")
+        coordinator.restTask = Task {}
+        await settle()
+        bar.actions.next?()
+        await settle()
+        #expect(bar.nowPlaying?.title == "A" && songs.asked.isEmpty)
+        coordinator.appendRest(of: page(whole), after: page("A"))
+        await settle()
+        #expect(bar.nowPlaying?.title == "A" && backend.isPlaying && upcoming == whole.dropFirst() + "|" + numbers(1...10))
+    }
+
     @Test("Si llegan con la canción acabándose, esperan a que acabe")
     func rightAtTheEnd() async {
         songs.holds = true

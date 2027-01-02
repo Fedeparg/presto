@@ -580,6 +580,9 @@ public final class PlayerCoordinator {
         run { $0.skipToNext() }
         // En la última canción no hace nada, y la tarjeta sigue siendo lo último que se ha elegido.
         if engine?.queue.current?.id != before { return cancelLoading() }
+        // If no songs to go on with are going to be asked for, the skip ends here: remembered, it would cut the song off when some
+        // are asked for later.
+        guard canFollow else { return }
         // Si están llegando canciones con las que seguir, se pasa a ellas en cuanto lleguen.
         skippedLast = before
         prepareAutoplay(insisting: true)
@@ -695,6 +698,7 @@ public final class PlayerCoordinator {
     // MARK: Al acabarse la cola
 
     private func toggleAutoplay() {
+        skippedLast = nil
         bar.isAutoplayOn.toggle()
         try? state?.set(bar.isAutoplayOn, for: .playerAutoplay)
         if bar.isAutoplayOn { return prepareAutoplay() }
