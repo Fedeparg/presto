@@ -107,7 +107,7 @@ and the other. Afterwards there is one timer, and about one request a day of a f
 ## The key
 
 There is **one** pair of Ed25519 keys. The public half goes in `project.yml`. The private one never goes in the repository, in GitHub or in
-a message. Today the public one is empty: the app says that it cannot update itself, never asks GitHub, and `Scripts/release.sh` stops.
+a message. It was created on January 2, 2027. With the public one empty, the app says that it cannot update itself, never asks GitHub, and `Scripts/release.sh` stops.
 
 ### Creating it (once, the owner)
 
@@ -226,9 +226,9 @@ explains it. That is why [it is rehearsed](#before-publishing-02-the-rehearsal-i
 
 ## What is left
 
-As of January 2, 2027, the updater is finished and switched off: without a key it asks nothing and installs nothing. In order:
+As of January 2, 2027, the updater is finished and has its key, and `Scripts/release.sh` has made a whole version with that key and the certificate. In order:
 
-1. **The owner creates the key and the certificate**, and commits the public half of each. See [The key](#the-key) and [The certificate](#the-certificate). Until then `Scripts/release.sh` stops.
+1. The owner keeps a second copy of the key and of the certificate, outside the password manager and this Mac.
 2. The owner confirms that automatic checks come switched on, as they do now. The other option is to ask the first time Presto opens.
 3. With the first update after 0.2, see that macOS does not ask for Apple Music again, and then take that line out of the update window.
 4. Go through the window, the notice in the sidebar and the switch in Settings with VoiceOver, by ear. With “Keyboard navigation” on, press the buttons with Tab and Space.
