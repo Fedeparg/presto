@@ -2,7 +2,7 @@
 
 Cómo se compara Presto con Música, el cliente de Apple, y qué ha salido. El banco está en [`Scripts/bench/`](../Scripts/bench/).
 
-Hay una medida completa, del 31-12-2026, salvo la latencia de interacción y el arranque tras reiniciar, que están sin hacer.
+Hay una medida completa de la 0.2, del 2-1-2027, salvo la latencia de interacción y el arranque tras reiniciar, que están sin hacer.
 
 ## Reglas
 
@@ -20,59 +20,89 @@ Una celda vacía es una medida sin hacer, no un cero.
 | Máquina | MacBook Pro (MacBookPro18,3), Apple M1 Pro, 10 núcleos, 32 GB |
 | macOS | 27.3.1 (26C91) |
 | Música | 1.7.3 |
-| Presto | 0.1.0 |
-| Fecha | 31-12-2026, de 21:45 a 22:36 |
-| Resto del Mac durante la medida | mediana 0,43 núcleos ocupados, máximo 1,16 |
-| Pasadas (contaminadas) | 49 (3) |
-| Condiciones | las dos en Inicio, ventana de 1512 × 949, nada sonando |
+| Presto | 0.2.0 |
+| Fecha | 2-1-2027, de 12:29 a 13:22 |
+| Resto del Mac durante la medida | mediana 0,27 núcleos ocupados, máximo 1,37 |
+| Pasadas (contaminadas) | 50 (3) |
+| Condiciones | las dos en Inicio, nada sonando. **Ventanas de distinto tamaño:** Música, 1238 × 949; Presto, 1218 × 629 |
 
 Cada celda lleva la mediana, el rango del 25 al 75 %, el percentil 90 y el número de pasadas. Menos es mejor en todas. Las filas con cuatro pasadas son pocas para afirmar nada en firme.
 
 | Métrica | Música | Presto | Presto ÷ Música |
 | --- | --- | --- | --- |
-| Arranque en frío: ventana (ms) | **1084** (1079–1108; P90 1122; n=10) | **630** (628–634; P90 649; n=10) | 0,58 × · menos en Presto |
-| Arranque en frío: procesador asentado (ms) | **4635** (3744–6777; P90 9647; n=10) | **772** (667–1145; P90 2012; n=10) | 0,17 × · menos en Presto |
-| Arranque en frío: procesador gastado hasta asentarse (s) | **4,06** (3,89–4,53; P90 4,90; n=10) | **0,67** (0,64–0,77; P90 0,90; n=10) | 0,16 × · menos en Presto |
-| Arranque en caliente: ventana (ms) | **1073** (1066–1094; P90 1106; n=9) | **620** (620–627; P90 629; n=9) | 0,58 × · menos en Presto |
-| Arranque en caliente: procesador asentado (ms) | **4149** (3652–7400; P90 9131; n=9) | **638** (635–736; P90 974; n=9) | 0,15 × · menos en Presto |
-| Arranque en caliente: procesador gastado hasta asentarse (s) | **3,98** (3,76–4,43; P90 4,53; n=9) | **0,64** (0,63–0,66; P90 0,70; n=9) | 0,16 × · menos en Presto |
-| Memoria recién abierta, solo la app (MB) | **373** (371–375; P90 377; n=4) | **64,4** (64,2–64,5; P90 64,6; n=4) | 0,17 × · pocas pasadas para afirmarlo |
-| Memoria recién abierta, app y procesos propios (MB) | **434** (431–435; P90 437; n=4) | **66,6** (66,3–66,7; P90 66,8; n=4) | 0,15 × · pocas pasadas para afirmarlo |
-| Memoria recién abierta, con servicios del sistema (MB) | **493** (491–495; P90 497; n=4) | **66,6** (66,3–66,7; P90 66,8; n=4) | 0,14 × · pocas pasadas para afirmarlo |
-| Memoria tras el primer minuto, solo la app (MB) | **277** (266–288; P90 292; n=4) | **64,3** (64,0–64,4; P90 64,5; n=4) | 0,23 × · pocas pasadas para afirmarlo |
-| Memoria tras el primer minuto, app y procesos propios (MB) | **312** (299–323; P90 326; n=4) | **66,4** (66,1–66,5; P90 66,6; n=4) | 0,21 × · pocas pasadas para afirmarlo |
-| Memoria tras el primer minuto, con servicios del sistema (MB) | **371** (359–383; P90 386; n=4) | **66,4** (66,1–66,5; P90 66,6; n=4) | 0,18 × · pocas pasadas para afirmarlo |
-| Memoria al final, solo la app (MB) | **257** (251–264; P90 266; n=4) | **78,9** (78,7–79,0; P90 79,1; n=4) | 0,31 × · pocas pasadas para afirmarlo |
-| Memoria al final, app y procesos propios (MB) | **295** (290–301; P90 303; n=4) | **108** (108–108; P90 109; n=4) | 0,37 × · pocas pasadas para afirmarlo |
-| Memoria al final, con servicios del sistema (MB) | **355** (350–361; P90 363; n=4) | **108** (108–108; P90 109; n=4) | 0,31 × · pocas pasadas para afirmarlo |
-| Primer minuto: procesador, todo sumado (% de un núcleo) | **3,41** (2,90–3,76; P90 3,82; n=4) | **0,16** (0,16–0,18; P90 0,20; n=4) | 0,05 × · pocas pasadas para afirmarlo |
-| Primer minuto: despertares por segundo | **5,72** (5,05–6,02; P90 6,20; n=4) | **0,50** (0,46–0,52; P90 0,57; n=4) | 0,09 × · pocas pasadas para afirmarlo |
-| Reposo detrás: procesador, todo sumado (% de un núcleo) | **0,17** (0,15–0,20; P90 0,21; n=4) | **0,02** (0,02–0,02; P90 0,03; n=4) | 0,12 × · pocas pasadas para afirmarlo |
-| Reposo detrás: despertares por segundo | **2,07** (2,03–2,27; P90 2,61; n=4) | **0,23** (0,20–0,26; P90 0,28; n=4) | 0,11 × · pocas pasadas para afirmarlo |
-| Reposo delante: procesador, todo sumado (% de un núcleo) | **12,2** (12,1–12,2; P90 12,2; n=4) | **22,3** (22,1–22,4; P90 22,5; n=4) | 1,83 × · pocas pasadas para afirmarlo |
-| Reposo delante: despertares por segundo | **62,7** (62,6–62,8; P90 63,0; n=4) | **61,6** (61,5–61,7; P90 61,9; n=4) | 0,98 × · pocas pasadas para afirmarlo |
-| Hilos, todo sumado | **40,5** (39,8–41,2; P90 41,7; n=4) | **5,50** (5,00–6,00; P90 6,00; n=4) | 0,14 × · pocas pasadas para afirmarlo |
-| Tamaño en disco (MB) | 62,8 | 28,6 | 0,46 × |
+| Arranque en frío: ventana (ms) | **1071** (1057–1112; P90 1231; n=10) | **730** (727–735; P90 743; n=8) | 0,68 × · menos en Presto |
+| Arranque en frío: procesador asentado (ms) | **3021** (2955–3300; P90 3674; n=10) | **845** (816–853; P90 865; n=8) | 0,28 × · menos en Presto |
+| Arranque en frío: procesador gastado hasta asentarse (s) | **2,97** (2,92–3,33; P90 3,61; n=10) | **0,77** (0,76–0,78; P90 0,79; n=8) | 0,26 × · menos en Presto |
+| Arranque en caliente: ventana (ms) | **1081** (1071–1090; P90 1094; n=10) | **739** (729–739; P90 746; n=10) | 0,68 × · menos en Presto |
+| Arranque en caliente: procesador asentado (ms) | **3016** (2895–3128; P90 3143; n=10) | **849** (772–859; P90 893; n=10) | 0,28 × · menos en Presto |
+| Arranque en caliente: procesador gastado hasta asentarse (s) | **2,87** (2,79–2,89; P90 2,91; n=10) | **0,77** (0,73–0,78; P90 0,80; n=10) | 0,27 × · menos en Presto |
+| Memoria recién abierta, solo la app (MB) | **324** (320–328; P90 335; n=5) | **82,8** (82,7–82,8; P90 83,0; n=4) | 0,26 × · pocas pasadas para afirmarlo |
+| Memoria recién abierta, app y procesos propios (MB) | **327** (323–330; P90 337; n=5) | **130** (130–130; P90 130; n=4) | 0,40 × · pocas pasadas para afirmarlo |
+| Memoria recién abierta, con servicios del sistema (MB) | **374** (371–378; P90 385; n=5) | **130** (130–130; P90 130; n=4) | 0,35 × · pocas pasadas para afirmarlo |
+| Memoria tras el primer minuto, solo la app (MB) | **268** (263–270; P90 304; n=5) | **82,6** (82,5–82,7; P90 82,9; n=4) | 0,31 × · pocas pasadas para afirmarlo |
+| Memoria tras el primer minuto, app y procesos propios (MB) | **270** (265–272; P90 306; n=5) | **130** (129–130; P90 131; n=4) | 0,48 × · pocas pasadas para afirmarlo |
+| Memoria tras el primer minuto, con servicios del sistema (MB) | **318** (313–320; P90 354; n=5) | **130** (129–130; P90 131; n=4) | 0,41 × · pocas pasadas para afirmarlo |
+| Memoria al final, solo la app (MB) | **226** (222–231; P90 232; n=5) | **98,7** (98,6–98,8; P90 98,8; n=4) | 0,44 × · pocas pasadas para afirmarlo |
+| Memoria al final, app y procesos propios (MB) | **229** (225–233; P90 234; n=5) | **190** (189–190; P90 190; n=4) | 0,83 × · pocas pasadas para afirmarlo |
+| Memoria al final, con servicios del sistema (MB) | **276** (272–281; P90 282; n=5) | **190** (189–190; P90 190; n=4) | 0,69 × · pocas pasadas para afirmarlo |
+| Primer minuto: procesador, todo sumado (% de un núcleo) | **3,40** (3,25–3,64; P90 3,65; n=5) | **0,08** (0,07–0,12; P90 0,20; n=4) | 0,02 × · pocas pasadas para afirmarlo |
+| Primer minuto: despertares por segundo | **5,20** (4,92–5,39; P90 5,75; n=5) | **0,45** (0,40–0,51; P90 0,56; n=4) | 0,09 × · pocas pasadas para afirmarlo |
+| Reposo detrás: procesador, todo sumado (% de un núcleo) | **0,14** (0,14–0,14; P90 0,14; n=5) | **0,02** (0,02–0,02; P90 0,02; n=4) | 0,15 × · pocas pasadas para afirmarlo |
+| Reposo detrás: despertares por segundo | **1,55** (1,50–1,58; P90 1,58; n=5) | **0,14** (0,13–0,16; P90 0,18; n=4) | 0,09 × · pocas pasadas para afirmarlo |
+| Reposo delante: procesador, todo sumado (% de un núcleo) | **0,18** (0,17–0,18; P90 0,18; n=5) | **9,68** (9,57–9,82; P90 9,92; n=4) | 54,4 × · pocas pasadas para afirmarlo |
+| Reposo delante: despertares por segundo | **1,48** (1,45–1,50; P90 1,60; n=5) | **61,9** (61,8–61,9; P90 61,9; n=4) | 41,8 × · pocas pasadas para afirmarlo |
+| Hilos, todo sumado | **27,0** (27,0–28,0; P90 28,0; n=5) | **8,00** (8,00–8,00; P90 8,00; n=4) | 0,30 × · pocas pasadas para afirmarlo |
+| Tamaño en disco (MB) | 62,8 | 35,9 | 0,57 × |
 
 El arranque tras reiniciar el Mac está sin medir.
 
-**Dónde pierde Presto:** en reposo y delante, 22,3 % de un núcleo contra 12,2 %. En ese rato WindowServer, que es quien pinta, gastaba alrededor de un 45 % de un núcleo con Presto y un 24 % con Música. La causa probable es que Presto mueve más ilustraciones dinámicas a la vez en Inicio; no se han contado las de Música.
+**What to read with care** (notes of January 2, 2027):
+
+- The windows were not the same size, so the memory rows favor Presto somewhat. They have not been measured again.
+- In «Reposo delante» Presto was playing two moving covers and Music none, so that row does not compare the same thing. The next table does.
+- After this measurement, a cover stays still until at least half of it shows. The 0.2.0 that is published has that change; the one in the table does not.
+
+### Moving covers
+
+Same window (1238 × 949), nothing playing, % of a core. One stretch for each row: 60 s of Music, 30 s of Presto. Stretches with the mouse moving or another app in front were thrown away.
+
+| Page | App | Covers moving | App | Video decoding | App + decoding | WindowServer |
+| --- | --- | --- | --- | --- | --- | --- |
+| A playlist with a moving cover | Music | 1 | 4.3 | 3.0 | **7.3** | 13.5 |
+| The same playlist | Presto 0.2 | 1 | 2.2 | 1.9 | **4.1** | 11.7 |
+| Home | Music | 4 | 10.8 | 9.2 | **20.0** | 34.8 |
+| Home | Presto 0.2 | 1 | 2.7 | 2.5 | **5.2** | 10.7 |
+| Home | Presto, before the half rule | 2 | 4.4 | 4.6 | **9.0** | 19.7 |
+
+On Home it is about 5 % for each cover in both apps. With moving covers turned off, Presto stays at 0.0 %. Nearly all of its time is the system's video player, 30 frames a second for each cover.
+
+### 0.1 against 0.2
+
+Same day, launches in turns, medians of 8 to 10 runs.
+
+| Cold launch | 0.1 | 0.2 |
+| --- | --- | --- |
+| Window (ms) | 705 | 728 (cannot be told apart) |
+| Processor settled (ms) | 714 | 843 |
+| Processor spent until settled (s) | 0.63 | 0.77 |
+
+On December 31 the window of 0.1 took 630 ms, so most of the difference with that day's table is the Mac and not the version. That table, with 0.1 against Music, is in the history of this file.
 
 Memoria por proceso, tras el primer minuto:
 
 | App | Proceso | Por qué cuenta | MB (mediana) | Antes de abrir la app |
 | --- | --- | --- | --- | --- |
-| Música | Music | la app | 277 | no existía |
-| Música | AMPLibraryAgent | servicio del sistema de su lista | 44,4 | ya vivía, con 44,5 MB |
-| Música | VTDecoderXPCService | trabaja por su cuenta | 31,2 | no existía |
-| Música | AMPArtworkAgent | servicio del sistema de su lista | 11,4 | ya vivía, con 11,4 MB |
-| Música | AMPDeviceDiscoveryAgent | servicio del sistema de su lista | 3,70 | ya vivía, con 3,73 MB |
-| Música | SetStoreUpdateService | trabaja por su cuenta | 2,63 | no existía |
-| Presto | Presto | la app | 64,3 | no existía |
-| Presto | AMPLibraryAgent | **no se suma**: vigilado | 44,4 | ya vivía, con 44,5 MB |
-| Presto | AMPArtworkAgent | **no se suma**: vigilado | 11,4 | ya vivía, con 11,4 MB |
-| Presto | AMPDeviceDiscoveryAgent | **no se suma**: vigilado | 3,70 | ya vivía, con 3,70 MB |
-| Presto | SetStoreUpdateService | trabaja por su cuenta | 2,15 | no existía |
+| Música | Music | la app | 268 | no existía |
+| Música | AMPLibraryAgent | servicio del sistema de su lista | 37,0 | ya vivía, con 37,1 MB |
+| Música | AMPArtworkAgent | servicio del sistema de su lista | 6,75 | ya vivía, con 6,75 MB |
+| Música | AMPDeviceDiscoveryAgent | servicio del sistema de su lista | 3,64 | ya vivía, con 3,69 MB |
+| Música | SetStoreUpdateService | trabaja por su cuenta | 2,59 | no existía |
+| Presto | Presto | la app | 82,6 | no existía |
+| Presto | RemotePlayerService | trabaja por su cuenta | 45,1 | no existía |
+| Presto | AMPLibraryAgent | **no se suma**: vigilado | 37,0 | ya vivía, con 37,1 MB |
+| Presto | AMPArtworkAgent | **no se suma**: vigilado | 6,75 | ya vivía, con 6,75 MB |
+| Presto | AMPDeviceDiscoveryAgent | **no se suma**: vigilado | 3,64 | ya vivía, con 3,69 MB |
+| Presto | SetStoreUpdateService | trabaja por su cuenta | 2,06 | no existía |
 
 Latencia de interacción, en milisegundos desde el clic:
 

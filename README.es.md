@@ -6,15 +6,15 @@
 
 **Apple Music en tu Mac, sin la espera ni el peso.**
 
-En música, *presto* quiere decir muy rápido. Es un cliente nativo que funciona como la app Música,<br>se abre antes y usa alrededor de un tercio de la memoria.
+En música, *presto* quiere decir muy rápido. Es un cliente nativo que funciona como la app Música,<br>se abre antes y usa menos memoria.
 
-| | Música | Presto 0.1 |
+| | Música | Presto 0.2 |
 | :-- | --: | --: |
-| Ventana en pantalla | 1,08 s | **0,63 s** |
-| Termina de abrirse | 4,6 s | **0,8 s** |
-| Memoria, abierta en Inicio | 295 MB | **108 MB** |
+| Ventana en pantalla | 1,07 s | **0,73 s** |
+| Termina de abrirse | 3,0 s | **0,8 s** |
+| Memoria tras un minuto en Inicio | 270 MB | **130 MB** |
 
-<sub>Medianas en un MacBook Pro con M1 Pro, 31 de diciembre de 2026, sin nada sonando. [Cómo se ha medido, y dónde pierde Presto](#rendimiento)</sub>
+<sub>Medianas en un MacBook Pro con M1 Pro, 2 de enero de 2027, sin nada sonando. [Cómo se ha medido](#rendimiento)</sub>
 
 **[Descargar Presto 0.2](https://github.com/Fedeparg/presto/releases/download/v0.2.0/Presto-0.2.0.zip)** · [Cómo abrirlo la primera vez](#instalar) · [Novedades](CHANGELOG.md) (en inglés)
 
@@ -52,23 +52,27 @@ No hace todo lo que hace Música: mira [qué le falta](#qué-no-hace).
 
 ## Rendimiento
 
-Medido el 31 de diciembre de 2026 contra la app Música, en un solo Mac: un MacBook Pro con M1 Pro y 32 GB, con macOS 27.3.1. Las dos
-abiertas en Inicio, con la ventana del mismo tamaño, la misma cuenta y nada sonando. Medianas; menos es mejor en todas las filas.
+Medido el 2 de enero de 2027 contra la app Música, en un solo Mac: un MacBook Pro con M1 Pro y 32 GB, con macOS 27.3.1. Las dos
+abiertas en Inicio, con la misma cuenta y nada sonando. La ventana de Música era más alta (1238 × 949 puntos, contra 1218 × 629).
+Medianas; menos es mejor en todas las filas.
 
-| | Música | Presto 0.1 |
+| | Música | Presto 0.2 |
 | --- | --- | --- |
-| Ventana en pantalla, con la app cerrada desde hace un rato | 1084 ms | **630 ms** |
-| Hasta que se calma el trabajo de abrirse, igual | 4635 ms | **772 ms** |
-| Ventana en pantalla, recién cerrada la app | 1073 ms | **620 ms** |
-| Memoria al cabo de un minuto, app y procesos propios | 312 MB | **66 MB** |
-| Memoria tras un rato delante en Inicio, igual | 295 MB | **108 MB** |
-| Procesador en reposo, detrás de otra app (% de un núcleo) | 0,17 | **0,02** |
-| Procesador en reposo, delante y en Inicio (% de un núcleo) | **12,2** | 22,3 |
-| Tamaño en disco | 62,8 MB | **28,6 MB** |
+| Ventana en pantalla, con la app cerrada desde hace un rato | 1071 ms | **730 ms** |
+| Hasta que se calma el trabajo de abrirse, igual | 3021 ms | **845 ms** |
+| Ventana en pantalla, recién cerrada la app | 1081 ms | **739 ms** |
+| Memoria al cabo de un minuto, app y procesos propios | 270 MB | **130 MB** |
+| Memoria tras un rato delante en Inicio, igual | 229 MB | **190 MB** |
+| Procesador en reposo, detrás de otra app (% de un núcleo) | 0,14 | **0,02** |
+| Procesador, la misma playlist abierta con la carátula en movimiento (% de un núcleo) | 7,3 | **4,1** |
+| Tamaño en disco | 62,8 MB | **35,9 MB** |
 
-- **Presto pierde en una fila.** Con Inicio delante y sin tocar nada gasta casi el doble de procesador que Música, y macOS también trabaja más
-  para pintarlo. La causa probable es que mueve más ilustraciones dinámicas a la vez. Se apagan en Ajustes.
-- Las filas de arranque salen de 9 o 10 pasadas por app; las de memoria y reposo, de solo 4. «Ventana» no es lo mismo que «contenido».
+- **Lo que gasta procesador en reposo son las ilustraciones dinámicas**, en las dos apps: alrededor de un 5 % de un núcleo por cada una en Inicio. Sin nada
+  que se mueva, las dos se quedan por debajo de 0,2. Presto solo mueve una mientras se vea al menos la mitad, y se apagan en Ajustes. Esa fila sale de un
+  solo tramo por app, 60 segundos de Música y 30 de Presto, y cuenta la app y la decodificación. macOS también trabaja para pintarlas: 13,5 con Música y 11,7 con Presto.
+- **Contra la 0.1:** la ventana tarda más o menos lo mismo en salir. Presto gasta ahora más memoria desde el principio (la 0.1, 66 MB tras un minuto), porque
+  prepara el reproductor y la copia de tu biblioteca de Apple antes de la primera canción.
+- Las filas de arranque salen de 8 a 10 pasadas por app; las de memoria y reposo, de solo 4 o 5. Son de justo antes de dejar quietas las ilustraciones que se ven menos de la mitad. «Ventana» no es lo mismo que «contenido».
 - Música hace cosas que Presto no, como archivos locales, dispositivos y compras, y parte de su código va dentro de macOS.
 - **Sin medir:** abrir un álbum, buscar o volver a una página comparado con Música, y la memoria con música sonando.
 

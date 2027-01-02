@@ -6,15 +6,15 @@
 
 **Apple Music on your Mac, without the wait or the weight.**
 
-In music, *presto* means very fast. This is a native client that works the way the Music app does,<br>opens sooner and uses about a third of the memory.
+In music, *presto* means very fast. This is a native client that works the way the Music app does,<br>opens sooner and uses less memory.
 
-| | Music | Presto 0.1 |
+| | Music | Presto 0.2 |
 | :-- | --: | --: |
-| Window on screen | 1.08 s | **0.63 s** |
-| Finished launching | 4.6 s | **0.8 s** |
-| Memory, open on Home | 295 MB | **108 MB** |
+| Window on screen | 1.07 s | **0.73 s** |
+| Finished launching | 3.0 s | **0.8 s** |
+| Memory after a minute on Home | 270 MB | **130 MB** |
 
-<sub>Medians on one MacBook Pro with M1 Pro, December 31, 2026, nothing playing. [How it was measured, and where Presto loses](#performance)</sub>
+<sub>Medians on one MacBook Pro with M1 Pro, January 2, 2027, nothing playing. [How it was measured](#performance)</sub>
 
 **[Download Presto 0.2](https://github.com/Fedeparg/presto/releases/download/v0.2.0/Presto-0.2.0.zip)** · [How to open it the first time](#install) · [What is new](CHANGELOG.md)
 
@@ -52,23 +52,27 @@ It does not do everything Music does: see [what is missing](#what-it-does-not-do
 
 ## Performance
 
-Measured on December 31, 2026, against the Music app, on one Mac: a MacBook Pro with M1 Pro and 32 GB, on macOS 27.3.1. Both apps
-opened on Home, with windows of the same size, the same account and nothing playing. Medians; less is better in every row.
+Measured on January 2, 2027, against the Music app, on one Mac: a MacBook Pro with M1 Pro and 32 GB, on macOS 27.3.1. Both apps
+opened on Home, with the same account and nothing playing. Music's window was taller (1238 × 949 points, against 1218 × 629).
+Medians; less is better in every row.
 
-| | Music | Presto 0.1 |
+| | Music | Presto 0.2 |
 | --- | --- | --- |
-| Window on screen after launch, app closed for a while | 1,084 ms | **630 ms** |
-| Until launch work settles, app closed for a while | 4,635 ms | **772 ms** |
-| Window on screen, just after closing the app | 1,073 ms | **620 ms** |
-| Memory after a minute, app and its own processes | 312 MB | **66 MB** |
-| Memory after a while in front on Home, same count | 295 MB | **108 MB** |
-| Processor, idle behind another app (% of one core) | 0.17 | **0.02** |
-| Processor, idle in front on Home (% of one core) | **12.2** | 22.3 |
-| Size on disk | 62.8 MB | **28.6 MB** |
+| Window on screen after launch, app closed for a while | 1,071 ms | **730 ms** |
+| Until launch work settles, app closed for a while | 3,021 ms | **845 ms** |
+| Window on screen, just after closing the app | 1,081 ms | **739 ms** |
+| Memory after a minute, app and its own processes | 270 MB | **130 MB** |
+| Memory after a while in front on Home, same count | 229 MB | **190 MB** |
+| Processor, idle behind another app (% of one core) | 0.14 | **0.02** |
+| Processor, same playlist open with its cover moving (% of one core) | 7.3 | **4.1** |
+| Size on disk | 62.8 MB | **35.9 MB** |
 
-- **Presto loses in one row.** With Home in front and nobody touching it, it uses almost twice the processor time of Music, and macOS also works
-  more to draw it. The likely cause is that it plays more moving artwork at once. You can turn it off in Settings.
-- Launch rows come from 9 or 10 runs of each app; memory and idle rows, from only 4. "A window" is not the same as "content".
+- **Moving covers are what costs processor at rest**, in both apps, about 5% of a core for each one on Home. With nothing moving, both stay under
+  0.2. Presto moves a cover only while at least half of it shows, and you can turn them off in Settings. That row comes from one stretch of each app,
+  60 seconds of Music and 30 of Presto, and counts the app and the video decoding. macOS also works to draw them: 13.5 with Music, 11.7 with Presto.
+- **Against 0.1:** the window takes about the same to appear. Presto now uses more memory from the start (0.1 took 66 MB after a minute), because it gets
+  the player and Apple's copy of your library ready before the first song.
+- Launch rows come from 8 to 10 runs of each app; memory and idle rows, from only 4 or 5. They were taken just before the half-cover rule went in. "A window" is not the same as "content".
 - Music does things that Presto does not, such as local files, devices and purchases, and part of its code ships inside macOS.
 - **Not measured:** opening an album, searching or going back to a page compared with Music, and memory while playing.
 
