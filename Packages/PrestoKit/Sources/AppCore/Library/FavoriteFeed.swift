@@ -50,7 +50,15 @@ final class FavoriteFeed {
     /// Lee lo guardado. Se cambia en las pruebas.
     var read: @Sendable (LibraryStore) async -> Saved = { await FavoriteFeed.saved(in: $0) }
 
+    private typealias Queue = FavoriteQueue<Item, LibraryFavoriteKind>
+
+    /// Everything being asked, until there is nothing left.
     private var pending: Set<Row> = []
+    /// Of those, the ones not looked up yet.
+    private var arrived: Set<Row> = []
+    /// And of these, the ones on screen. The rest are their neighbours, or a list being sorted.
+    private var visible: Set<Row> = []
+    private var queue = Queue(size: APIRequest<Page<Rating>>.maximumRatings)
     private var worker: Task<Void, Never>?
     /// Cambia al cambiar de cuenta o de tienda: lo que estuviera en marcha se descarta.
     private var generation = 0
@@ -82,17 +90,23 @@ final class FavoriteFeed {
     }
 
     private func show<Element>(_ element: Element, at index: Int, page: () -> [Element], row: (Element) -> Row?) {
-        guard let shown = row(element), !pending.contains(shown), isStale(shown) else { return }
+        guard let shown = row(element), isStale(shown) else { return }
+        if pending.contains(shown) {
+            if arrived.contains(shown) { visible.insert(shown) } else if let item = items[shown] { queue.hurry(item, in: Self.lane(item)) }
+            return
+        }
         let all = page()
         // Ordenada por el usuario, la fila no está donde se ve: se busca. Solo pasa con las que faltan por preguntar.
         let index = all.indices.contains(index) && row(all[index]) == shown ? index : all.firstIndex { row($0) == shown }
         if let index {
             let size = APIRequest<Page<Rating>>.maximumRatings, start = index / size * size
-            for neighbour in all[start..<min(start + size, all.count)].lazy.compactMap(row) where isStale(neighbour) { pending.insert(neighbour) }
+            for neighbour in all[start..<min(start + size, all.count)].lazy.compactMap(row) where isStale(neighbour) && pending.insert(neighbour).inserted { arrived.insert(neighbour) }
         } else {
             // Una lista que no es la de la página, como los resultados de una búsqueda.
             pending.insert(shown)
+            arrived.insert(shown)
         }
+        visible.insert(shown)
         work()
     }
 
@@ -162,6 +176,9 @@ final class FavoriteFeed {
         edited = [:]
         expected = [:]
         pending = []
+        arrived = []
+        visible = []
+        queue.removeAll()
         marks.removeAll()
     }
 
@@ -173,7 +190,9 @@ final class FavoriteFeed {
                 continuation.yield(await Self.favoriteSongs(in: store))
                 let asked = tracks.compactMap { $0.isVideo ? nil : Row(kind: .song, id: $0.id) }
                 if let self {
-                    pending.formUnion(asked.filter(isStale))
+                    let new = Set(asked.lazy.filter { self.isStale($0) && !self.pending.contains($0) })
+                    pending.formUnion(new)
+                    arrived.formUnion(new)
                     if !pending.isEmpty { work() }
                     await idle()
                 }
@@ -211,9 +230,32 @@ final class FavoriteFeed {
         }
     }
 
+    /// A few requests of each kind at a time: sorting a long list asks about all of it, and hundreds at once could make Apple
+    /// turn away everything else. The kinds do not wait for each other: the star of an album does not need its songs.
     private func answerPending(_ current: Int) async {
-        let asked = pending
-        let resolved = await Self.resolve(asked, in: store)
+        await withTaskGroup(of: [Item].self) { group in
+            repeat {
+                // What has come on screen in the meantime does not wait for the whole list.
+                await lookUpArrived(current)
+                while generation == current, let batch = queue.next(where: isStale) {
+                    group.addTask {
+                        await self.ask(batch, current)
+                        return batch
+                    }
+                }
+                guard let answered = await group.next(), generation == current else { break }
+                queue.finish(answered, in: Self.lane(answered[0]))
+            } while true
+        }
+        // Nothing left in the queue: only what has arrived since.
+        if generation == current { pending = arrived }
+    }
+
+    /// Finds out what each one is, shows what was saved and leaves in the queue what has to be asked.
+    private func lookUpArrived(_ current: Int) async {
+        guard generation == current, !arrived.isEmpty else { return }
+        let asked = arrived
+        let (resolved, lanes) = await Self.lookUp(asked, in: store)
         guard generation == current else { return }
         for (row, item) in resolved { register(row, item) }
         // Lo guardado se enseña ya; lo que diga Apple viene después.
@@ -223,21 +265,10 @@ final class FavoriteFeed {
         // Lo que ha cambiado mientras se leía ya está pintado como ha quedado.
         for item in all where !hasChanged(item, since: start) { paint(item, saved.favorites[item.kind]?.contains(item.id) == true, isLess: saved.less[item.kind]?.contains(item.id) == true) }
 
-        let stale = all.filter(isStale)
-        // El orden no importa a Apple; ordenado, la petición es siempre la misma.
-        let kinds: [LibraryFavoriteKind] = [.song, .album, .playlist, .artist]
-        // A la vez: la estrella de un álbum no espera a la respuesta de sus canciones.
-        await withTaskGroup { group in
-            for (kind, isLibrary) in kinds.flatMap({ [($0, false), ($0, true)] }) {
-                let sorted = stale.filter { $0.kind == kind && Self.isLibraryID($0) == isLibrary }.sorted { $0.id < $1.id }
-                for start in stride(from: 0, to: sorted.count, by: APIRequest<Page<Rating>>.maximumRatings) {
-                    let batch = Array(sorted[start..<min(start + APIRequest<Page<Rating>>.maximumRatings, sorted.count)])
-                    group.addTask { await self.ask(batch, type: kind.itemType, isLibraryIDs: isLibrary, current) }
-                }
-            }
-        }
-        guard generation == current else { return }
-        pending.subtract(asked)
+        queue.add(lanes)
+        for row in visible where asked.contains(row) { if let item = items[row] { queue.hurry(item, in: Self.lane(item)) } }
+        visible.subtract(asked)
+        arrived.subtract(asked)
         // Lo que no es nada que Apple conozca no se vuelve a mirar en cada aparición.
         for row in asked where items[row] == nil {
             let item = Item(kind: row.kind, id: row.id)
@@ -246,15 +277,17 @@ final class FavoriteFeed {
         }
     }
 
-    private func ask(_ batch: [Item], type: LibraryItemType, isLibraryIDs: Bool, _ current: Int) async {
+    private func ask(_ batch: [Item], _ current: Int) async {
         // Se mira otra vez justo antes de pedir: mientras se esperaba a la petición anterior se ha podido
         // marcar algo, y las lecturas de Apple tardan en enterarse aunque ya lo haya aceptado.
-        let batch = batch.filter(isStale)
-        guard let kind = batch.first?.kind else { return }
+        // El orden no importa a Apple; ordenado, la petición es siempre la misma.
+        let batch = batch.filter(isStale).sorted { $0.id < $1.id }
+        guard let first = batch.first else { return }
+        let kind = first.kind, type = kind.itemType, isLibraryIDs = Self.isLibraryID(first)
         let start = ContinuousClock.now
         let interval = Metrics.begin("favorites.fetch", "\(isLibraryIDs ? "library-" : "")\(type.rawValue) \(batch.count)")
         do {
-            let epoch = try store.epoch()
+            let epoch = try await Self.epoch(of: store)
             let ratings = try await access.ready().client.fetch(.ratings(type, ids: batch.map(\.id), isLibraryIDs: isLibraryIDs)).data
             guard generation == current else {
                 interval.end("descartada")
@@ -272,8 +305,12 @@ final class FavoriteFeed {
             interval.end("\(result.count) favoritos")
             for item in batch { fresh[item] = .now + lifetime }
             // Se lee otra vez lo guardado: encima de la respuesta van los cambios aún sin confirmar.
-            let saved = (try? store.favorites(kind)) ?? favorites, savedLess = (try? store.suggestedLess(kind)) ?? less
-            for item in batch { paint(item, saved.contains(item.id), isLess: savedLess.contains(item.id)) }
+            let readAt = ContinuousClock.now, saved = await Self.saved(kind, in: store)
+            guard generation == current else { return }
+            // What has changed while reading is already painted as it ended up.
+            for item in batch where !hasChanged(item, since: readAt) {
+                paint(item, (saved.favorites ?? favorites).contains(item.id), isLess: (saved.less ?? less).contains(item.id))
+            }
         } catch {
             interval.end("error")
             guard generation == current else { return }
@@ -305,7 +342,15 @@ final class FavoriteFeed {
         }
     }
 
+    private nonisolated static func lane(_ item: Item) -> Queue.Lane { .init(kind: item.kind, isLibrary: isLibraryID(item)) }
+
     // MARK: Lecturas fuera del hilo principal
+
+    /// What each one is, and split by request, backwards, as the queue wants it.
+    @concurrent private nonisolated static func lookUp(_ rows: Set<Row>, in store: LibraryStore) async -> ([Row: Item], [Queue.Lane: [Item]]) {
+        let resolved = await resolve(rows, in: store)
+        return (resolved, Dictionary(grouping: Set(resolved.values), by: lane).mapValues { $0.sorted { $0.id > $1.id } })
+    }
 
     /// Si Apple lo conoce solo por su identificador de la biblioteca.
     private nonisolated static func isLibraryID(_ item: Item) -> Bool {
@@ -339,6 +384,12 @@ final class FavoriteFeed {
             }
             if let id { result[row] = Item(kind: row.kind, id: id) }
         }
+    }
+
+    @concurrent private nonisolated static func epoch(of store: LibraryStore) async throws -> Int { try store.epoch() }
+
+    @concurrent private nonisolated static func saved(_ kind: LibraryFavoriteKind, in store: LibraryStore) async -> (favorites: Set<String>?, less: Set<String>?) {
+        (try? store.favorites(kind), try? store.suggestedLess(kind))
     }
 
     @concurrent nonisolated static func saved(in store: LibraryStore) async -> Saved {
