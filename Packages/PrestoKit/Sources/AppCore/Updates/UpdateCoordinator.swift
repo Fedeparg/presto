@@ -80,15 +80,16 @@ final class UpdateCoordinator {
     /// Anything that is not a port asks for the check all the same, and it fails: it must not open the app as if nothing had been said.
     static func checkPort(_ environment: [String: String]) -> UInt16? { environment["PRESTO_UPDATE_CHECK"].flatMap { $0.isEmpty ? nil : UInt16($0) ?? 0 } }
 
-    /// Accepts whatever there is and quits, as if the user had chosen “Install When I Quit” and then quit.
-    func installUnattended() {
+    /// Accepts whatever there is, as if the user had pressed that button, and quits. With `.now` it also opens again.
+    func installUnattended(_ moment: UpdateModel.Moment) {
         check()
         Task {
             await job?.value
-            install(.whenQuitting)
+            install(moment)
             await job?.value
             log.notice("unattended: \(String(describing: self.model.phase), privacy: .public)")
-            quit()
+            // Installed with `.now`, it is quitting already.
+            if moment == .whenQuitting || accepted == nil { quit() }
         }
     }
 #endif

@@ -70,6 +70,8 @@ struct LaunchOptions {
     let queueCheck: QueueCheck.Options?
     /// `PRESTO_UPDATE_CHECK=<port>`: updates itself from a server on this Mac, and quits. With a copy of the app, never with the one in use.
     let updateCheckPort: UInt16?
+    /// With `PRESTO_UPDATE_REOPEN=1`, as “Install and Reopen” does. Otherwise, as “Install When I Quit”.
+    let updateCheckReopens: Bool
 #endif
 
     init(environment: [String: String]) {
@@ -88,6 +90,7 @@ struct LaunchOptions {
         videoCheck = VideoCheck.Options(environment: environment)
         queueCheck = QueueCheck.Options(environment: environment)
         updateCheckPort = UpdateCoordinator.checkPort(environment)
+        updateCheckReopens = environment["PRESTO_UPDATE_REOPEN"] == "1"
 #endif
     }
 
@@ -139,7 +142,7 @@ public final class PrestoAppDelegate: NSObject, NSApplicationDelegate {
         } else if let check = options.queueCheck {
             Task { await QueueCheck.run(check) }
         } else if options.updateCheckPort != nil {
-            AppEnvironment.shared.updates.installUnattended()
+            AppEnvironment.shared.updates.installUnattended(options.updateCheckReopens ? .now : .whenQuitting)
         }
     }
 
