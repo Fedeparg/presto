@@ -33,6 +33,28 @@ each version, alone on the Mac:
 | Artist | 280 · 270 | 201 · 172 |
 | Back to Home | 69 · 61 | 44 · 38 |
 
+## Home chosen in the sidebar
+
+Opening something from Home and choosing Home in the sidebar built it again, although its page was still mounted
+underneath. Now that page is shown, from the top and with its shelves at the start, and the history starts over as before.
+It applies to any section made of shelves, and only one step away from it: further in, its page is no longer mounted. Lists
+are still built again, because they have a selection and a search to forget. VoiceOver finds the same page and hears its
+title as before. In the log it reads `home return, held`.
+
+Medians in ms, case `uso`, 12 returns per pass, the two versions alternating and identical in everything else. Other work
+was going on in the Mac, so the figures are higher than on a quiet one (79–92 before, measured that way):
+
+| `PRESTO_FLUID_USE` | Before | After |
+| --- | --- | --- |
+| `barra` | 120 · 110 | 54 · 68 |
+| `barra,accesible` (one pass) | 180 | 88 |
+
+Opening the album, the playlist and the artist did not change in those passes beyond the noise.
+
+Showing a page that is already mounted could let its old position be seen for an instant. The navigation self-test
+(`PRESTO_SELFTEST_ONLY=nav`) looks at every turn that hands a frame over, eight times, with the page and a shelf left away
+from their start: all of them, from the first, are at the start. With the scroll put one turn late on purpose, it fails.
+
 ## What is left: views nobody sees
 
 With the tree on, the lazy stacks build about twice as many views, or more, outside what is visible. Counted with `BodyCount` on
