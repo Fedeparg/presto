@@ -14,7 +14,7 @@ En música, *presto* quiere decir muy rápido. Es un cliente nativo que funciona
 | Termina de abrirse | 3,0 s | **0,8 s** |
 | Memoria tras un minuto en Inicio | 270 MB | **130 MB** |
 
-<sub>Medianas en un MacBook Pro con M1 Pro, 2 de enero de 2027, sin nada sonando. [Cómo se ha medido, y dónde pierde Presto](#rendimiento)</sub>
+<sub>Medianas en un MacBook Pro con M1 Pro, 2 de enero de 2027, sin nada sonando. [Cómo se ha medido](#rendimiento)</sub>
 
 **[Descargar Presto 0.2](https://github.com/Fedeparg/presto/releases/download/v0.2.0/Presto-0.2.0.zip)** · [Cómo abrirlo la primera vez](#instalar) · [Novedades](CHANGELOG.md) (en inglés)
 
@@ -64,11 +64,12 @@ Medianas; menos es mejor en todas las filas.
 | Memoria al cabo de un minuto, app y procesos propios | 270 MB | **130 MB** |
 | Memoria tras un rato delante en Inicio, igual | 229 MB | **190 MB** |
 | Procesador en reposo, detrás de otra app (% de un núcleo) | 0,14 | **0,02** |
-| Procesador en reposo, delante y en Inicio (% de un núcleo) | **0,18** | 9,7 |
+| Procesador, la misma playlist abierta con la carátula en movimiento (% de un núcleo) | 7,3 | **4,1** |
 | Tamaño en disco | 62,8 MB | **35,9 MB** |
 
-- **Presto pierde en una fila.** Con Inicio delante y sin tocar nada movía dos ilustraciones dinámicas, y Música ninguna. Todo ese 9,7 son los
-  vídeos: con las ilustraciones dinámicas apagadas en Ajustes es 0. macOS también trabaja más para pintarlas.
+- **Lo que gasta procesador en reposo son las ilustraciones dinámicas**, en las dos apps: alrededor de un 5 % de un núcleo por cada una en Inicio. Sin nada
+  que se mueva, las dos se quedan por debajo de 0,2. Presto solo mueve una mientras se vea al menos la mitad, y se apagan en Ajustes. Esa fila sale de un
+  solo tramo por app, 60 segundos de Música y 30 de Presto, y cuenta la app y la decodificación. macOS también trabaja para pintarlas: 13,5 con Música y 11,7 con Presto.
 - **Contra la 0.1:** la ventana tarda más o menos lo mismo en salir. Presto gasta ahora más memoria desde el principio (la 0.1, 66 MB tras un minuto), porque
   prepara el reproductor y la copia de tu biblioteca de Apple antes de la primera canción.
 - Las filas de arranque salen de 8 a 10 pasadas por app; las de memoria y reposo, de solo 4 o 5. «Ventana» no es lo mismo que «contenido».

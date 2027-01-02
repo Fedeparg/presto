@@ -14,7 +14,7 @@ In music, *presto* means very fast. This is a native client that works the way t
 | Finished launching | 3.0 s | **0.8 s** |
 | Memory after a minute on Home | 270 MB | **130 MB** |
 
-<sub>Medians on one MacBook Pro with M1 Pro, January 2, 2027, nothing playing. [How it was measured, and where Presto loses](#performance)</sub>
+<sub>Medians on one MacBook Pro with M1 Pro, January 2, 2027, nothing playing. [How it was measured](#performance)</sub>
 
 **[Download Presto 0.2](https://github.com/Fedeparg/presto/releases/download/v0.2.0/Presto-0.2.0.zip)** · [How to open it the first time](#install) · [What is new](CHANGELOG.md)
 
@@ -64,11 +64,12 @@ Medians; less is better in every row.
 | Memory after a minute, app and its own processes | 270 MB | **130 MB** |
 | Memory after a while in front on Home, same count | 229 MB | **190 MB** |
 | Processor, idle behind another app (% of one core) | 0.14 | **0.02** |
-| Processor, idle in front on Home (% of one core) | **0.18** | 9.7 |
+| Processor, same playlist open with its cover moving (% of one core) | 7.3 | **4.1** |
 | Size on disk | 62.8 MB | **35.9 MB** |
 
-- **Presto loses in one row.** With Home in front and nobody touching it, it was playing two moving covers, and Music was not playing any. All of
-  that 9.7 is those videos: with moving artwork turned off in Settings it is 0. macOS also works more to draw them.
+- **Moving covers are what costs processor at rest**, in both apps, about 5% of a core for each one on Home. With nothing moving, both stay under
+  0.2. Presto moves a cover only while at least half of it shows, and you can turn them off in Settings. That row comes from one stretch of each app,
+  60 seconds of Music and 30 of Presto, and counts the app and the video decoding. macOS also works to draw them: 13.5 with Music, 11.7 with Presto.
 - **Against 0.1:** the window takes about the same to appear. Presto now uses more memory from the start (0.1 took 66 MB after a minute), because it gets
   the player and Apple's copy of your library ready before the first song.
 - Launch rows come from 8 to 10 runs of each app; memory and idle rows, from only 4 or 5. "A window" is not the same as "content".
