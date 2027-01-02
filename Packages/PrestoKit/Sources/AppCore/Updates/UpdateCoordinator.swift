@@ -205,7 +205,11 @@ final class UpdateCoordinator {
                 }
             }
             // A rehearsal: if it cannot be installed, better to know now than after quitting.
-            work.discard(try await work.stage(zip, found))
+            do { work.discard(try await work.stage(zip, found)) } catch {
+                // Cancelled, there may be another download on its way to the same folder.
+                if !Task.isCancelled { work.forget() }
+                throw error
+            }
             try Task.checkCancellation()
             accepted = (found, zip)
             timer?.cancel()
@@ -269,7 +273,10 @@ final class UpdateCoordinator {
             try await sleep(Self.quitLimit)
             task.cancel()
         }
-        do { staged = try await task.value } catch { remember(error) }
+        do { staged = try await task.value } catch {
+            remember(error)
+            work.forget()
+        }
         limit.cancel()
     }
 
@@ -279,9 +286,9 @@ final class UpdateCoordinator {
         if let staged {
             do {
                 try work.swap(staged)
-                work.forget()
                 defaults.set(now(), forKey: Key.lastCheck)
             } catch { remember(error) }
+            work.forget()
             work.discard(staged)
         }
         if reopens { try? work.reopen() }

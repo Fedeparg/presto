@@ -283,6 +283,15 @@ struct UpdateCoordinatorTests {
         #expect(rig.model.notice == L10n.updateReady.text("0.2.1"))
     }
 
+    /// What could not be installed is not kept: the next attempt downloads it again.
+    @Test func whatIsRejectedIsDeleted() async {
+        let rig = Rig(.success(update("0.2.0")))
+        rig.updater.state.withLock { $0.stageError = .badContents }
+        await rig.check()
+        await rig.install(.whenQuitting)
+        #expect(rig.model.phase == .failed(UpdateError.badContents.text) && rig.updater.calls.last == "forget")
+    }
+
     @Test func installingWhenQuittingDoesNotQuit() async {
         let rig = Rig(.success(update("0.2.0")))
         await rig.check()
@@ -345,6 +354,7 @@ struct UpdateCoordinatorTests {
         rig.updater.state.withLock { if whileSwapping { $0.swapError = .swapFailed(code: 1) } else { $0.stageError = .noSpace } }
         await rig.quit()
         #expect(rig.updater.calls.last == "reopen", "what was installed opens again")
+        #expect(rig.updater.calls.contains("forget"), "the download is not kept")
         let failure = (whileSwapping ? UpdateError.swapFailed(code: 1) : .noSpace).text
         #expect(rig.defaults.string(forKey: UpdateCoordinator.Key.failure) == failure)
 
