@@ -46,6 +46,16 @@ struct UpdatePiecesTests {
         #expect(url.absoluteString.hasPrefix("https://github.com/Fedeparg/presto/releases/download/") && !url.absoluteString.contains("/../"), "\(url)")
     }
 
+    @Test func aFullDiskIsNotTheNetwork() {
+        for code in [URLError.Code.cannotCreateFile, .cannotOpenFile, .cannotWriteToFile, .cannotCloseFile, .cannotMoveFile] {
+            #expect(UpdateClient.transferError(URLError(code), isDiskFull: true) == .noSpace)
+            #expect(UpdateClient.transferError(URLError(code), isDiskFull: false) == .toolFailed("disk"))
+        }
+        // What really arrives when a write fails halfway.
+        for (code, expected) in [(POSIXErrorCode.ENOSPC, UpdateError.noSpace), (.EDQUOT, .noSpace), (.EFBIG, .toolFailed("disk")), (.ECONNRESET, .unreachable)] { #expect(UpdateClient.transferError(POSIXError(code), isDiskFull: false) == expected) }
+        for code in [URLError.Code.notConnectedToInternet, .timedOut, .networkConnectionLost, .secureConnectionFailed] { #expect(UpdateClient.transferError(URLError(code), isDiskFull: true) == .unreachable) }
+    }
+
     @Test func aTranslocatedAppIsRecognised() {
         let app = InstalledApp(bundle: URL(filePath: "/private/var/folders/x/T/AppTranslocation/1234/d/Presto.app"), identifier: "a", version: AppVersion("0.1.0")!, key: nil)
         #expect(throws: UpdateError.translocated) { try UpdateInstaller(app: app).checkPlace() }

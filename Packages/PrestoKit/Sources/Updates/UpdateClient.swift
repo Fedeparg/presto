@@ -115,10 +115,25 @@ public struct UpdateClient: Sendable {
     }
 
     private func reach<Answer>(_ request: () async throws -> Answer) async throws -> Answer {
-        do { return try await request() } catch let error as URLError {
+        do { return try await request() } catch {
+            if error is CancellationError { throw error }
             // Cancelled by `TransferGuard` for sending more than it should, and not by whoever was waiting.
-            if error.code == .cancelled { throw Task.isCancelled ? CancellationError() : UpdateError.damagedDownload }
-            throw UpdateError.unreachable
+            if (error as? URLError)?.code == .cancelled { throw Task.isCancelled ? CancellationError() : UpdateError.damagedDownload }
+            throw Self.transferError(error, isDiskFull: UpdateInstaller.isAlmostFull(FileManager.default.temporaryDirectory))
+        }
+    }
+
+    /// A download is written to the disk while it arrives, and a full one is not the network's fault. `URLSession` documents its own codes for
+    /// that, but when a write fails halfway what arrives is the bare POSIX error. The network has POSIX errors too.
+    static func transferError(_ error: any Error, isDiskFull: Bool) -> UpdateError {
+        let code = (error as NSError).code
+        if (error as NSError).domain == NSPOSIXErrorDomain {
+            if [ENOSPC, EDQUOT].contains(Int32(code)) { return .noSpace }
+            return [EIO, EFBIG, EROFS, EACCES, EPERM].contains(Int32(code)) ? .toolFailed("disk") : .unreachable
+        }
+        return switch (error as? URLError)?.code {
+        case .cannotCreateFile, .cannotOpenFile, .cannotWriteToFile, .cannotCloseFile, .cannotMoveFile, .cannotRemoveFile: isDiskFull ? .noSpace : .toolFailed("disk")
+        default: .unreachable
         }
     }
 

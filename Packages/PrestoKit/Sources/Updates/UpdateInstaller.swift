@@ -110,9 +110,13 @@ public struct UpdateInstaller: Sendable {
         }
         try Task.checkCancellation()
         guard status == 0 else {
-            let free = try? folder.deletingLastPathComponent().resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity
-            throw free.map { $0 < 50 << 20 } == true ? UpdateError.noSpace : .toolFailed("ditto")
+            throw isAlmostFull(folder.deletingLastPathComponent()) ? UpdateError.noSpace : .toolFailed("ditto")
         }
+    }
+
+    static func isAlmostFull(_ folder: URL) -> Bool {
+        let free = try? folder.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity
+        return free.map { $0 < 50 << 20 } == true
     }
 
     private static func onlyApp(in folder: URL) throws -> URL {
