@@ -40,9 +40,9 @@ public final class ResponseCache: Sendable {
     /// Lo que abarca un borrado: las claves que empiezan por `prefix`, menos las que empiezan por `exception`.
     private struct Scope: Hashable {
         let prefix: String
-        var exception: String?
+        var exceptions: [String] = []
 
-        func contains(_ key: String) -> Bool { key.hasPrefix(prefix) && exception.map(key.hasPrefix) != true }
+        func contains(_ key: String) -> Bool { key.hasPrefix(prefix) && !exceptions.contains(where: key.hasPrefix) }
     }
 
     private struct Pending {
@@ -209,19 +209,17 @@ public final class ResponseCache: Sendable {
 
     /// Elimina las respuestas cuya clave empieza por `prefix`, distinguiendo mayúsculas, sin dejar rastro en
     /// el fichero. Devuelve cuántas. Con un prefijo vacío las elimina todas.
-    /// - Parameter exception: las que empiezan por esto se quedan, y lo que esté de camino se puede guardar.
+    /// - Parameter exceptions: las que empiezan por alguno de estos se quedan, y lo que esté de camino se puede guardar.
     @discardableResult
-    public func removeAll(withPrefix prefix: String, except exception: String? = nil) async throws -> Int {
-        noteRemoval(Scope(prefix: prefix, exception: exception))
+    public func removeAll(withPrefix prefix: String, except exceptions: [String] = []) async throws -> Int {
+        noteRemoval(Scope(prefix: prefix, exceptions: exceptions))
         return try await connection.eraseAsync { db in
             // `key >= ?` deja que el índice salte hasta el prefijo; `substr` descarta el resto
             // sin tener que escapar comodines, como pasaría con LIKE o GLOB.
             try db.execute(
-                sql: """
-                    DELETE FROM response WHERE key >= ?1 AND substr(key, 1, length(?1)) = ?1
-                    AND (?2 IS NULL OR substr(key, 1, length(?2)) <> ?2)
-                    """,
-                arguments: [prefix, exception]
+                sql: "DELETE FROM response WHERE key >= ?1 AND substr(key, 1, length(?1)) = ?1"
+                    + exceptions.indices.map { " AND substr(key, 1, length(?\($0 + 2))) <> ?\($0 + 2)" }.joined(),
+                arguments: StatementArguments([prefix] + exceptions)
             )
             return db.changesCount
         }

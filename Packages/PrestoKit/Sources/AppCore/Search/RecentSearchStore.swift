@@ -14,7 +14,7 @@ extension RecentSearches {
             // De una en una: que una lista antigua no llegue detrás de otra más nueva.
             saving = Task.detached(priority: .utility) { [saving] in
                 await saving?.value
-                if items.isEmpty { state.remove(.recentSearches) } else { try? state.set(items, for: .recentSearches) }
+                if items.isEmpty { state.erase(.recentSearches) } else { try? state.set(items, for: .recentSearches) }
             }
         }
         Task.detached(priority: .utility) { [weak recents] in

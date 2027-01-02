@@ -150,7 +150,7 @@ final class LibraryRouteLoader: RouteLoading {
         guard state == nil || isOutdated else { return }
         // La que ya estaba entera se lee entera.
         let wasWhole = state != nil && isWhole
-        let task = Task(priority: .userInitiated) { [page, name, popularity, store = library.store, version] in
+        let task = Task(priority: .userInitiated) { [page, name, popularity = popularity?.reader, store = library.store, version] in
             let outcome = await Self.readInBackground(page, from: store, popularity, limit: wasWhole ? nil : page.firstLimit, name: name)
             warming = nil
             // Se ha pedido entretanto, o lo leído ya es de antes.
@@ -268,7 +268,7 @@ final class LibraryRouteLoader: RouteLoading {
     /// Lo del primer fotograma, si no está ya en memoria.
     private func readFirstIfNeeded() {
         guard state == nil || isOutdated else { return }
-        let first = Self.read(page, from: library.store, popularity, limit: page.firstLimit, name: name)
+        let first = Self.read(page, from: library.store, popularity?.reader, limit: page.firstLimit, name: name)
         if let first { adopt(first, isWhole: page.firstLimit == nil) } else if isOutdated { publish(Outcome(reading: nil, isGone: (try? page.item?.isGone(from: library.store)) == true)) }
     }
 
@@ -302,7 +302,7 @@ final class LibraryRouteLoader: RouteLoading {
             mustReadAgain = true
             return
         }
-        reading = Task(priority: .userInitiated) { [weak self, page, name, popularity, store = library.store] in
+        reading = Task(priority: .userInitiated) { [weak self, page, name, popularity = popularity?.reader, store = library.store] in
             while true {
                 self?.mustReadAgain = false
                 let new = await Self.readInBackground(page, from: store, popularity, name: name)
@@ -350,12 +350,12 @@ final class LibraryRouteLoader: RouteLoading {
     }
 
     @concurrent
-    private static func readInBackground(_ page: LibraryPage, from store: LibraryStore, _ popularity: PopularityFeed?, limit: Int? = nil, name: String) async -> Outcome {
+    private static func readInBackground(_ page: LibraryPage, from store: LibraryStore, _ popularity: PopularityFeed.Reader?, limit: Int? = nil, name: String) async -> Outcome {
         let reading = read(page, from: store, popularity, limit: limit, name: name)
         return Outcome(reading: reading, isGone: reading == nil && (try? page.item?.isGone(from: store)) == true)
     }
 
-    private nonisolated static func read(_ page: LibraryPage, from store: LibraryStore, _ popularity: PopularityFeed?, limit: Int?, name: String) -> Reading? {
+    private nonisolated static func read(_ page: LibraryPage, from store: LibraryStore, _ popularity: PopularityFeed.Reader?, limit: Int?, name: String) -> Reading? {
         let interval = Metrics.begin("page.fromLibrary", name)
         let content = try? page.content(from: store, limit: limit)
         interval.end(content == nil ? "miss" : limit == nil ? "whole" : "first")

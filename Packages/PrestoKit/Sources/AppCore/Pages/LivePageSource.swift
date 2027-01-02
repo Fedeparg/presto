@@ -170,7 +170,7 @@ public final class LivePageSource: PageSource {
     /// algo de otro sitio o ya no se busca en ninguno: las del mismo siguen valiendo.
     private func forgetOtherConcerts(isOpening: Bool) async {
         let current = concerts.current
-        let removed = try? await cache.removeAll(withPrefix: RawRequest.concertsPrefix, except: current.map(RawRequest.concertsPrefix))
+        let removed = try? await cache.removeAll(withPrefix: RawRequest.concertsPrefix, except: current.map { [RawRequest.concertsPrefix($0)] } ?? [])
         if !isOpening || current == nil || removed != 0, let prefix = concertDetailsPrefix { _ = try? await cache.removeAll(withPrefix: prefix) }
     }
 
@@ -896,7 +896,8 @@ public final class LivePageSource: PageSource {
         // La letra es igual para todas las cuentas. En una sin emisora la duda se repite en cada arranque: borrarla
         // dejaría sin letra, al quedarse sin conexión, a quien la vio ayer. Si el token cambia o la cuenta es otra, se borra.
         let isUsualDoubt = change == .unknown(isNewToken: false)
-        var lyrics: String?, oldKeys: [String] = []
+        // The popular songs of an album are also the same for everyone, and say less than the library, which stays too.
+        var kept = isUsualDoubt ? [PopularityFeed.keyPrefix] : [], oldKeys: [String] = []
         if let context = access.context {
             // Hasta el 30-12-2026 la emisora personal y la letra se guardaban con su clave de catálogo: también hay
             // que borrarlas. La letra cuelga de su canción, así que se van además las fichas sueltas de canciones, que
@@ -905,11 +906,11 @@ public final class LivePageSource: PageSource {
             oldKeys = [APIRequest.personalStation.resolved(storefront: context.storefront, language: context.language).cacheKey]
             // Dónde son los conciertos que se han abierto dice dónde está el usuario.
             if let concertDetailsPrefix { oldKeys.append(concertDetailsPrefix) }
-            if isUsualDoubt { lyrics = RawRequest.personalCatalogPrefix + songs } else { oldKeys.append(songs) }
+            if isUsualDoubt { kept.append(RawRequest.personalCatalogPrefix + songs) } else { oldKeys.append(songs) }
         }
         if change == .closed { access.forget() }
         // Si no se puede borrar, el almacén lo apunta y crea la base de nuevo en el próximo arranque.
-        _ = try? await cache.removeAll(withPrefix: RawRequest.accountPrefix, except: lyrics)
+        _ = try? await cache.removeAll(withPrefix: RawRequest.accountPrefix, except: kept)
         for prefix in oldKeys { _ = try? await cache.removeAll(withPrefix: prefix) }
         // Las imágenes no llevan nombre: se borran todas, salvo en esa misma duda, que obligaría a bajarlas en cada
         // arranque.
@@ -943,6 +944,8 @@ public final class LivePageSource: PageSource {
         // Al arrancar sin saber de quién es la cuenta, lo normal es que sea la de siempre: la página
         // abierta se vuelve a pedir, pero no se quita de la vista.
         if change != .unknown(isNewToken: false) { resetPages() }
+        // An album opened while the library was being emptied has asked for its dots again, and its key names it.
+        if change == .closed || change == .another { _ = try? await cache.removeAll(withPrefix: PopularityFeed.keyPrefix) }
         if change != .closed { await access.verifyStorefront(again: true) }
     }
 

@@ -22,6 +22,9 @@ private final class FakeRatings: Sendable {
         /// Las escrituras no se contestan hasta que se abre, para mirar lo que se ve mientras.
         var writeGate: Gate?
         var gate: Gate?
+        /// Each question waits for its own, in the order they arrive.
+        var isOneByOne = false
+        var held: [Gate] = []
     }
 
     let state: Mutex<State>
@@ -46,6 +49,11 @@ private final class FakeRatings: Sendable {
             }
             var reply = StubServer.Reply.json(["data": rated])
             reply.gate = state.gate
+            if state.isOneByOne {
+                let gate = Gate()
+                state.held.append(gate)
+                reply.gate = gate
+            }
             return reply
         }
     }
@@ -176,6 +184,41 @@ struct FavoriteFeedTests {
         gate.open()
         await app.feed.idle()
         #expect(app.asked.count == 2)
+    }
+
+    /// Sorting by favorite asks about the whole list: a few requests at a time, and what is on screen goes ahead.
+    @Test func sortingALongListAsksAFewAtATime() async throws {
+        let app = try await App(FakeRatings(songs: ["500001", "502999"])), rows = (0..<3000).map { row("\(500_000 + $0)") }
+        app.ratings.state.withLock { $0.isOneByOne = true }
+        func songs() -> [URL] { app.asked.filter { $0.path == "/v1/me/ratings/songs" } }
+        func answer(_ index: Int) { app.ratings.state.withLock { $0.held[index] }.open() }
+        let sorted = Task { @MainActor in
+            var all: [Set<String>] = []
+            for await favorites in app.feed.favorites(among: rows) { all.append(favorites) }
+            return all
+        }
+        #expect(await eventuallyOnMain { songs().count == 4 })
+        await drain()
+        #expect(songs().count == 4, "in flight at once")
+
+        // Another kind has its own turns.
+        app.feed.show(album("80"), at: 0, among: [album("80")])
+        // And this one was going to be in the last request.
+        app.pages.loadFavorite(of: rows[2999], at: 2999, in: .search)
+        answer(0)
+        #expect(await eventuallyOnMain { app.asked.count == 6 })
+        await drain()
+        #expect(songs().count == 5 && app.asked.count == 6, "one is answered, another goes out")
+        #expect(ids(songs()[4]).contains("502999"), "it is on screen")
+
+        for index in 1..<11 {
+            #expect(await eventuallyOnMain { app.asked.count > index })
+            answer(index)
+        }
+        #expect(await sorted.value == [[], ["500001", "502999"]])
+        let asked = songs().flatMap(ids)
+        #expect(songs().count == 10 && asked.count == 3000 && Set(asked).count == 3000, "each one is asked about once")
+        #expect(app.marks.isFavorite(track: "502999") && !app.marks.isFavorite(track: "502998"))
     }
 
     @Test func loQueNoEstáEnElCatálogoSePreguntaPorLaBiblioteca() async throws {

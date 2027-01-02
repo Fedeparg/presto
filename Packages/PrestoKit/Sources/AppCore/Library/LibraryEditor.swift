@@ -633,6 +633,7 @@ final class LibraryEditor {
         } catch {
             Self.logger.error("No se ha podido aplicar un cambio en la base local: \(error)")
             interval.end("error")
+            undone?()
             return notify(Strings.text(failure))
         }
         if !changes.isEmpty { changed(changes) }
@@ -849,10 +850,11 @@ final class LibraryEditor {
         var fallen = [order]
         // Lo que no se crea no puede llevar nada dentro: caen también, a su vez, las de lo que cae.
         var missing: Set<String> = order.creates ? [order.subject] : []
-        while case let next = queue.filter({ missing.contains($0.subject) || !missing.isDisjoint(with: $0.needs) }), !next.isEmpty {
+        func falls(_ order: Order) -> Bool { missing.contains(order.subject) || !missing.isDisjoint(with: order.needs) }
+        while case let next = queue.filter(falls), !next.isEmpty {
             fallen += next
-            let tokens = Set(next.flatMap(\.tokens))
-            queue.removeAll { !tokens.isDisjoint(with: $0.tokens) }
+            // By the same rule that chose them: the ones of a music video have no tokens, and would stay here forever.
+            queue.removeAll(where: falls)
             missing.formUnion(next.filter(\.creates).map(\.subject))
         }
         // Las que aún no se han pedido, tampoco: lo mira quien las reparte.

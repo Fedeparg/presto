@@ -14,10 +14,16 @@ import Testing
 /// the catalog does not know.
 private let album = Route.album(id: "l.1", library: true)
 private let request = "/v1/catalog/es/albums/900/tracks"
+private let key = PopularityFeed.cacheKey("900", storefront: "es")
 
 private func answer() -> StubServer.Reply {
     func song(_ id: String, _ popularity: Double) -> [String: Any] { ["id": id, "type": "songs", "attributes": ["name": "x"], "meta": ["popularity": popularity]] }
     return .json(["data": [song("91", 1), song("92", 0.7), song("93", 0.71), song("94", 0.9)]])
+}
+
+/// The same songs, without saying how popular they are.
+private func silence() -> StubServer.Reply {
+    .json(["data": ["91", "92", "93", "94"].map { ["id": $0, "type": "songs", "attributes": ["name": "x"]] }])
 }
 
 @MainActor
@@ -68,7 +74,7 @@ private final class App {
         await drain()
     }
 
-    func isSaved() async -> Bool { await eventually { [store] in (try? store.responses.response(forKey: PopularityFeed.cacheKey("900"))) != nil } }
+    func isSaved() async -> Bool { await eventually { [store] in (try? store.responses.response(forKey: key)) != nil } }
 }
 
 private func song(_ id: String, _ catalogID: String?, number: Int) -> LibrarySongRecord {
@@ -126,7 +132,7 @@ struct PopularityFeedTests {
 
     @Test func afterAWeekItIsAskedAgainAndTheOldOnesStayMeanwhile() async throws {
         let store = LocalStore.inMemory()
-        try await store.responses.store(Data(#"["92"]"#.utf8), forKey: PopularityFeed.cacheKey("900"), fetchedAt: Date(timeIntervalSinceNow: -8 * 86400))
+        try await store.responses.store(Data(#"["92"]"#.utf8), forKey: key, fetchedAt: Date(timeIntervalSinceNow: -8 * 86400))
         let gate = Gate()
         let app = try await App(store: store) { _ in var reply = answer(); reply.gate = gate; return reply }
         app.open()
@@ -134,6 +140,35 @@ struct PopularityFeedTests {
         #expect(await eventuallyOnMain { app.asked == 1 })
         gate.open()
         #expect(await eventuallyOnMain { app.dots == ["i.1", "i.3"] }, "the one that no longer stands out loses it")
+    }
+
+    /// The parameter is not documented: it can stop working without warning.
+    @Test func ifAppleNoLongerSaysItTheOldOnesStay() async throws {
+        let store = LocalStore.inMemory(), old = Date(timeIntervalSinceNow: -8 * 86400)
+        try await store.responses.store(Data(#"["92"]"#.utf8), forKey: key, fetchedAt: old)
+        let app = try await App(store: store) { _ in silence() }
+        app.open()
+        #expect(await eventually { ((try? store.responses.response(forKey: key))?.age ?? .infinity) < 86400 }, "asked, and not again for a week")
+        #expect(app.dots == ["i.2"] && app.asked == 1)
+        let next = try await App(store: store) { _ in silence() }
+        next.open()
+        await drain()
+        #expect(next.dots == ["i.2"] && next.asked == 0)
+    }
+
+    /// An album of which it is never said does not ask again and again.
+    @Test func anAlbumWhoseSongsHaveNoValueIsAskedOnce() async throws {
+        let app = try await App { _ in silence() }
+        app.open()
+        #expect(await app.isSaved())
+        await app.leave()
+        app.open()
+        await drain()
+        #expect(app.asked == 1 && app.dots.isEmpty)
+        let next = try await App(store: app.store) { _ in silence() }
+        next.open()
+        await drain()
+        #expect(next.asked == 0)
     }
 
     @Test func withoutNetworkNothingIsShownNorAskedAgainWithEachRow() async throws {
@@ -145,7 +180,7 @@ struct PopularityFeedTests {
         await drain()
         #expect(app.asked == 1 && app.dots.isEmpty && app.rows.count == 4)
         #expect(app.pages.cachedState(for: album)?.errorMessage == nil, "it is not worth a notice")
-        #expect(try app.store.responses.response(forKey: PopularityFeed.cacheKey("900")) == nil)
+        #expect(try app.store.responses.response(forKey: key) == nil)
     }
 
     @Test func anAnswerWithAnErrorIsNotRepeatedEither() async throws {
@@ -189,6 +224,31 @@ struct PopularityFeedTests {
         #expect(app.asked == 1)
     }
 
+    /// The page is read again while Apple answers: the dots go in the rows there are now.
+    @Test func aSongAddedBeforeTheAnswerGetsItsDotToo() async throws {
+        let gate = Gate()
+        let app = try await App(songs: [song("i.1", "91", number: 1)]) { _ in var reply = answer(); reply.gate = gate; return reply }
+        app.open()
+        #expect(await eventuallyOnMain { app.asked == 1 })
+        try await app.save([song("i.4", "94", number: 4)])
+        app.service.onChange?([.songs])
+        #expect(await eventuallyOnMain { app.rows.count == 2 })
+        gate.open()
+        #expect(await eventuallyOnMain { app.dots == ["i.1", "i.4"] })
+    }
+
+    /// The page keeps what it read when it was opened for the first time.
+    @Test func goingBackToThePageDoesNotBringTheOldOnesBack() async throws {
+        let store = LocalStore.inMemory()
+        try await store.responses.store(Data(#"["92"]"#.utf8), forKey: key, fetchedAt: Date(timeIntervalSinceNow: -8 * 86400))
+        let app = try await App(store: store) { _ in answer() }
+        app.open()
+        #expect(await eventuallyOnMain { app.dots == ["i.1", "i.3"] })
+        await app.leave()
+        app.open()
+        #expect(app.dots == ["i.1", "i.3"])
+    }
+
     /// The answer does not touch what is on screen by then, and serves for the next time.
     @Test func leavingBeforeTheAnswerKeepsItForTheNextTime() async throws {
         let gate = Gate()
@@ -204,6 +264,65 @@ struct PopularityFeedTests {
         #expect(app.asked == 1)
     }
 
+    /// An account without a personal station is in doubt at every launch: its library stays, and so do the dots.
+    @Test func theyStayWhenItIsNotKnownWhoseTheAccountIs() async throws {
+        let first = try await App { _ in answer() }
+        first.open()
+        #expect(await first.isSaved())
+        for _ in 0..<2 {
+            let next = try await App(store: first.store) { _ in .offline }
+            next.open()
+            await next.service.willForgetAccount?(.unknown(isNewToken: false))
+            await next.service.didForgetAccount?(.unknown(isNewToken: false))
+            #expect(await eventuallyOnMain { next.dots == ["i.1", "i.3"] })
+            await drain()
+            #expect(next.asked == 0)
+        }
+    }
+
+    @Test(arguments: [LibraryService.AccountChange.closed, .another, .unknown(isNewToken: true)])
+    func withAnotherAccountTheyAreErased(_ change: LibraryService.AccountChange) async throws {
+        let app = try await App { _ in answer() }
+        app.open()
+        #expect(await app.isSaved())
+        await app.leave()
+        await app.service.willForgetAccount?(change)
+        #expect(try app.store.responses.response(forKey: key) == nil)
+    }
+
+    /// What was asked before erasing is not kept after it, even if nobody has cancelled it yet.
+    @Test func anAnswerThatArrivesBetweenTheErasingAndTheResetIsNotKept() async throws {
+        let gate = Gate()
+        let app = try await App { _ in var reply = answer(); reply.gate = gate; return reply }
+        app.open()
+        #expect(await eventuallyOnMain { app.asked == 1 })
+        await app.service.willForgetAccount?(.another)
+        gate.open()
+        #expect(await eventuallyOnMain { !app.dots.isEmpty }, "it has arrived")
+        await drain()
+        #expect(try app.store.responses.response(forKey: key) == nil)
+    }
+
+    /// The library of the earlier account is still there for a moment.
+    @Test func anAlbumOpenedInTheMiddleOfAnAccountSwitchLeavesNothing() async throws {
+        let app = try await App { _ in answer() }
+        await app.service.willForgetAccount?(.another)
+        app.open()
+        #expect(await app.isSaved())
+        await app.leave()
+        await app.service.didForgetAccount?(.another)
+        #expect(try app.store.responses.response(forKey: key) == nil)
+    }
+
+    /// Not in the catalog of the earlier country, for example: that says nothing of this one.
+    @Test func inAnotherCountryTheyAreAskedAgain() async throws {
+        let store = LocalStore.inMemory()
+        try await store.responses.store(Data("[]".utf8), forKey: PopularityFeed.cacheKey("900", storefront: "pt"))
+        let app = try await App(store: store) { _ in answer() }
+        app.open()
+        #expect(await eventuallyOnMain { app.dots == ["i.1", "i.3"] })
+    }
+
     @Test func closingTheSessionForgetsThem() async throws {
         let app = try await App { _ in answer() }
         app.open()
@@ -211,7 +330,7 @@ struct PopularityFeedTests {
         await app.service.willForgetAccount?(.closed)
         await app.service.didForgetAccount?(.closed)
         #expect(app.pages.favorites?.isPopular(track: "i.1") == false)
-        #expect(try app.store.responses.response(forKey: PopularityFeed.cacheKey("900")) == nil)
+        #expect(try app.store.responses.response(forKey: key) == nil)
     }
 
     @Test func whatWasAskedBeforeClosingTheSessionIsNotKept() async throws {
@@ -226,6 +345,6 @@ struct PopularityFeedTests {
         #expect(await eventuallyOnMain { app.stub.hasSettled(request) })
         await drain()
         #expect(app.pages.favorites?.isPopular(track: "i.1") == false)
-        #expect(try app.store.responses.response(forKey: PopularityFeed.cacheKey("900")) == nil)
+        #expect(try app.store.responses.response(forKey: key) == nil)
     }
 }

@@ -40,7 +40,10 @@ library does not have it either: only the songs of a catalog album carry it.
   nothing on screen and is kept for the next time. A failure is silent and is not repeated for 30 seconds. An album
   withdrawn from the catalog counts as answered.
 - **It goes with the account.** It is stored among its things, and deleted on sign-out or when the account changes. What
-  was asked before is not saved afterwards.
+  was asked before is not saved afterwards. In an account without a personal station, whose owner is in doubt at every
+  launch, it stays, like the library.
+- **It is of one country.** After a change of country it is asked again.
+- **If the value stops coming**, the dots already known stay, and it is asked again after a week.
 
 The dots travel in `FavoriteMarks`, like the stars: when they arrive only the star's place and what VoiceOver says of that
 row are made again, not the row, the list or the page. They apply only to the album's page: in Songs or in a playlist the
