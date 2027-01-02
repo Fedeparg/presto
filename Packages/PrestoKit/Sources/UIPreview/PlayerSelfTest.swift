@@ -627,11 +627,14 @@ enum PlayerSelfTest {
         await SelfTest.pause(200)
         if UIAutomation.isSearchFieldFocused {
             (SelfTest.window.firstResponder as? NSText)?.insertText("a")
-            await SelfTest.pause(300)
-            let written = UIAutomation.searchText
+            _ = await settles { UIAutomation.isSearchPanelShown }
+            let written = UIAutomation.searchText, hadSuggestions = UIAutomation.isSearchPanelShown
             SelfTest.escape()
             await SelfTest.pause(150)
-            SelfTest.check("en el campo de Buscar borra lo escrito y no cierra la cola", written == "a" && UIAutomation.searchText.isEmpty && UIAutomation.isQueueVisible)
+            SelfTest.check("with suggestions under the Search field it closes them, and what is written stays", written == "a" && hadSuggestions && !UIAutomation.isSearchPanelShown && UIAutomation.searchText == "a" && UIAutomation.isSearchFieldFocused && UIAutomation.isQueueVisible)
+            SelfTest.escape()
+            await SelfTest.pause(150)
+            SelfTest.check("without them it clears what is written and does not close the queue", UIAutomation.searchText.isEmpty && UIAutomation.isSearchFieldFocused && UIAutomation.isQueueVisible)
             SelfTest.escape()
             await SelfTest.pause(150)
             SelfTest.check("vacío, sale del campo", !UIAutomation.isSearchFieldFocused && UIAutomation.isQueueVisible)
@@ -640,8 +643,9 @@ enum PlayerSelfTest {
             SelfTest.check("y ya fuera, cierra la cola", !UIAutomation.isQueueVisible)
         } else {
             SelfTest.skip("Escape en el campo de Buscar", "no ha tomado el foco")
-            UIAutomation.toggleQueue()
         }
+        // Left open, every later step would open and close it the other way round, and fail without a reason of its own.
+        if UIAutomation.isQueueVisible { UIAutomation.toggleQueue() }
         if let route, route != .search { UIAutomation.goBack() }
         await SelfTest.pause(500)
     }
