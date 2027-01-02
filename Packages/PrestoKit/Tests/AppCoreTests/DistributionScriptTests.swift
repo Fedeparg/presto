@@ -109,18 +109,21 @@ struct DistributionScriptTests {
     }
 
     /// `release.sh` with a project that has this public key and this private one, or none. It never gets to compile the app.
+    /// - Parameter certificate: what `Scripts/release-certificate` says. Nil if there is no such file. The keychain only has the one of A's.
     /// - Parameter change: the previous public key, and what the signer says the new private one is the pair of. Nil if there is no such file.
-    private static func release(version: String = "0.1.0", publicKey: String, hasPrivateKey: Bool, change: (previous: String, newPair: String?)? = nil) async throws -> (status: Int32, output: String, calls: String) {
+    private static func release(version: String = "0.1.0", publicKey: String, hasPrivateKey: Bool, certificate: String? = String(repeating: "A", count: 40), change: (previous: String, newPair: String?)? = nil) async throws -> (status: Int32, output: String, calls: String) {
         let files = FileManager.default
         let root = files.temporaryDirectory.appending(path: "presto-release-\(UUID().uuidString)", directoryHint: .isDirectory)
         defer { try? files.removeItem(at: root) }
         for folder in ["Scripts", "bin"] { try files.createDirectory(at: root.appending(path: folder), withIntermediateDirectories: true) }
         try files.copyItem(at: repository.appending(path: "Scripts/release.sh"), to: root.appending(path: "Scripts/release.sh"))
         try "    MARKETING_VERSION: \"\(version)\"\n        PrestoUpdateKey: \"\(publicKey)\"\n".write(to: root.appending(path: "project.yml"), atomically: true, encoding: .utf8)
+        try certificate.map { try "\($0)\n".write(to: root.appending(path: "Scripts/release-certificate"), atomically: true, encoding: .utf8) }
         // Makes `swift build` give a signer whose private key is always the pair of “good”.
         for (path, body) in [
             ("Scripts/build.sh", "echo build.sh >> \"$STUB_LOG\"\nexit 1"),
             ("bin/swift", "case \"$*\" in *--show-bin-path*) echo \"$HOME/bin\" ;; esac"), ("bin/UpdateSigner", "case \"$2\" in *new.key) cat \"$2\" ;; *) echo good ;; esac"),
+            ("bin/security", "echo '  1) \(String(repeating: "A", count: 40)) \"Presto Releases\"'"),
         ] {
             try "#!/bin/sh\n\(body)\n".write(to: root.appending(path: path), atomically: true, encoding: .utf8)
             try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: root.appending(path: path).path)
@@ -163,6 +166,14 @@ struct DistributionScriptTests {
             #expect(run.calls.isEmpty)
         }
         #expect(try await Self.release(publicKey: "new", hasPrivateKey: true, change: ("good", "new")).calls == "build.sh\n")
+    }
+
+    /// Signed with another certificate, or with none, macOS would take the version for another app and ask everybody for Apple Music again.
+    @Test(arguments: [(nil, "NO CERTIFICATE"), ("", "NO CERTIFICATE"), ("-", "NO CERTIFICATE"), (String(repeating: "B", count: 40), "is not in the keychain")] as [(String?, String)])
+    func aReleaseWithoutItsCertificateStopsBeforeCompiling(certificate: String?, reason: String) async throws {
+        let run = try await Self.release(publicKey: "good", hasPrivateKey: true, certificate: certificate)
+        #expect(run.status == 1 && run.output.contains(reason), "\(run.output)")
+        #expect(run.calls.isEmpty)
     }
 
     @Test func aReleaseWithItsKeyCompiles() async throws {
