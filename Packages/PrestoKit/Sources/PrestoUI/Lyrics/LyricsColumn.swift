@@ -47,6 +47,8 @@ struct LyricsContent: View {
     let player: PlayerBarModel
     let root: RootModel
     let style: LyricsStyle
+    /// Tapada: no sigue a la música.
+    var isIdle = false
 
     @Environment(\.textScale) private var textScale
     // Aquí y no en la lista: allí, cada vuelta de la lista evaluaba otra vez todas las filas (152 al abrirla en
@@ -73,7 +75,7 @@ struct LyricsContent: View {
             // la barra de título, y la ventana esperaba al servidor de ventanas: ver `steadyDragRegion`.
             ForEach(songs.indices, id: \.self) { index in
                 let isShown = index == shown
-                LyricsScroller(player: player, root: root, song: songs[index], isShown: isShown, style: style.scaled(by: textScale), showsTranslation: showsTranslation, showsPronunciation: showsPronunciation)
+                LyricsScroller(player: player, root: root, song: songs[index], isShown: isShown, isIdle: isIdle, style: style.scaled(by: textScale), showsTranslation: showsTranslation, showsPronunciation: showsPronunciation)
                     .animation(style.crossfades ? Motion.replace : nil) { $0.opacity(isShown ? 1 : 0) }
                     .allowsHitTesting(isShown)
                     .accessibilityHidden(!isShown)
@@ -204,6 +206,7 @@ private struct LyricsScroller: View {
     let song: LyricsSong?
     /// Si no, está vacía o se está fundiendo: la canción ya no la mueve.
     let isShown: Bool
+    let isIdle: Bool
     let style: LyricsStyle
     let showsTranslation: Bool
     let showsPronunciation: Bool
@@ -292,7 +295,7 @@ private struct LyricsScroller: View {
         }
         // Sin tiempos se lee de arriba abajo, y el final no sube: apagado no se leería nunca.
         .modifier(LyricsFade(isOn: style.isPanel && follower?.lyrics.timing != .unsynced))
-        .modifier(FollowsPlayback(player: player, root: root, song: isShown ? song : nil))
+        .modifier(FollowsPlayback(player: player, root: root, song: isShown && !isIdle ? song : nil))
         .task(id: song) { await mountRest() }
     }
 

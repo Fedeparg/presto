@@ -168,6 +168,41 @@ struct NowPlayingMotionTests {
         #expect(stage.motion.covers && root.isLyricsFullScreen)
     }
 
+    /// Con el ratón, mientras sube: el botón se pulsa donde se ve, y no donde va a quedar.
+    @Test func theCloseButtonWorksOnItsWayUp() async throws {
+        let stage = try #require(await Stage()), root = stage.root, window = stage.mounted.window
+        defer { stage.mounted.close() }
+        func button() -> RisingButton.Reader? { stage.mounted.views(RisingButton.Reader.self).first }
+        func open() async throws -> (RisingButton.Reader, CGPoint) {
+            root.toggleLyricsFullScreen()
+            #expect(await stage.deliver { button().map { $0.bounds.width > 10 } ?? false })
+            let button = try #require(button()), place = button.convert(button.bounds, to: nil)
+            return (button, CGPoint(x: place.midX, y: place.midY))
+        }
+        var (close, rest) = try await open()
+        #expect(rest.y > 660, "arriba del todo")
+        stage.now += 0.15
+        let position = try #require(stage.motion.travel?.position(at: stage.now)), seen = CGPoint(x: rest.x, y: rest.y - position * 700)
+        #expect(position * 700 > 60)
+        #expect(!close.takes(.leftMouseDown, at: rest, in: window), "ahí aún se ve la página")
+        #expect(close.takes(.leftMouseDown, at: seen, in: window) && root.isLyricsFullScreen)
+        #expect(close.takes(.leftMouseUp, at: seen, in: window))
+        #expect(!root.isLyricsFullScreen && stage.motion.stage == .falling, "da la vuelta")
+        #expect(await stage.deliver())
+        #expect(abs(try #require(stage.path).from - position * 700) < 0.01, "desde donde está")
+        #expect(!close.takes(.leftMouseDown, at: rest, in: window), "bajando manda la página")
+        stage.endings[1]()
+        #expect(await stage.mounted.until { button() == nil })
+        // Se pulsa casi arriba y se suelta ya arriba.
+        (close, rest) = try await open()
+        stage.now += 0.55
+        #expect(close.takes(.leftMouseDown, at: rest, in: window))
+        stage.endings[2]()
+        #expect(await stage.mounted.until { button() == nil })
+        #expect(close.takes(.leftMouseUp, at: rest, in: window) && !root.isLyricsFullScreen)
+        #expect(!close.takes(.leftMouseUp, at: rest, in: window))
+    }
+
     @Test func withReduceMotionItOnlyFades() async throws {
         let stage = try #require(await Stage()), root = stage.root
         defer { stage.mounted.close() }

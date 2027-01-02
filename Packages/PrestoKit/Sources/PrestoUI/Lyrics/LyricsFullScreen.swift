@@ -278,6 +278,7 @@ private struct WindowControls: View {
     var body: some View {
         FullScreenGroup {
             PlayerButton(label: .closeFullScreen, symbol: "xmark", size: 13, action: close)
+                .background { if root.nowPlaying.stage == .rising { RisingButton(motion: root.nowPlaying, action: close) } }
             PlayerButton(label: .switchToMiniPlayer, symbol: "pip.enter", size: 14, action: swap)
         }
         // A la derecha de los semáforos. En la pantalla completa del sistema no están.

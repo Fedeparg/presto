@@ -120,6 +120,12 @@ final class NowPlayingMotion {
         }
     }
 
+    /// Dónde se ve ahora algo de la hoja, en coordenadas de la ventana.
+    func shown(_ place: CGRect) -> CGRect {
+        let position = travel?.position(at: clock()) ?? (stage == .open ? 0 : 1)
+        return place.offsetBy(dx: 0, dy: -position * (sheet?.bounds.height ?? 0))
+    }
+
     private func finish() {
         travel = nil
         let isOpen = stage == .rising
@@ -201,6 +207,58 @@ final class NowPlayingMotion {
         // Sin esto se ve un fotograma de cómo queda antes de empezar.
         fade.fillMode = .both
         layer.add(fade, forKey: kCATransition)
+    }
+}
+
+/// El botón de cerrar, mientras la hoja sube. Lo que se mueve es su capa, y para AppKit el botón ya está arriba, debajo de la
+/// barra de título, que se queda los clics: se miran aquí, donde se ve el botón en ese momento.
+struct RisingButton: NSViewRepresentable {
+    let motion: NowPlayingMotion
+    let action: @MainActor () -> Void
+
+    func makeNSView(context: Context) -> Reader { Reader(motion, action) }
+    func updateNSView(_ view: Reader, context: Context) {}
+    static func dismantleNSView(_ view: Reader, coordinator: ()) { view.stop() }
+
+    final class Reader: NSView {
+        private let motion: NowPlayingMotion
+        private let action: @MainActor () -> Void
+        private var monitor: Any?
+        /// Dónde queda al llegar, desde que se pulsa hasta que se suelta: entretanto la hoja puede haber llegado, y esta vista ya no está.
+        private var pressed: CGRect?
+        private weak var pressedWindow: NSWindow?
+
+        init(_ motion: NowPlayingMotion, _ action: @escaping @MainActor () -> Void) {
+            (self.motion, self.action) = (motion, action)
+            super.init(frame: .zero)
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { event in
+                MainActor.assumeIsolated { self.takes(event.type, at: event.locationInWindow, in: event.window) } ? nil : event
+            }
+        }
+
+        @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+        func takes(_ type: NSEvent.EventType, at point: CGPoint, in target: NSWindow?) -> Bool {
+            if type == .leftMouseDown {
+                guard motion.stage == .rising, let window, target === window else { return false }
+                let place = convert(bounds, to: nil)
+                guard motion.shown(place).contains(point) else { return false }
+                (pressed, pressedWindow) = (place, window)
+                return true
+            }
+            guard let place = pressed else { return false }
+            pressed = nil
+            if target === pressedWindow, motion.stage == .rising || motion.stage == .open, motion.shown(place).contains(point) { action() }
+            if window == nil { stop() }
+            return true
+        }
+
+        /// Ya no está. Si se ha quedado pulsado, falta soltarlo.
+        func stop() {
+            guard pressed == nil else { return }
+            monitor.map(NSEvent.removeMonitor)
+            monitor = nil
+        }
     }
 }
 

@@ -112,10 +112,10 @@ struct WindowMenu: View {
             Divider()
             Button(MiniPlayerCommand.swap.title(isOpen: isOpen).text) { perform(.swap) }
                 .keyboardShortcut(MiniPlayerCommand.swap.key, modifiers: MiniPlayerCommand.swap.modifiers)
-            // La letra a ventana completa.
-            Toggle(L10n.nowPlaying.text, isOn: Binding { root?.isLyricsFullScreen == true } set: { _ in root?.toggleLyricsFullScreen() })
+            // A ventana completa, con la letra o, si no tiene, con la cola.
+            Toggle(L10n.nowPlaying.text, isOn: Binding { root?.isLyricsFullScreen == true } set: { _ in root?.toggleNowPlaying() })
                 .keyboardShortcut("f", modifiers: [.command, .shift])
-                .disabled(root?.canToggleLyricsFullScreen != true)
+                .disabled(root?.canToggleNowPlaying != true)
         }
         .labelStyle(.titleAndIcon)
     }

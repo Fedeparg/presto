@@ -142,7 +142,19 @@ extension MountedTests {
             // El botón de volver, los de la página y el campo.
             #expect(await mounted.until { views(in: mounted).count == 3 && root.sidebarWidth > 0 })
             await still(mounted)
+            await quiet(mounted)
             return (mounted, root)
+        }
+
+        /// Hasta que la ventana deja de entregar. Al crear el campo de búsqueda, el sistema funde a nada el botón que enseña cuando
+        /// no cabe, a envío por fotograma durante un cuarto de segundo: lo que quedara se le contaba al panel.
+        private func quiet(_ mounted: Mounted) async {
+            for _ in 0..<50 {
+                guard let log = DeliveryLog(mounted.window) else { return }
+                try? await Task.sleep(for: .milliseconds(100))
+                log.stop()
+                if log.deliveries.isEmpty { return }
+            }
         }
 
         private func close(_ mounted: Mounted) {
@@ -199,8 +211,9 @@ extension MountedTests {
                 press(move, root)
                 #expect(await arrives(mounted, root, log))
                 log.stop()
-                // Con música sonando, el servidor de ventanas no da abasto con uno por fotograma.
-                #expect(log.deliveries.count < 12, "\(move): \(log.deliveries.count) envíos")
+                // Con música sonando, el servidor de ventanas no da abasto con uno por fotograma, que serían más de quince. Son cuatro
+                // como mucho.
+                #expect(log.deliveries.count < 8, "\(move): \(log.deliveries.count) envíos")
                 let faults = faults(in: log)
                 #expect(faults.isEmpty, "\(move): \(faults.count)\n\(faults.prefix(12).joined(separator: "\n"))")
                 // La ancha no pasa por ningún corte. Ni la primera vez, que el sistema la coloca antes en una medida que no es.
