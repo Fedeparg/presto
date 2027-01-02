@@ -35,6 +35,8 @@ protocol RouteLoading: AnyObject {
     func librarySettled()
     /// Lo ha cambiado el usuario: no espera a que acabe lo que ya se estuviera leyendo.
     func libraryEdited(_ changes: Set<LibraryChange>)
+    /// One of its songs is on screen. Called with every row that appears.
+    func songAppeared()
     /// Se ha añadido o quitado un videoclip desde Presto, o Apple ha contestado a eso.
     func videosEdited()
 }
@@ -43,6 +45,7 @@ extension RouteLoading {
     var shownInstead: Route? { nil }
     func librarySettled() {}
     func videosEdited() {}
+    func songAppeared() {}
     func recipeChanged() {}
     var isAskingApple: Bool { isLoading }
     func libraryEdited(_ changes: Set<LibraryChange>) { libraryChanged(changes) }
