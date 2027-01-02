@@ -18,7 +18,7 @@ struct PanelTitlebarRoom: View {
 
         func makeNSView(context: Context) -> Finder { Finder() }
         func updateNSView(_ view: Finder, context: Context) { view.accessory.room = width }
-        static func dismantleNSView(_ view: Finder, coordinator: ()) { view.accessory.removeFromParent() }
+        static func dismantleNSView(_ view: Finder, coordinator: ()) { view.accessory.leave() }
     }
 
     private final class Finder: NSView {
