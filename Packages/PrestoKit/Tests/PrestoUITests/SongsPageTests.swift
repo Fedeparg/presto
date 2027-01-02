@@ -101,6 +101,34 @@ struct SongsPageTests {
         #expect(results.last.map { $0.drawings >= 5 && $0.texts == 0 } == true, "\(results)")
     }
 
+    /// What was filtered had fewer rows: the place to go to is counted with all of them.
+    @Test func clearingTheFilterGoesToTheChosenSong() async throws {
+        source.page = .tracks(title: "Canciones", tracks)
+        let root = RootModel(source: source, initialRoute: .librarySongs, isDebugPanelVisible: false, defaults: .temporary()), page = root.page(for: root.navigation.current)
+        page.say = { _ in }
+        page.activate(paint: nil)
+        let mounted = Mounted(PageStateView(page: page).environment(root))
+        defer { mounted.close() }
+        #expect(await mounted.until { !source.askedTracks.isEmpty })
+        await mounted.settle()
+        let scroll = try #require(mounted.views(NSScrollView.self).max { $0.frame.height < $1.frame.height })
+        func isInView(_ row: Int) -> Bool {
+            let seen = scroll.contentView.bounds, top = CGFloat(row) * SongColumns.rowHeight(1)
+            return seen.minY + scroll.contentInsets.top <= top && top + SongColumns.rowHeight(1) <= seen.maxY
+        }
+        for (text, place) in [("Tema 12", 5), ("Tema 150", 0)] {
+            page.filter(text)
+            #expect(await mounted.until { page.shown?.tracks.count ?? 200 < 20 })
+            await mounted.settle()
+            let row = try #require(page.shown.flatMap { Int($0.tracks[place].id) })
+            #expect(row > 100)
+            page.click(place)
+            page.filter("")
+            #expect(await mounted.until { page.selectedTrack == row && page.shown?.tracks.count == 200 })
+            #expect(await mounted.until { isInView(row) }, "\(row), at \(scroll.contentView.bounds.minY)")
+        }
+    }
+
     /// Solo se monta lo que se ve, tenga la biblioteca lo que tenga.
     @Test func soloSePidenLasQueSeVen() async {
         let (mounted, _, _) = mount()

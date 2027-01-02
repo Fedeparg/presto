@@ -59,6 +59,8 @@ struct SongsPage: View {
         .modifier(TrackReveal(page: page) { if tracks.indices.contains($0) { reveal($0) } })
         // Al ordenar o buscar, a lo elegido; si no hay nada o se está buscando, al principio.
         .onChange(of: page.arrangements) {
+            // This comes before the one below, and without the filter there are more rows than the last time.
+            place.measure(count: tracks.count, rowHeight: columns.rowHeight)
             if !page.request.isFiltering, let selected = page.selectedTrack { reveal(selected, centered: true) } else { position.scrollTo(y: 0) }
         }
         .onChange(of: [CGFloat(tracks.count), columns.rowHeight], initial: true) { place.measure(count: tracks.count, rowHeight: columns.rowHeight) }
