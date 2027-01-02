@@ -55,7 +55,18 @@ final class TitlebarHolder: NSView {
     }
 
     func remove() {
-        for accessory in accessories { accessory.removeFromParent() }
+        for accessory in accessories { accessory.leave() }
         accessories = []
+    }
+}
+
+extension NSTitlebarAccessoryViewController {
+    /// Leaves the title bar on the next turn of the main loop, out of sight until then.
+    ///
+    /// Removing it lays the whole window out at once. From `dismantleNSView` that happens while SwiftUI is still taking the page
+    /// apart, and the system closes the app: signing out could do it.
+    func leave() {
+        view.isHidden = true
+        DispatchQueue.main.async { self.removeFromParent() }
     }
 }
