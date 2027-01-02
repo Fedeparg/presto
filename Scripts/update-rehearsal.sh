@@ -55,7 +55,7 @@ make_app() { # <version> <where>
   # It opens by itself, and whoever is using the Mac must not lose the keyboard to it.
   [[ "$1" == 0.2.0 ]] || plutil -replace LSBackgroundOnly -bool true "$plist"
   xattr -cr "$2"
-  # As the published one is signed: ad hoc and with the hardened runtime.
+  # With the hardened runtime, like the published one, and ad hoc: the certificate of those is not needed to rehearse.
   codesign --force --options runtime --entitlements App/Presto.entitlements --sign - --identifier "$ID" "$2" 2> /dev/null
 }
 make_app 0.2.0 "$INSTALLED"

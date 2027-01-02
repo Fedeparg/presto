@@ -9,7 +9,7 @@ Looked at on January 1, 2027, against the documentation and source of Sparkle 2.
 [Sparkle](https://sparkle-project.org) is the usual answer, and with a paid developer account it would be the right one here too. Without one, it
 does not fit, for a reason that is not a matter of taste:
 
-- **It would mean weakening the whole app.** Sparkle is a framework that is loaded when the app opens. Presto is signed ad hoc and with
+- **It would mean weakening the whole app.** Sparkle is a framework that is loaded when the app opens. Presto is signed without an Apple account and with
   the hardened runtime, and macOS refuses to load a library into such an app, because neither has a Team ID. It was tried with a
   minimal app: `mapping process and mapped file (non-platform) have different Team IDs`. Sparkle's documentation warns about it. The way out is the
   `com.apple.security.cs.disable-library-validation` entitlement, which lets **any** library into the process that holds the user's Apple Music
@@ -74,10 +74,8 @@ It is only done while quitting because an open app keeps reading texts and image
 What Presto downloads does not have that mark, so an update opens without the warning. It is not removed by us: apps that download for themselves do not put it, unless they ask
 for it. It does mean that after the first installation, what protects the user is our signature, and not Apple's check.
 
-**Apple Music permission.** Without a certificate, macOS takes each version for a different app and can ask again. The window says so.
-
-It could be avoided without a paid account, and is not done yet. macOS recognizes an ad hoc app by its exact contents, so each version is another app. One signed with a self-signed certificate is recognized by its identifier and that certificate, which are the same in every
-version. The development builds already work that way (`docs/COMPILAR.md`), with a certificate that not even that Mac trusts. Not tried on a Mac that does not have the certificate. It would be one more private key to keep.
+**Apple Music permission.** macOS remembers it for an app that it recognizes by its signature. Published versions are signed with [one certificate of our own](#the-certificate), the same in all of them, so that it is asked for once. 0.1 was signed
+without any, and whoever comes from it is asked once more. The window still says that macOS may ask, until it has been seen with two published versions.
 
 **An attacker who already runs programs as the user** can replace Presto with or without an updater. That is out of reach, as in `SECURITY.md`.
 
@@ -150,6 +148,28 @@ With the key alone they cannot do anything: they also have to be able to publish
 
 Keep two-factor authentication on in GitHub: it is the other lock.
 
+## The certificate
+
+It signs the app itself, so that macOS takes every version for the same one. It has nothing to do with the update key: it does not decide what gets installed. It is free, needs no Apple account, and **does not
+avoid the warning of the first installation**: only notarization does.
+
+### Creating it (once, the owner)
+
+```sh
+Scripts/create-release-certificate.sh
+```
+
+It asks for a new password, makes a certificate that lasts 25 years with no personal details in it, puts it in the login keychain, and leaves a copy in `~/.config/presto/release-signing.p12`. Then:
+
+1. Commit `Scripts/release-certificate`. It is the public fingerprint: `Scripts/release.sh` signs with that certificate and no other, and rejects a zip that does not carry it.
+2. Save `release-signing.p12` and its password where the update key is, both copies.
+3. The first time that `release.sh` signs, macOS asks for the password of the Mac to let `codesign` use it. Choose **Always Allow**.
+
+On another Mac, open the `.p12` file to put it in the keychain.
+
+- **If it is lost:** delete `Scripts/release-certificate`, create another one and publish. Updates go on working, and everybody is asked for the permission once more.
+- **If someone else has it:** they could make an app that macOS takes for Presto, with its Apple Music permission, but not get it into anyone's Mac as an update. Change it in the same way and say so.
+
 ## Publishing a version
 
 1. Raise `MARKETING_VERSION` in `project.yml`, always with three numbers: installed copies do not find `0.3`, and the script does not accept it. Write its section in `CHANGELOG.md`, `## [0.2.0] …`: it is what people will read in the app, in English, so keep it short. The script fails without it.
@@ -189,7 +209,7 @@ Scripts/update-rehearsal.sh build/Build/Products/Release/Presto.app reopen   # �
 Scripts/update-rehearsal.sh build/Build/Products/Release/Presto.app quit     # “Install When I Quit”
 ```
 
-It makes both versions out of a development build, in a temporary folder, signed like the published one (ad hoc, hardened runtime) and with another identifier and their own data, so it can be run with Presto
+It makes both versions out of a development build, in a temporary folder, signed ad hoc, with the hardened runtime, and with another identifier and their own data, so it can be run with Presto
 open. It signs the update with `UpdateSigner` and a key that is deleted at the end with everything else. It checks that 0.2.0 quits and leaves a whole 0.2.1 in its place, that the download is gone, that with `reopen` 0.2.1
 opens by itself, once, stays open and uses the same database, and that with `quit` nothing opens. 0.2.1 opens as an app that only lives in the background, so as not to take the keyboard from whoever is using the Mac. Instead of pressing the
 buttons, the app is told which one with `PRESTO_UPDATE_CHECK=<port>` and `PRESTO_UPDATE_REOPEN=1`, which run the same code.
@@ -208,14 +228,16 @@ explains it. That is why [it is rehearsed](#before-publishing-02-the-rehearsal-i
 
 As of January 2, 2027, the updater is finished and switched off: without a key it asks nothing and installs nothing. In order:
 
-1. **The owner creates the key** and puts the public half in `project.yml`. See [Creating it](#creating-it-once-the-owner). Until then `Scripts/release.sh` stops.
+1. **The owner creates the key and the certificate**, and commits the public half of each. See [The key](#the-key) and [The certificate](#the-certificate). Until then `Scripts/release.sh` stops.
 2. The owner confirms that automatic checks come switched on, as they do now. The other option is to ask the first time Presto opens.
-3. [The rehearsal in `/Applications`](#before-publishing-02-the-rehearsal-in-applications), with the real key and real releases, and both buttons. 0.2 waits for it.
+3. With the first update after 0.2, see that macOS does not ask for Apple Music again, and then take that line out of the update window.
 4. Go through the window, the notice in the sidebar and the switch in Settings with VoiceOver, by ear. With “Keyboard navigation” on, press the buttons with Tab and Space.
 5. Write the section of the version in `CHANGELOG.md`, raise `MARKETING_VERSION` and publish 0.2 with its three files.
 
 ### Rehearsed on January 2, 2027
 
+- **Signed with a certificate**, a throwaway one: two versions made with `Scripts/release.sh`, and the whole app updated with both buttons. With the certificate already deleted from the Mac, both had a valid signature and the second met
+  the condition by which macOS recognizes the first; an ad hoc one did not. Not seen: the permission itself being kept between two published versions.
 - **In `/Applications`, from real GitHub releases** (0.1.90 → 0.1.91, temporary, the published build signed ad hoc, and a throwaway key instead of the real one). Both buttons worked, once each. “Install and Reopen”: about
   two seconds from the click to 0.1.91 open, identical to the published app and with its signature intact. “Install When I Quit”: installed on quitting, nothing opened by itself, and the download was gone. macOS showed no *App Management*
   warning. That was with 0.1.90 downloaded with `gh`, so without the mark that a browser puts.

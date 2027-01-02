@@ -170,7 +170,7 @@ public struct UpdateInstaller: Sendable {
         try UpdateClient.requireSystem(info["LSMinimumSystemVersion"] as? String ?? manifest.minimumSystemVersion)
         var code: SecStaticCode?
         let flags = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSCheckNestedCode | kSecCSStrictValidate)
-        // An ad hoc signature does not say who made the app, which is what the Ed25519 one is for. It does say that no file is
+        // This signature, with a certificate that Apple does not know, does not say who made the app: the Ed25519 one does. It does say that no file is
         // missing or changed, and macOS does not open an app without it.
         guard SecStaticCodeCreateWithPath(new as CFURL, [], &code) == errSecSuccess, let code,
               SecStaticCodeCheckValidity(code, flags, nil) == errSecSuccess else { throw UpdateError.badContents }

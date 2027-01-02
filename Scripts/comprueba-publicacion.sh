@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Comprueba que una app no lleva nada que impida repartirla: ni modos de prueba, ni rutas de quien la
 # compiló, ni más permiso especial que el de la ubicación, y con runtime reforzado. Lo llama Scripts/build.sh --publica.
-# Lo que se reparte es el zip de Scripts/release.sh, que añade las licencias y la firma ad hoc.
+# Lo que se reparte es el zip de Scripts/release.sh, que añade las licencias y la firma.
 #
 # Uso: Scripts/comprueba-publicacion.sh /ruta/Presto.app [<zip> <signed file>]
 #
@@ -70,4 +70,10 @@ if (( $# > 1 )); then
   [[ -n "$key" ]] || fail "it has no public key for updates: this version could not update itself (docs/UPDATES.md)"
   "$UPDATE_SIGNER" verify "$APP" "$2" "$3" "${PRESTO_UPDATE_PREVIOUS_KEY:-}" || fail "an installed copy would reject this update"
 fi
+[[ $# == 1 ]] || {
+  # What macOS remembers when somebody gives access to Apple Music. If it changes, it asks again.
+  certificate=$(tr 'A-F' 'a-f' < "${0:A:h}/release-certificate") || fail "Scripts/release-certificate is missing"
+  requirement=$(codesign -d -r- "$APP" 2>/dev/null)
+  [[ "$requirement" == "designated => identifier \"app.presto.Presto\" and certificate leaf = H\"$certificate\"" ]] || fail "it is not signed with the certificate of the published versions: $requirement"
+}
 echo "Comprobada: sin variables PRESTO_, sin rutas personales, sin más permiso especial que el de la ubicación y con runtime reforzado. Para repartir, el zip de Scripts/release.sh."
