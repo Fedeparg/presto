@@ -82,6 +82,25 @@ struct MotionVideoRepositoryTests {
         }
     }
 
+    @Test("A large card of Home moves only with the video made for a vertical card, a station too")
+    func onlyTheTallOne() async throws {
+        for (type, kind, names, expected) in [
+            ("stations", MotionSource.Kind.station, ["motionDetailSquare", "motionTallVideo3x4"], "motionTallVideo3x4.m3u8"),
+            ("playlists", .playlist, ["motionDetailSquare", "motionSquareVideo1x1", "motionDetailTall"], nil),
+        ] as [(String, MotionSource.Kind, [String], String?)] {
+            let slots = Dictionary(uniqueKeysWithValues: names.map { ($0, ["video": "https://example.com/\($0).m3u8"]) })
+            let answer = StubServer.Reply.json(["data": [["id": "x.1", "type": type, "attributes": ["editorialVideo": slots]]]])
+            let server = StubServer { _, _ in answer }
+            let store = LocalStore.inMemory()
+            try store.state.set(testContext, for: .apiContext)
+            let videos = MotionVideoRepository(access: APIAccess(state: store.state) { makeClient(server, context: $0) }, cache: store.responses)
+            var source = MotionSource(kind: kind, id: "x.1", isTall: true)
+            source.needsTallVideo = true
+            #expect(await videos.video(for: source)?.lastPathComponent == expected)
+            #expect(server.received.map(\.path) == ["/v1/catalog/es/\(type)/x.1"])
+        }
+    }
+
     @Test("Sin red vale la copia caducada, y un fallo no se guarda")
     func offline() async throws {
         let videos = try repository(StubServer { _, _ in .offline })

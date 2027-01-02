@@ -24,7 +24,7 @@ public struct EditorialVideos: Decodable, Sendable, Hashable, Identifiable {
     public let playlists: [Slot: URL]
 
     public init(from decoder: any Decoder) throws {
-        let resource = try ResourceEnvelope(from: decoder, accepting: [.albums, .playlists, .artists])
+        let resource = try ResourceEnvelope(from: decoder, accepting: [.albums, .playlists, .artists, .stations])
         id = resource.id
         type = resource.type
         let videos = resource.attributes.nested("editorialVideo")

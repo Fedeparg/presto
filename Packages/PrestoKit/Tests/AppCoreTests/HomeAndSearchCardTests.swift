@@ -58,6 +58,16 @@ import Testing
         #expect(shelves[4].items[0].showsTitle == false && shelves[4].items[0].subtitle == "Ana Ruiz, Kobo Lane and more")
     }
 
+    /// As in Music: the small cards of Home never move, and the large ones only with their vertical video.
+    @Test func onHomeOnlyTheLargeCardsCanMove() throws {
+        let shelves = try home()
+        let small = shelves.filter { $0.style == .cards }.flatMap(\.items), large = shelves.filter { $0.style == .largeCards }.flatMap(\.items)
+        #expect(!small.isEmpty && small.allSatisfy { $0.motion == nil })
+        let moving = large.compactMap(\.motion)
+        #expect(moving.allSatisfy { $0.needsTallVideo })
+        #expect(moving.contains { $0.kind == .playlist } && moving.contains { $0.kind == .station })
+    }
+
     @Test func whatIsOnAirSaysWhen() throws {
         let live = try #require(try home().first?.items.first)
         let during = try #require(APIDate.timestamp("2026-06-15T12:00:00Z")), after = try #require(APIDate.timestamp("2026-06-15T18:00:01Z")), before = try #require(APIDate.timestamp("2026-06-15T07:59:59Z"))
