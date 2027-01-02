@@ -27,6 +27,12 @@ public struct RootView: View {
         self.player = player
     }
 
+    /// For tests that need the model of the window they look at: `UIAutomation.root` is whoever started last.
+    init(root: RootModel) {
+        _root = State(initialValue: root)
+        player = nil
+    }
+
     public var body: some View {
         let _ = BodyCount.add("RootView")
         NavigationSplitView(columnVisibility: Binding { root.sidebarVisibility } set: { [root] in root.sidebarReported($0) }) {

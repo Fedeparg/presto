@@ -80,11 +80,10 @@ struct PageStackTests {
 
     @Test("En la ventana: volver enseña la misma, y mientras no se ve no se lee, no se pulsa ni tiene el teclado") func enLaVentana() async throws {
         source.page = content("Inicio")
-        let previous = UIAutomation.root
-        let mounted = Mounted(RootView(source: source, initialRoute: .libraryAlbums, player: nil), size: CGSize(width: 1000, height: 700), styleMask: [.titled, .closable], isAccessible: true, isKey: true)
+        let root = RootModel(source: source, initialRoute: .libraryAlbums, isDebugPanelVisible: false, defaults: .temporary())
+        let mounted = Mounted(RootView(root: root), size: CGSize(width: 1000, height: 700), styleMask: [.titled, .closable], isAccessible: true, isKey: true)
         defer { mounted.close() }
-        #expect(await mounted.until { UIAutomation.root !== previous && mounted.elements.contains { $0.label.hasPrefix("Inicio 1") } })
-        let root = try #require(UIAutomation.root)
+        #expect(await mounted.until { mounted.elements.contains { $0.label.hasPrefix("Inicio 1") } })
         func scrolls() -> [NSScrollView] { mounted.views(NSScrollView.self).filter { ($0.documentView?.frame.height ?? 0) > 1500 } }
         let first = try #require(scrolls().first)
         // El teclado, en la lista: si se quedara allí, las flechas la moverían sin verse.
@@ -111,11 +110,11 @@ struct PageStackTests {
     @Test func choosingTheSectionJustLeftShowsItsPageFromTheTop() async throws {
         let cards = (0..<20).map { MediaCard(id: "\($0)", title: "Card \($0)", route: .album(id: "\($0)", library: false)) }
         source.page = .shelves(title: "Shelves", (0..<8).map { shelf in Shelf(id: "s\(shelf)", title: "Shelf \(shelf)", items: cards.map { MediaCard(id: "\(shelf).\($0.id)", title: $0.title, route: $0.route) }) })
-        let previous = UIAutomation.root
-        let mounted = Mounted(RootView(source: source, initialRoute: .home, player: nil), size: CGSize(width: 1000, height: 700), styleMask: [.titled, .closable], isAccessible: true)
+        let root = RootModel(source: source, initialRoute: .home, isDebugPanelVisible: false, defaults: .temporary())
+        let mounted = Mounted(RootView(root: root), size: CGSize(width: 1000, height: 700), styleMask: [.titled, .closable], isAccessible: true)
         defer { mounted.close() }
-        #expect(await mounted.until { UIAutomation.root !== previous && mounted.elements.contains { $0.label.hasPrefix("Card 1") } })
-        let root = try #require(UIAutomation.root), page = root.page(for: root.navigation.current)
+        #expect(await mounted.until { mounted.elements.contains { $0.label.hasPrefix("Card 1") } })
+        let page = root.page(for: root.navigation.current)
         func scrolls(_ isIt: (CGSize) -> Bool) -> [NSScrollView] { mounted.views(NSScrollView.self).filter { isIt($0.documentView?.frame.size ?? .zero) } }
         let vertical = try #require(scrolls { $0.height > 1200 }.first), horizontal = try #require(scrolls { $0.width > 2000 }.first)
         horizontal.contentView.scroll(to: CGPoint(x: 600, y: 0))
@@ -136,11 +135,11 @@ struct PageStackTests {
     @Test func theSectionsVisitedStayMountedAndStartOver() async throws {
         let cards = (0..<60).map { MediaCard(id: "\($0)", title: "Card \($0)", route: .album(id: "\($0)", library: false)) }
         source.page = .grid(title: "Grid", cards)
-        let previous = UIAutomation.root
-        let mounted = Mounted(RootView(source: source, initialRoute: .libraryAlbums, player: nil), size: CGSize(width: 1000, height: 700), styleMask: [.titled, .closable], isAccessible: true)
+        let root = RootModel(source: source, initialRoute: .libraryAlbums, isDebugPanelVisible: false, defaults: .temporary())
+        let mounted = Mounted(RootView(root: root), size: CGSize(width: 1000, height: 700), styleMask: [.titled, .closable], isAccessible: true)
         defer { mounted.close() }
-        #expect(await mounted.until { UIAutomation.root !== previous && mounted.elements.contains { $0.label.hasPrefix("Card 1") } })
-        let root = try #require(UIAutomation.root), page = root.page(for: root.navigation.current), first = root.navigation.current
+        #expect(await mounted.until { mounted.elements.contains { $0.label.hasPrefix("Card 1") } })
+        let page = root.page(for: root.navigation.current), first = root.navigation.current
         func scrolls() -> [NSScrollView] { mounted.views(NSScrollView.self).filter { ($0.documentView?.frame.height ?? 0) > 1200 } }
         let vertical = try #require(scrolls().first)
         vertical.contentView.scroll(to: CGPoint(x: 0, y: 500))
@@ -160,8 +159,6 @@ struct PageStackTests {
     @Test func onlySoManySectionsAreKeptAndNotAFilteredOne() {
         let root = RootModel(source: source, initialRoute: .home, isDebugPanelVisible: false, defaults: .temporary())
         source.page = .grid(title: "Grid", [MediaCard(id: "1", title: "Card", route: album)])
-        root.start()
-        defer { root.stop() }
         let routes: [Route] = [.home, .browse, .radio, .recentlyAdded, .libraryAlbums, .madeForYou]
         for route in routes { root.select(section: route) }
         #expect(root.heldSections.count == RootModel.keptSections)

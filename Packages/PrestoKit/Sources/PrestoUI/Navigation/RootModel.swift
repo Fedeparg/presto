@@ -579,9 +579,8 @@ final class RootModel {
     private func discardOldPages() {
         let positions = Dictionary(uniqueKeysWithValues: navigation.entries.enumerated().map { ($1.id, $0) })
         let section = navigation.entries[0]
-        sections.removeAll { $0.route == section.route }
-        sections = sections.suffix(Self.keptSections - 1) + [section]
-        let kept = Set(sections.map(\.id))
+        sections = sections.filter { $0.route != section.route && pages[$0.id]?.canStartOver == true }.suffix(Self.keptSections - 1) + [section]
+        let kept = heldSections
         pages = pages.filter { positions[$0.key] != nil || kept.contains($0.key) }
         for (id, page) in pages where !kept.contains(id) && abs(positions[id, default: 0] - navigation.index) > Self.retainedDistance {
             page.releaseContent()
