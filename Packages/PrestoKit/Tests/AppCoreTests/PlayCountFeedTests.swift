@@ -42,5 +42,14 @@ struct PlayCountFeedTests {
         #expect(next.marks.counts == [id: 3])
         next.reset()
         #expect(!next.marks.isKnown)
+
+        // For the first frame of Songs they are there at once: the column does not come in later.
+        let first = PlayCountFeed(cache: store.responses, store: store.library)
+        first.showSaved()
+        #expect(first.marks.counts == [id: 3])
+        // And those of this Mac still replace them.
+        first.read = { [PlayedSong(ids: [id], title: "", artist: "", album: nil, plays: 4)] }
+        for await _ in first.counts() {}
+        #expect(first.marks.counts == [id: 4])
     }
 }

@@ -204,7 +204,7 @@ final class FavoriteFeed {
     }
 
     @concurrent
-    private static func favoriteSongs(in store: LibraryStore) async -> Set<String> { (try? store.favoriteSongIDs()) ?? [] }
+    static func favoriteSongs(in store: LibraryStore) async -> Set<String> { (try? store.favoriteSongIDs()) ?? [] }
 
     /// Espera a que no quede nada por preguntar.
     func idle() async {

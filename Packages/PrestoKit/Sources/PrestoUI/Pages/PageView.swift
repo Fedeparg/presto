@@ -32,12 +32,15 @@ struct PageStateView: View {
             } else if let message = page.state.errorMessage, !page.state.isRefreshing {
                 PageErrorView(message: message, fix: page.state.errorFix) { page.reload() }
                     .onAppear { page.errorAppeared() }
+            } else if page.wait == .brief {
+                Color.clear.transition(.identity).task { await page.keepWaiting() }
             } else {
                 PageSkeletonView(route: page.route)
                     .onAppear { page.skeletonAppeared() }
+                    .task(id: page.wait) { await page.keepWaiting() }
                     .allowsHitTesting(false)
                     .zIndex(1)
-                    .transition(Motion.fade)
+                    .transition(page.wait == .long ? Motion.fade : .identity)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

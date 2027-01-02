@@ -302,7 +302,8 @@ final class LibraryRouteLoader: RouteLoading {
             mustReadAgain = true
             return
         }
-        reading = Task(priority: .userInitiated) { [weak self, page, name, popularity = popularity?.reader, store = library.store] in
+        // At once: the reading is not for the main thread, which has a page to draw first.
+        reading = Task.immediate(priority: .userInitiated) { [weak self, page, name, popularity = popularity?.reader, store = library.store] in
             while true {
                 self?.mustReadAgain = false
                 let new = await Self.readInBackground(page, from: store, popularity, name: name)

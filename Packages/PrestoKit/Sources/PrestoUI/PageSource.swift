@@ -20,6 +20,11 @@ public protocol PageFeed: AnyObject {
     func reload(_ route: Route)
     /// Aviso de que el usuario probablemente abra esta página (ratón encima). No debe bloquear.
     func prefetch(_ route: Route)
+    /// The beginning of a list of the library in another order, which is also kept on the Mac: read at once, for the first frame. `nil` if it is not
+    /// kept in that order, or is not all here.
+    func firstRows(of route: Route, by sort: ListSort) -> PageContent?
+    /// Where the order of its list is kept from one time to the next. `nil`: nowhere.
+    func savedOrder(of route: Route) -> SavedOrderStore?
     /// Lo que se sepa ya de la barra lateral, para pintarla entera en el primer fotograma. No toca la red.
     func cachedSidebar() -> SidebarContents
     /// Playlists de la barra lateral: primero la caché, luego la red.
@@ -88,6 +93,11 @@ public protocol PlaybackOrders: AnyObject {
     func preparePlayAll(in route: Route, isInside: Bool)
     /// Lo mismo con el de una tarjeta.
     func preparePlay(_ card: MediaCard, isInside: Bool)
+}
+
+extension PageSource {
+    public func firstRows(of route: Route, by sort: ListSort) -> PageContent? { nil }
+    public func savedOrder(of route: Route) -> SavedOrderStore? { nil }
 }
 
 extension PlaybackOrders {

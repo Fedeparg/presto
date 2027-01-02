@@ -140,6 +140,11 @@ extension LibraryStore {
     }
 
     /// Estas canciones, en este orden. Faltan las que ya no estén.
+    /// The ones that are not only in a playlist.
+    public func librarySongs(ids: [String]) throws -> [LibrarySong] {
+        try read("library.songsByID") { db in try ids.compactMap { try Self.songs(db, "WHERE id = ? AND isInLibrary = 1", [$0]).first } }
+    }
+
     public func songs(ids: [String]) throws -> [LibrarySong] {
         try read("library.songsByID") { db in try ids.compactMap { try Self.songs(db, "WHERE id = ?", [$0]).first } }
     }

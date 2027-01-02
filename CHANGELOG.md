@@ -3,6 +3,17 @@
 Notable changes in each version. Each one says what is **new**, what has **changed** and what is **fixed**.
 The app shows the section of a version when it offers it, and so does its [release page](https://github.com/Fedeparg/presto/releases).
 
+## [Unreleased]
+
+### Changed
+
+- Songs opens three times faster, and Albums in about half the time.
+- The order of Songs is kept up to date in the background, so a new song, a favorite or a play is in its place before you open the page.
+
+### Fixed
+
+- The first click in the sidebar just after opening Presto no longer gets lost, which left the old page on screen until the next click.
+
 ## [0.2.0] beta - 2027-01-02
 
 ### New

@@ -47,7 +47,10 @@ public final class LivePageSource: PageSource {
             editor?.onChange = { [weak self] in self?.libraryEdited($0) }
             editor?.onAnswer = { [weak self] in self?.answered($0) }
             editor?.pinned = { [weak self] in self?.pins.current()?.map(\.id) }
-            editor?.onFavoriteChange = { [weak self] in self?.favoriteFeed.edited($0, $1) }
+            editor?.onFavoriteChange = { [weak self] in
+                self?.favoriteFeed.edited($0, $1)
+                self?.refreshSongOrderSoon()
+            }
             editor?.videos.page = { [weak self] in
                 guard let loader = self?.loader(for: .libraryMusicVideos) else { return nil }
                 let state = loader.cachedState()
@@ -77,6 +80,10 @@ public final class LivePageSource: PageSource {
     private let resets = Broadcast<Void>()
     /// Lo que hay montado es de cuando no había sesión: errores, sobre todo.
     private var wasClosed = false
+    private var orderRefresh: Task<Void, Never>?
+    /// Where the order of each section is remembered.
+    var defaults = UserDefaults.standard
+    var orderPause = Duration.seconds(2)
 
     init(access: APIAccess, cache: ResponseCache, library: LibraryService, capacity: Int = 24, recipes: ((Route) -> any PageRecipe<PageContent>)? = nil) {
         let concerts = ConcertSearchBox()
@@ -113,7 +120,63 @@ public final class LivePageSource: PageSource {
     // Las páginas de la barra lateral se leen al abrir la app (`warmSections`) y las demás al pasar el ratón por encima.
     // Solo lee aquí la que se abre sin eso: esperarla fuera enseñaría un instante la página vacía.
     public func cachedState(for route: Route) -> PageState? {
-        MainThreadWait.allow("primer fotograma de una página sin adelantar") { loader(for: route).cachedState() }
+        MainThreadWait.allow("primer fotograma de una página sin adelantar") {
+            if route == .librarySongs { playCounts.showSaved() }
+            return loader(for: route).cachedState()
+        }
+    }
+
+    public func firstRows(of route: Route, by sort: ListSort) -> PageContent? {
+        guard let page = LibraryPage(route) else { return nil }
+        return MainThreadWait.allow("primer fotograma de una lista en otro orden") {
+            let interval = Metrics.begin("page.fromLibrary", route.name)
+            let content = (try? page.firstRows(from: library.store, by: sort)) ?? (route == .librarySongs ? savedFirstSongs(by: sort) : nil)
+            interval.end(content == nil ? "miss" : "first, sorted")
+            return content
+        }
+    }
+
+    /// The orders the library has no index for, from the one kept. If any of them is gone it is old, and the whole list is waited for.
+    private func savedFirstSongs(by sort: ListSort) -> PageContent? {
+        guard let body = try? cache.response(forKey: Self.songOrderKey)?.body, let saved = try? JSONDecoder().decode(SavedOrder.self, from: body), saved.isSorted(by: sort),
+              (try? library.store.isComplete([.songs])) == true, let songs = try? library.store.librarySongs(ids: saved.head), songs.count == saved.head.count else { return nil }
+        return .tracks(title: Strings.text("page.songs"), songs.map { LibraryMapper.track($0, showsArtwork: true, showsNumber: false) })
+    }
+
+    /// With what is the account's: it goes when the session is closed or the user changes.
+    nonisolated static let songOrderKey = RawRequest.personalCatalogPrefix + "order.songs"
+
+    public func savedOrder(of route: Route) -> SavedOrderStore? {
+        guard route == .librarySongs else { return nil }
+        return SavedOrderStore { [cache] in
+            (try? await cache.loadResponse(forKey: Self.songOrderKey)).flatMap { $0 }.flatMap { try? JSONDecoder().decode(SavedOrder.self, from: $0.body) }
+        } save: { [cache, ticket = cache.ticket()] in
+            if let body = try? JSONEncoder().encode($0) { try? await cache.store(body, forKey: Self.songOrderKey, ticket: ticket) }
+        }
+    }
+
+    /// The order of Songs is worked out when the app starts and when the songs or their favourites change, and not when they are opened.
+    func refreshSongOrder() async {
+        let store = library.store
+        await savedOrder(of: .librarySongs)?.refreshSongs(in: defaults) { try? LibraryPage(.librarySongs)?.content(from: store) } facts: { kind in
+            switch kind {
+            // The ones known: Apple is asked about the rest when they are seen.
+            case .favorites: return SongFacts(favorites: await FavoriteFeed.favoriteSongs(in: store))
+            case .plays:
+                var plays: [String: Int] = [:]
+                for await counts in playCounts.counts() { plays = counts }
+                return SongFacts(plays: plays)
+            }
+        }
+    }
+
+    private func refreshSongOrderSoon() {
+        orderRefresh?.cancel()
+        // A synchronization tells of many changes.
+        orderRefresh = Task(priority: .utility) { [weak self, orderPause] in
+            try? await Task.sleep(for: orderPause)
+            if !Task.isCancelled { await self?.refreshSongOrder() }
+        }
     }
 
     public func states(for route: Route) -> AsyncStream<PageState> {
@@ -126,6 +189,8 @@ public final class LivePageSource: PageSource {
         for route in Self.sections where loaders[route] == nil {
             await loader(for: route).warm()
         }
+        playCounts.warm()
+        await refreshSongOrder()
     }
 
     private static let sections: [Route] = [
@@ -771,6 +836,10 @@ public final class LivePageSource: PageSource {
         knownLinks = [:]
         let changes = withProvisionalIDs(changes)
         loaders.values.forEach { $0.libraryChanged(changes) }
+        if changes.contains(.songs) {
+            playCounts.songsChanged()
+            refreshSongOrderSoon()
+        }
         sidebar.libraryChanged(changes)
         // Lo fijado puede haber dejado de estar en la biblioteca.
         pins.presentAgain()
@@ -797,6 +866,10 @@ public final class LivePageSource: PageSource {
         knownLinks = [:]
         let changes = withProvisionalIDs(changes)
         loaders.values.forEach { $0.libraryEdited(changes) }
+        if changes.contains(.songs) {
+            playCounts.songsChanged()
+            refreshSongOrderSoon()
+        }
         sidebar.libraryChanged(changes)
         pins.presentAgain()
     }

@@ -46,11 +46,17 @@ struct PageStack: View {
         }
     }
 
-    /// Lo que la página pone en la barra, cuando ya se ve la página. Colocar la barra cuesta unos 50 ms de sistema.
+    /// Lo que la página pone en la barra, cuando ya se ve la página. Colocar la barra cuesta unos 50 ms de sistema. Also after its covers, which come
+    /// from the disk a moment later and would wait for it.
     private func bringToolbar() {
         let page = root.page(for: root.navigation.current)
         page.hasPageBehind = root.navigation.canGoBack
-        page.whenPainted = { [weak root] in root?.updateToolbar() }
+        page.whenPainted = { [weak root] in
+            Task {
+                await PaintMonitor.shared.coversDrawn()
+                root?.updateToolbar()
+            }
+        }
         // Con el esqueleto puesto tampoco se espera más que esto: hay que poder volver.
         Task { [weak root, weak page] in
             try? await Task.sleep(for: .milliseconds(250))

@@ -27,6 +27,8 @@ final class PageModel {
     let abilities: ListAbilities
     /// Con qué se hizo lo que se pinta, que mientras se ordena no es lo último que se ha pedido, y si faltaba parte.
     @ObservationIgnored private var shownAs = (request: ListRequest(), isPartial: false)
+    /// What is seen is only the beginning of the list, straight from the library.
+    @ObservationIgnored private var showsFirstRows = false
     /// Cómo se ve la lista, si no es como viene.
     var arrangement: ListArrangement? {
         shownAs.request.isPlain ? nil : ListArrangement(request: shownAs.request, natural: abilities.natural, isWhole: !shownAs.isPartial, facts: index?.facts ?? SongFacts())
@@ -96,6 +98,7 @@ final class PageModel {
         origin = cached?.content == nil ? .waited : .cache
         request.sort = memory.sort(for: abilities)
         relist()
+        if shown == nil, state.content != nil { wait = .brief }
         checkReordering()
     }
 
@@ -175,7 +178,8 @@ final class PageModel {
         guard merged != state else { return }
         let contentChanged = merged.content != state.content
         state = merged
-        if !contentChanged, listing == nil { shownAs.isPartial = state.isPartial }
+        // Or it was all there is, and it is all here already.
+        if !contentChanged, listing == nil { (shownAs.isPartial, showsFirstRows) = (state.isPartial, showsFirstRows && state.isPartial) }
         // O se esperaba a que llegara entera.
         if contentChanged || (shown == nil && listing == nil) { relist() } else if released != nil, let shown { recover(in: shown) }
         if contentChanged { checkReordering() }
@@ -217,9 +221,9 @@ final class PageModel {
             return show(nil)
         }
         guard !request.isPlain else { return show(content, isNewRequest: isNewRequest) }
-        if shown == nil, request.sort != nil, state.isPartial, state.errorMessage == nil { return }
+        if shown == nil || showsFirstRows, request.sort != nil, state.isPartial, state.errorMessage == nil { return showFirstRows(isNewRequest: isNewRequest) }
         var index = (index?.content == content ? index : lists.index(of: content, for: route)) ?? ListIndex(content, natural: abilities.natural)
-        let facts = request.sort?.field.facts.map { source.songFacts($0, of: content.tracks) }
+        let facts = request.sort?.field.facts.map { source.songFacts($0, of: content.tracks) }, orders = source.savedOrder(of: route)
         if !request.isFiltering, let known = lists.list(of: content, by: request.sort, for: route) {
             self.index = index
             show(known, isNewRequest: isNewRequest)
@@ -227,13 +231,13 @@ final class PageModel {
             return
         }
         if let facts {
-            listing = Task { [request] in
+            listing = Task { [request, orders] in
                 var known: SongFacts?
                 for await facts in facts {
                     known = facts
                     break
                 }
-                let (list, index) = await Self.list(index.with(known ?? index.facts), request)
+                let (list, index) = await Self.list(index.with(known ?? index.facts), request, orders)
                 guard !Task.isCancelled else { return }
                 keep(list, index)
                 listing = nil
@@ -247,8 +251,10 @@ final class PageModel {
             keep(result, index)
             return show(result, isNewRequest: isNewRequest)
         }
-        listing = Task { [request, index] in
-            let (list, index) = await Self.list(index, request)
+        if shown == nil { showFirstRows() }
+        // At once: it is not the main thread that does it, and it would only wait for it to finish drawing.
+        listing = Task.immediate { [request, index, orders] in
+            let (list, index) = await Self.list(index, request, orders)
             guard !Task.isCancelled else { return }
             keep(list, index)
             listing = nil
@@ -256,10 +262,18 @@ final class PageModel {
         }
     }
 
+    /// Until the whole list is in the order it was left in, its beginning, which the library has ready.
+    private func showFirstRows(isNewRequest: Bool = false) {
+        guard let sort = request.sort, !request.isFiltering, let first = source.firstRows(of: route, by: sort) else { return }
+        show(first, isNewRequest: isNewRequest)
+        showsFirstRows = true
+        shownAs.isPartial = true
+    }
+
     private func refine(_ index: ListIndex, with facts: AsyncStream<SongFacts>) {
-        refining = Task { [request] in
+        refining = Task { [request, orders = source.savedOrder(of: route)] in
             for await facts in facts where facts != self.index?.facts {
-                let (list, index) = await Self.list(index.with(facts), request)
+                let (list, index) = await Self.list(index.with(facts), request, orders)
                 guard !Task.isCancelled else { return }
                 keep(list, index)
                 show(list)
@@ -273,10 +287,11 @@ final class PageModel {
     }
 
     @concurrent
-    private static func list(_ index: ListIndex, _ request: ListRequest) async -> (PageContent, ListIndex) {
+    private static func list(_ index: ListIndex, _ request: ListRequest, _ orders: SavedOrderStore?) async -> (PageContent, ListIndex) {
         let interval = Metrics.begin("page.list", "\(index.content.elementCount)")
         defer { interval.end() }
         var index = index
+        if let orders, let sort = request.sort, !request.isFiltering { return (await index.list(by: sort, savedIn: orders), index) }
         let list = index.list(request)
         return (list, index)
     }
@@ -284,6 +299,7 @@ final class PageModel {
     /// Si la lista cambia, la selección sigue a las canciones, no a las filas.
     private func show(_ new: PageContent?, isNewRequest: Bool = false) {
         shownAs = (request, state.isPartial)
+        showsFirstRows = false
         guard new != shown else { return }
         if released != nil {
             if let new { recover(in: new) }
@@ -403,6 +419,30 @@ final class PageModel {
     private func finishPainting() {
         whenPainted?()
         whenPainted = nil
+    }
+
+    /// What there is to do while nothing can be shown yet.
+    enum Wait {
+        /// Its list is on this Mac and is being put in order: it takes a moment, and a placeholder would only flash and delay it.
+        case brief
+        case placeholder
+        /// Seen for long enough to notice it go: it fades. Before that, fading it would only cover a page that is already finished.
+        case long
+    }
+
+    private(set) var wait = Wait.placeholder
+    private static let briefWait = Duration.milliseconds(150), longWait = Duration.milliseconds(400)
+
+    /// Called while nothing is shown, and again when the kind of wait changes.
+    func keepWaiting() async {
+        let next: Wait, time: Duration
+        switch wait {
+        case .brief: (next, time) = (.placeholder, Self.briefWait)
+        case .placeholder: (next, time) = (.long, Self.longWait)
+        case .long: return
+        }
+        try? await Task.sleep(for: time)
+        if !Task.isCancelled, shown == nil { wait = next }
     }
 
     func skeletonAppeared() {

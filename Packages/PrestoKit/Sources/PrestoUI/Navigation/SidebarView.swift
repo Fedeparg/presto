@@ -9,31 +9,7 @@ struct SidebarView: View {
     var body: some View {
         let _ = BodyCount.add("SidebarView")
         List(selection: selection) {
-            row(.search, .search, "magnifyingglass")
-            row(.home, .home, "house")
-            row(.browse, .browse, "square.grid.2x2")
-            row(.radio, .radio, "dot.radiowaves.left.and.right")
-
-            Section {
-                SidebarPins(root: root)
-                row(.recentlyAdded, .recentlyAdded, "clock")
-                row(.libraryArtists, .artists, "music.microphone")
-                row(.libraryAlbums, .albums, "square.stack")
-                row(.librarySongs, .songs, "music.note")
-                row(.libraryMusicVideos, .musicVideos, "music.note.tv")
-                row(.madeForYou, .madeForYou, "person.crop.square")
-            } header: {
-                header(.library)
-            }
-
-            Section {
-                row(.libraryPlaylists, .allPlaylists, "square.grid.3x3")
-                    .contextMenu { NewFolderItem(root: root) }
-                    .modifier(DropTarget(spot: .playlists, root: root))
-                ForEach(root.sidebar.playlists) { SidebarPlaylistRow(playlist: $0, root: root) }
-            } header: {
-                header(.playlists).contextMenu { NewFolderItem(root: root) }
-            }
+            SidebarRows(root: root)
         }
         .listStyle(.sidebar)
         // Las playlists y los fijados que llegan de Apple entran y salen con la animación de la lista. Al
@@ -52,17 +28,51 @@ struct SidebarView: View {
         .overCurrentPage(of: root)
     }
 
-    private func header(_ title: L10n) -> some View {
-        // Como en Música. El que pone la lista por su cuenta es el terciario, más flojo.
-        Text(verbatim: title.text).foregroundStyle(.secondary).modifier(SidebarFont(isHeader: true)).accessibilityAddTraits(.isHeader)
-    }
-
     private var selection: Binding<SidebarItem?> {
         Binding {
             root.sidebarItem
         } set: { item in
             if let item { root.select(item) }
         }
+    }
+}
+
+/// The rows, apart from the list: moving the highlight evaluates the list again, and with the rows in it, all of them.
+private struct SidebarRows: View {
+    let root: RootModel
+
+    var body: some View {
+        let _ = BodyCount.add("SidebarRows")
+        row(.search, .search, "magnifyingglass")
+        row(.home, .home, "house")
+        row(.browse, .browse, "square.grid.2x2")
+        row(.radio, .radio, "dot.radiowaves.left.and.right")
+
+        Section {
+            SidebarPins(root: root)
+            row(.recentlyAdded, .recentlyAdded, "clock")
+            row(.libraryArtists, .artists, "music.microphone")
+            row(.libraryAlbums, .albums, "square.stack")
+            row(.librarySongs, .songs, "music.note")
+            row(.libraryMusicVideos, .musicVideos, "music.note.tv")
+            row(.madeForYou, .madeForYou, "person.crop.square")
+        } header: {
+            header(.library)
+        }
+
+        Section {
+            row(.libraryPlaylists, .allPlaylists, "square.grid.3x3")
+                .contextMenu { NewFolderItem(root: root) }
+                .modifier(DropTarget(spot: .playlists, root: root))
+            ForEach(root.sidebar.playlists) { SidebarPlaylistRow(playlist: $0, root: root) }
+        } header: {
+            header(.playlists).contextMenu { NewFolderItem(root: root) }
+        }
+    }
+
+    private func header(_ title: L10n) -> some View {
+        // Como en Música. El que pone la lista por su cuenta es el terciario, más flojo.
+        Text(verbatim: title.text).foregroundStyle(.secondary).modifier(SidebarFont(isHeader: true)).accessibilityAddTraits(.isHeader)
     }
 
     private func row(_ route: Route, _ title: L10n, _ symbol: String) -> some View {
