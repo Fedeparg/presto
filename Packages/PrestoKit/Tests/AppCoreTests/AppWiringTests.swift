@@ -64,6 +64,21 @@ import Testing
         }
     }
 
+    /// Like the rest of the account: not even in the parts of the file that are no longer used.
+    @Test func theRecentSearchesLeaveNoTraceInTheFile() async throws {
+        try await withApp { app, _, _ in
+            let recents = try #require(app.search.recents), file = try #require(app.store.fileURL).path
+            func isInTheFile() -> Bool {
+                ["", "-wal"].contains { (try? Data(contentsOf: URL(filePath: file + $0)))?.range(of: Data("Zarzamora".utf8)) != nil }
+            }
+            recents.add(RecentSearch(TrackRow(id: "1", title: "Zarzamora", artist: "Alguien"), isLibrary: false))
+            #expect(await eventually(isInTheFile))
+            let forget = try #require(app.library.didForgetAccount)
+            await forget(.closed)
+            #expect(await eventually { !isInTheFile() })
+        }
+    }
+
     /// De una en una: lo último que se guarda es lo último que se ha abierto.
     @Test func theRecentSearchesAreSavedInOrder() async throws {
         let state = LocalStore.inMemory().state, recents = RecentSearches.stored(in: state)

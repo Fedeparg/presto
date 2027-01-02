@@ -75,27 +75,42 @@ final class StoreConnection: Sendable {
     /// Lo demás es limpieza: si falla se apunta, porque el borrado ya está hecho.
     func eraseAsync<T: Sendable>(_ body: @escaping @Sendable (Database) throws -> T) async throws -> T {
         do {
-            return try await writer.writeWithoutTransaction { db in
-                try db.execute(sql: "PRAGMA secure_delete = ON")
-                defer { try? db.execute(sql: "PRAGMA secure_delete = FAST") }
-                var result: T?
-                try db.inTransaction {
-                    result = try body(db)
-                    try Self.returnFreeSpace(db)
-                    return .commit
-                }
-                if self.fileURL != nil {
-                    do { _ = try db.checkpoint(.truncate) } catch {
-                        Self.logger.error("Lo borrado puede seguir un tiempo en el fichero WAL: \(error)")
-                    }
-                }
-                return result!
-            }
+            return try await writer.writeWithoutTransaction { try self.erase(in: $0, body) }
         } catch {
-            // Cancelar no es fallar: quien lo ha pedido lo volverá a pedir.
-            if !(error is CancellationError) { mark("No se ha podido borrar lo de otra cuenta", error) }
-            throw error
+            throw notingErasure(error)
         }
+    }
+
+    /// The same, blocking the thread. Only for closing the app.
+    func erase<T>(_ name: StaticString = #function, _ body: (Database) throws -> T) throws -> T {
+        do {
+            return try MainThreadWait.watch(.write, "\(name)") { try writer.writeWithoutTransaction { try erase(in: $0, body) } }
+        } catch {
+            throw notingErasure(error)
+        }
+    }
+
+    private func erase<T>(in db: Database, _ body: (Database) throws -> T) throws -> T {
+        try db.execute(sql: "PRAGMA secure_delete = ON")
+        defer { try? db.execute(sql: "PRAGMA secure_delete = FAST") }
+        var result: T?
+        try db.inTransaction {
+            result = try body(db)
+            try Self.returnFreeSpace(db)
+            return .commit
+        }
+        if fileURL != nil {
+            do { _ = try db.checkpoint(.truncate) } catch {
+                Self.logger.error("Lo borrado puede seguir un tiempo en el fichero WAL: \(error)")
+            }
+        }
+        return result!
+    }
+
+    private func notingErasure(_ error: any Error) -> any Error {
+        // Cancelar no es fallar: quien lo ha pedido lo volverá a pedir.
+        if !(error is CancellationError) { mark("No se ha podido borrar lo de otra cuenta", error) }
+        return error
     }
 
     /// Si SQLite dice que el fichero está dañado, deja una marca al lado para que la próxima

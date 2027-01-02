@@ -29,6 +29,8 @@ public final class StateStore: Sendable {
         var values: [String: Data]
         /// Claves cambiadas que aún no están en disco.
         var dirty: Set<String> = []
+        /// Of those, the ones whose old value must not stay in the file.
+        var erased: Set<String> = []
         var isFlushScheduled = false
     }
 
@@ -66,11 +68,17 @@ public final class StateStore: Sendable {
         update(key.name, to: nil)
     }
 
-    private func update(_ name: String, to data: Data?) {
+    /// Like `remove`, and leaves no trace of the value in the file either: for what belonged to an account.
+    public func erase<Value>(_ key: StateKey<Value>) {
+        update(key.name, to: nil, isErasing: true)
+    }
+
+    private func update(_ name: String, to data: Data?, isErasing: Bool = false) {
         let mustSchedule = state.withLock { state in
             guard state.values[name] != data else { return false }
             state.values[name] = data
             state.dirty.insert(name)
+            if isErasing { state.erased.insert(name) }
             defer { state.isFlushScheduled = true }
             return !state.isFlushScheduled
         }
@@ -85,37 +93,52 @@ public final class StateStore: Sendable {
 
     /// Escribe ya los cambios pendientes. Si falla, siguen pendientes para el próximo intento.
     public func flush() async throws {
-        guard hasChanges else { return }
+        if hasChanges(erased: false) {
+            try await write(erased: false) { [connection] in try await connection.writeAsync($0) }
+        }
+        if hasChanges(erased: true) {
+            try await write(erased: true) { [connection] in try await connection.eraseAsync($0) }
+        }
+    }
+
+    private func write(erased: Bool, _ run: (@escaping @Sendable (Database) throws -> Void) async throws -> Void) async throws {
         let interval = Metrics.begin("store.state.write")
         defer { interval.end() }
         let taken = OSAllocatedUnfairLock(initialState: Set<String>())
-        do { try await connection.writeAsync { [self] in try writeChanges($0, taken: taken) } } catch {
-            restore(taken)
+        do { try await run { [self] in try writeChanges($0, erased: erased, taken: taken) } } catch {
+            restore(taken, erased: erased)
             throw error
         }
     }
 
     func flushBlocking() throws {
-        guard hasChanges else { return }
+        if hasChanges(erased: false) { try writeBlocking(erased: false) { body in try connection.write { try body($0) } } }
+        if hasChanges(erased: true) { try writeBlocking(erased: true) { body in try connection.erase { try body($0) } } }
+    }
+
+    private func writeBlocking(erased: Bool, _ run: ((Database) throws -> Void) throws -> Void) throws {
         let interval = Metrics.begin("store.state.write", "bloqueante")
         defer { interval.end() }
         let taken = OSAllocatedUnfairLock(initialState: Set<String>())
-        do { try connection.write { try writeChanges($0, taken: taken) } } catch {
-            restore(taken)
+        do { try run { try writeChanges($0, erased: erased, taken: taken) } } catch {
+            restore(taken, erased: erased)
             throw error
         }
     }
 
-    private var hasChanges: Bool { state.withLock { !$0.dirty.isEmpty } }
+    /// - Parameter erased: the ones that leave no trace, or the others. They are written apart: erasing costs more.
+    private func hasChanges(erased: Bool) -> Bool { state.withLock { !(erased ? $0.erased : $0.dirty.subtracting($0.erased)).isEmpty } }
 
     /// Recoge los cambios ya dentro de la escritura. Las escrituras van de una en una, así que
     /// un valor antiguo nunca puede llegar al disco después de uno más nuevo.
-    private func writeChanges(_ db: Database, taken: OSAllocatedUnfairLock<Set<String>>) throws {
+    private func writeChanges(_ db: Database, erased: Bool, taken: OSAllocatedUnfairLock<Set<String>>) throws {
         let changes = state.withLock { state in
-            let changes = state.dirty.map { (name: $0, data: state.values[$0]) }
-            state.dirty.removeAll()
+            let names = erased ? state.erased : state.dirty.subtracting(state.erased)
+            state.dirty.subtract(names)
+            state.erased.subtract(names)
+            // What is left to erase, if anything, is written right after by the same flush.
             state.isFlushScheduled = false
-            return changes
+            return names.map { (name: $0, data: state.values[$0]) }
         }
         taken.withLock { $0 = Set(changes.map(\.name)) }
         for change in changes {
@@ -130,8 +153,11 @@ public final class StateStore: Sendable {
         }
     }
 
-    private func restore(_ taken: OSAllocatedUnfairLock<Set<String>>) {
+    private func restore(_ taken: OSAllocatedUnfairLock<Set<String>>, erased: Bool) {
         let names = taken.withLock { $0 }
-        state.withLock { $0.dirty.formUnion(names) }
+        state.withLock { state in
+            state.dirty.formUnion(names)
+            if erased { state.erased.formUnion(names) }
+        }
     }
 }

@@ -68,6 +68,43 @@ import Testing
         #expect(try storedValue(in: store) == nil)
     }
 
+    /// Neither in the pages that are no longer used nor in the WAL, also if the app is closed before it is written.
+    @Test(arguments: [true, false]) func whatIsErasedLeavesNoTraceInTheFile(isClosing: Bool) async throws {
+        let folder = TestFolder(), store = LocalStore.open(at: folder.database), key = StateKey("searches", default: [String]())
+        func remaining() throws -> [String] {
+            let text = try ["", "-wal"].map { folder.database.path + $0 }.filter(FileManager.default.fileExists)
+                .map { String(decoding: try Data(contentsOf: URL(fileURLWithPath: $0)), as: UTF8.self) }.joined()
+            return ["Zarzamora", "Quimera", "310.5"].filter(text.contains)
+        }
+        // Long enough to need pages of its own, and written more than once, like the real list.
+        for word in ["Zarzamora", "Quimera"] {
+            try store.state.set((0..<1000).map { "\(word) \($0)" }, for: key)
+            try await store.flush()
+        }
+        #expect(try remaining() == ["Zarzamora", "Quimera"])
+        store.state.erase(key)
+        try store.state.set(310.5, for: Self.width)
+        if isClosing { try store.flushBlocking() } else { try await store.flush() }
+        #expect(try remaining() == ["310.5"], "the rest stays")
+        #expect(store.state.value(for: key) == [] && store.state.value(for: Self.width) == 310.5)
+        // And it can be used again.
+        try store.state.set(["otra"], for: key)
+        try await store.flush()
+        #expect(LocalStore.open(at: folder.database).state.value(for: key) == ["otra"])
+    }
+
+    @Test func anErasureThatFailsStaysPending() async throws {
+        let store = try LocalStore.temporary()
+        try store.state.set(300, for: Self.width)
+        try await store.state.flush()
+        try await store.connection.writeAsync { try $0.execute(sql: "ALTER TABLE appState RENAME TO parked") }
+        store.state.erase(Self.width)
+        await #expect(throws: (any Error).self) { try await store.state.flush() }
+        try await store.connection.writeAsync { try $0.execute(sql: "ALTER TABLE parked RENAME TO appState") }
+        try await store.state.flush()
+        #expect(try storedValue(in: store) == nil)
+    }
+
     @Test func concurrentUse() async throws {
         let store = try LocalStore.temporary()
         await withThrowingTaskGroup(of: Void.self) { group in
