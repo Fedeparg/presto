@@ -16,7 +16,7 @@ In music, *presto* means very fast. This is a native client that works the way t
 
 <sub>Medians on one MacBook Pro with M1 Pro, January 2, 2027, nothing playing. [How it was measured](#performance)</sub>
 
-**[Download Presto 0.2](https://github.com/Fedeparg/presto/releases/download/v0.2.0/Presto-0.2.0.zip)** · [How to open it the first time](#install) · [What is new](CHANGELOG.md)
+**[Download Presto 0.2.1](https://github.com/Fedeparg/presto/releases/download/v0.2.1/Presto-0.2.1.zip)** · [How to open it the first time](#install) · [What is new](CHANGELOG.md)
 
 An independent project: not made, sponsored or endorsed by Apple. You need your own Apple Music subscription.
 
@@ -25,7 +25,7 @@ English · [Español](README.es.md)
 ![macOS 26+](https://img.shields.io/badge/macOS-26%2B-555555)
 ![Swift 6](https://img.shields.io/badge/Swift-6-555555)
 [![MIT License](https://img.shields.io/badge/License-MIT-555555)](LICENSE)
-[![Version 0.2.0 beta](https://img.shields.io/badge/Version-0.2.0_beta-555555)](CHANGELOG.md)
+[![Version 0.2.1 beta](https://img.shields.io/badge/Version-0.2.1_beta-555555)](CHANGELOG.md)
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/capturas/en/home-dark.png"><img src="docs/assets/capturas/en/home-light.png" alt="The Home page in Presto"></picture>
 
@@ -133,7 +133,7 @@ Presto has been tried on **one Mac, with one account, on macOS 27.3**. There are
 - **From the app, only with made-up data or not at all:** created stations, credits, Suggest Less, pins, folders, drag and drop into playlists, reordering playlists,
   Library Mix, concerts, switching to another account, and VoiceOver by ear.
 
-The full list of limits is in [docs/releases/0.2.0.md](docs/releases/0.2.0.md).
+The full list of limits is in [docs/releases/0.2.1.md](docs/releases/0.2.1.md).
 
 ## What it does not do
 
@@ -148,7 +148,7 @@ The full list of limits is in [docs/releases/0.2.0.md](docs/releases/0.2.0.md).
 You need a Mac with **Apple silicon**, **macOS 26 or later** and an Apple Music subscription, signed in to the Music app on that Mac.
 It has only been tested on macOS 27.3.
 
-1. Download [`Presto-0.2.0.zip`](https://github.com/Fedeparg/presto/releases/download/v0.2.0/Presto-0.2.0.zip) and open it to unzip it.
+1. Download [`Presto-0.2.1.zip`](https://github.com/Fedeparg/presto/releases/download/v0.2.1/Presto-0.2.1.zip) and open it to unzip it.
 2. Move `Presto.app` to your Applications folder.
 3. Open it. macOS will block it, because the app is **not notarized by Apple**: that requires a paid developer account,
    which this project does not have. Close the warning without moving the app to the Trash.
