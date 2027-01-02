@@ -52,14 +52,15 @@ package final class Gate: Sendable {
 open class StubHTTPServer: @unchecked Sendable {
     // `@unchecked` solo por ser una clase que se hereda: todo lo que guarda es constante y `Sendable`.
     package let session: URLSession
-    private let id = UUID().uuidString
     private let requests = Mutex<[URLRequest]>([])
     private let sent = Mutex<[String]>([])
     private let settled = Mutex<[String: Int]>([:])
     private let handler: @Sendable (URLRequest, Int) -> StubReply
 
     /// El manejador recibe la petición y cuántas a la misma ruta hubo antes.
-    package init(answering handler: @escaping @Sendable (URLRequest, Int) -> StubReply) {
+    /// - Parameter id: unique to each one. It has no default value because subclasses inherit this initializer: a trailing closure
+    ///   has to mean theirs.
+    package init(id: String, answering handler: @escaping @Sendable (URLRequest, Int) -> StubReply) {
         self.handler = handler
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [StubProtocol.self]

@@ -50,6 +50,8 @@ Ninguna de las dos depende de Presto: salen igual en un programa suelto con una 
 
 Así que es un `LazyVStack` como el de las listas de canciones, con el teclado y el papel de cada fila puestos a mano. `PRESTO_SELFTEST_ONLY=artists` repite el camino que cerraba la app.
 
+The queue is still a `List`, for reordering and dropping, and since 0.2 it is also filled in steps: at most 190 rows first, then the rest of what comes next, then the rest of what has played (both at once give the warning too). Its list is emptied before it is taken away (`QueueMount`), so the crash above does not reach it. `PRESTO_SELFTEST_ONLY=queue-long` opens, changes and removes long queues.
+
 ## Componentes del sistema
 
 `backgroundExtensionEffect` para el color de la foto bajo la barra lateral, `ViewThatFits`, `ScrollPosition`, `onKeyPress`, `Menu`, `contextMenu`, `help` y `Glass`. No hay animaciones nuevas ni excepciones de AppKit nuevas: el gris del artista elegido cuando la lista no tiene el teclado es `.quaternary`, de SwiftUI.

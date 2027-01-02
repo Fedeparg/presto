@@ -152,13 +152,16 @@ public final class PlayerBarModel {
     /// La cola. Solo la observa su panel, mientras está abierto.
     public var queue: QueueDisplay {
         didSet {
-            if queue.isRearrangement(of: oldValue) { queueArrangement += 1 }
+            if queue.isRearrangement(of: oldValue) { queueArrangement += 1 } else if queue.sharesNoRows(with: oldValue) { queueReplacement += 1 }
             queueChanged()
         }
     }
     /// Cambia cuando la cola es otra o se ha barajado: su panel rehace entonces las filas en vez
     /// de moverlas una a una.
     private(set) var queueArrangement = 0
+    /// Changes when a long queue comes after an empty one, or the other way round, with no row in common: its panel fills the list
+    /// again, little by little.
+    private(set) var queueReplacement = 0
     /// Al acabarse la cola se sigue con música parecida.
     public var isAutoplayOn = false
     /// Cambia cuando se olvida la cuenta: lo que hay abierto con su música se cierra. El minirreproductor no

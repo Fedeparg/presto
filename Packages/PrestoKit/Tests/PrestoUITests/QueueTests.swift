@@ -44,6 +44,16 @@ private struct MiniWithSettings: View {
     var body: some View { MiniPlayerView(model: model).defaultAppStorage(settings.defaults) }
 }
 
+@MainActor @Observable
+private final class TextSize { var scale: CGFloat = 1 }
+
+private struct SizedPanel: View {
+    let player: PlayerBarModel
+    let size: TextSize
+
+    var body: some View { QueuePanel(player: player, isVisible: true).environment(\.textScale, size.scale) }
+}
+
 extension MountedTests {
     @MainActor struct QueuePanelTests {
         private func player(history: Int = 0, upcoming: Int = 6) -> PlayerBarModel {
@@ -58,6 +68,46 @@ extension MountedTests {
 
         /// La tabla no da sus filas al recorrerla entera: se mira dentro de cada una.
         private func rows(_ mounted: Mounted) -> [Mounted.Element] { mounted.views(NSTableRowView.self).flatMap(mounted.elements) }
+
+        enum LongChange: CaseIterable { case none, another, shuffled, fromNothing, textSize, textSizeWithHistory }
+
+        /// With more than 200 rows at once the system's table calls itself, and it warns that this will close the app one day.
+        @Test("A long queue goes into the list little by little, and ends up whole and by what comes next", arguments: LongChange.allCases)
+        func longQueue(change: LongChange) async {
+            let player = player(history: 0, upcoming: 0), size = TextSize()
+            func put(_ name: String, history: Int) {
+                player.queue = QueueDisplay(history: entries("\(name)h", history), upcoming: entries("\(name)u", 600), sourceTitle: "Disco")
+            }
+            if change != .fromNothing { put("a", history: change == .textSize ? 0 : 300) }
+            var counts: [Int] = []
+            let mounted = Mounted(SizedPanel(player: player, size: size), size: CGSize(width: 270, height: 500))
+            defer { mounted.close() }
+            func table() -> NSTableView? { mounted.views(NSTableView.self).first }
+            let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, CFIndex.max) { _, _ in
+                MainActor.assumeIsolated { if let rows = table()?.numberOfRows, rows != counts.last { counts.append(rows) } }
+            }
+            CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+            defer { CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes) }
+            func isWhole() -> Bool {
+                guard let table = table(), let clip = table.enclosingScrollView?.contentView else { return false }
+                let above = player.queue.history.isEmpty ? 0 : player.queue.history.count + 1
+                return table.numberOfRows == above + max(1, player.queue.upcoming.count)
+                    && table.row(at: CGPoint(x: 100, y: clip.bounds.minY + clip.contentInsets.top + 25)) == above
+            }
+            #expect(await mounted.until { isWhole() }, "\(counts)")
+            await mounted.settle()
+            if change != .none { counts = [] }
+            switch change {
+            case .none: break
+            case .another: put("b", history: 250)
+            case .shuffled: player.queue = QueueDisplay(history: player.queue.history, upcoming: player.queue.upcoming.reversed())
+            case .fromNothing: put("b", history: 0)
+            case .textSize, .textSizeWithHistory: size.scale = 1.25
+            }
+            await mounted.settle()
+            #expect(await mounted.until { isWhole() }, "\(counts)")
+            #expect(counts.first { $0 > 1 }.map { $0 <= 200 } == true, "\(counts)")
+        }
 
         @Test func whatHasPlayedSaysSo() async {
             let mounted = panel(player(history: 2, upcoming: 2), isAccessible: true)

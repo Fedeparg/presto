@@ -140,6 +140,28 @@ public struct QueueDisplay: Hashable, Sendable {
         return kept.isEmpty || zip(kept, kept.dropFirst()).lazy.filter { $0 > $1 }.count > 1
     }
 
+    /// How many rows its list takes in one go: more than 200, and the system's table calls itself. It warns that this will
+    /// close the app one day. Adding them to a list that already has rows is fine.
+    static let listLimit = 190
+
+    var isLong: Bool { history.count + upcoming.count > Self.listLimit }
+
+    /// What is around what comes next, with `listLimit` rows at most.
+    /// - Parameter isComplete: with everything that comes next.
+    func nearby(isComplete: Bool) -> QueueDisplay {
+        guard isLong else { return self }
+        let side = Self.listLimit / 2
+        return QueueDisplay(history: history.suffix(side), current: current, upcoming: isComplete ? upcoming : Array(upcoming.prefix(side)), sourceTitle: sourceTitle)
+    }
+
+    /// It is long, and its list would keep none of the rows it has for the old one. For one that is not a rearrangement.
+    func sharesNoRows(with old: QueueDisplay) -> Bool {
+        guard isLong, upcoming.isEmpty || old.upcoming.isEmpty else { return false }
+        // Usually the song has just changed, and the last one played is one place further up.
+        func has(_ last: QueueEntry?, in history: [QueueEntry]) -> Bool { last.map { last in history.last { $0.id == last.id } != nil } ?? false }
+        return !has(old.history.last, in: history) && !has(history.last, in: old.history)
+    }
+
     /// Añade entradas a «a continuación».
     public mutating func insert(_ entries: [QueueEntry], at place: QueuePlace) {
         upcoming.insert(contentsOf: entries, at: index(of: place))

@@ -713,6 +713,26 @@ struct QueueEditingTests {
         #expect(player.queueArrangement == 1)
     }
 
+    /// A long queue with nothing in common with what the list has is filled again little by little; one that moves on is not.
+    @Test func onlyALongQueueWithNothingInCommonIsAReplacement() {
+        let long = QueueDisplay(history: entries(1...2), upcoming: entries(3...300)), player = PlayerBarModel(queue: QueueDisplay())
+        player.queue = long
+        #expect(player.queueReplacement == 1)
+        player.queue.jump(to: "4")
+        player.queue.clearUpcoming()
+        player.queue.insert(entries(400...700), at: .next)
+        #expect(player.queueReplacement == 1 && player.queueArrangement == 0, "what has played is still there")
+        player.queue = QueueDisplay()
+        player.queue = QueueDisplay(upcoming: entries(1...50))
+        #expect(player.queueReplacement == 1, "it is short")
+
+        #expect(QueueDisplay(upcoming: entries(1...50)).nearby(isComplete: false).upcoming.count == 50)
+        let much = QueueDisplay(history: entries(1...300), upcoming: entries(301...900)), nearby = much.nearby(isComplete: false)
+        #expect(nearby.history.last == much.history.last && nearby.upcoming.first == much.upcoming.first)
+        #expect(nearby.history.count + 1 + nearby.upcoming.count <= 200)
+        #expect(much.nearby(isComplete: true).upcoming == much.upcoming)
+    }
+
     private func makePlayer(_ log: @escaping @MainActor (String) -> Void = { _ in }) -> PlayerBarModel {
         PlayerBarModel(
             queue: QueueDisplay(history: entries(1...2), current: entries(3...3)[0], upcoming: entries(4...8)),

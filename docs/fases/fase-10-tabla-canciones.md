@@ -32,6 +32,7 @@ El mismo banco, alternando las dos, con el Mac para ellas solas. Con 3.000 canci
 - **Un parón de 293 ms**, una sola vez, en el impulso de vuelta con 3.000. En las otras ocho pasadas de la tabla que reutiliza dibujos la vuelta más larga fue de 5 a 8 ms. Las vistas que se rehicieron son las mismas que en las demás, así que no es la tabla haciendo filas de más; la causa no se sabe. Podría tener que ver con la pausa de 404 ms que vio el dueño en la página de antes, que tampoco se ha explicado.
 - A 25.000 pt/s los fotogramas perdidos bailan mucho entre pasadas (de 0 a 37 %) con el mismo trabajo hecho: el mismo número de instrucciones y de filas dibujadas.
 - **Elegirlas todas cuesta más que antes**: con 3.000, ⌘A pasa de 11,6 a 19,1 ms, y soltarlas, de 13,5 a 22,2 (medianas; Mac sin exclusiva). Hay que volver a dibujar todas las filas a la vista, porque el texto cambia de color. Elegir una más, igual: 10,9 y 10,3.
+  - Since 0.2 the table keeps its texts laid out, and choosing them all takes 11.7 ms again (18 ms just before, same Mac; medians), and letting them go, 14.4 (20.5). Measured in dark mode, where the text is the same white either way. In light mode it goes from black to white, and the first time it still has to be laid out.
 - Ordenar y buscar entre 3.000, sin diferencia clara: unos 18 ms del hilo principal.
 
 ## 3. La memoria, y de cuántas en cuántas

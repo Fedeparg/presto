@@ -19,6 +19,8 @@ final class FakeDrag: NSObject, NSDraggingInfo {
 
     /// Lo lleva a un punto, contado desde arriba a la izquierda. Devuelve lo que se ofrece a hacer ahí.
     @discardableResult func move(x: CGFloat, y: CGFloat) async -> NSDragOperation {
+        // It starts somewhere else: by the time it gets here, the views already know.
+        await mounted.settle(3)
         location = CGPoint(x: x, y: mounted.window.frame.height - y)
         // La de más adentro, como el sistema.
         let new = mounted.views(NSView.self).last { !$0.registeredDraggedTypes.isEmpty && $0.convert($0.bounds.intersection($0.visibleRect), to: nil).contains(location) }

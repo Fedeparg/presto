@@ -1,3 +1,4 @@
+import AppKit
 import CoreTransferable
 import SwiftUI
 
@@ -38,6 +39,8 @@ final class DragBoard {
     private var isActive = false
     /// Lo que ya se ha mirado en este arrastre: se pregunta con cada movimiento del ratón.
     private var answers: [DropSpot: DropAction?] = [:]
+    /// What the queue must not change under.
+    let hold = DragHold()
 
     /// `nil` si no hay ninguno en marcha.
     var current: DragContent? { isActive ? last?.content : nil }
@@ -48,6 +51,7 @@ final class DragBoard {
         last = (source, content)
         isActive = true
         answers = [:]
+        hold.begin()
         return DragToken(id: source)
     }
 
@@ -55,6 +59,7 @@ final class DragBoard {
     func end() {
         isActive = false
         answers = [:]
+        hold.end()
     }
 
     /// `nil` si no es del último arrastre.
@@ -68,6 +73,40 @@ final class DragBoard {
         let answer = decide(current)
         answers[spot] = .some(answer)
         return answer
+    }
+}
+
+/// Something is being dragged.
+///
+/// The system's table looks for the place under the mouse only when the mouse moves, and forgets it when its rows change:
+/// with the mouse still, it then refused the drop. So the queue keeps its rows until the drag is over.
+@MainActor
+@Observable
+final class DragHold {
+    private(set) var isOn = false
+    @ObservationIgnored private var watch: Task<Void, Never>?
+    @ObservationIgnored var isButtonDown: @MainActor () -> Bool = { NSEvent.pressedMouseButtons & 1 != 0 }
+
+    fileprivate func begin() {
+        if !isOn { isOn = true }
+        watch?.cancel()
+        // Rows of a system list, and rows that are gone, do not say that their drag has ended.
+        watch = Task { [weak self] in
+            var released = 0
+            // The button is up a moment before the drop arrives.
+            while released < 3 {
+                try? await Task.sleep(for: .milliseconds(200))
+                guard let self, !Task.isCancelled else { return }
+                released = isButtonDown() ? 0 : released + 1
+            }
+            self?.end()
+        }
+    }
+
+    fileprivate func end() {
+        watch?.cancel()
+        watch = nil
+        if isOn { isOn = false }
     }
 }
 
