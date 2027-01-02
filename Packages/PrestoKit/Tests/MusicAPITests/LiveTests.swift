@@ -116,6 +116,8 @@ struct LiveTests {
         let album = try #require(try await live.fetch("álbum", .catalogAlbumPage(id: "1848167516")).data.first)
         #expect(album.copyright != nil && album.recordLabel != nil && album.releaseDate != nil)
         #expect((album.tracks?.data.count ?? 0) > 10)
+        let popularity = (album.tracks?.data ?? []).compactMap { if case .song(let song) = $0 { song.popularity } else { nil } }
+        #expect(popularity.count > 10 && popularity.allSatisfy { (0...1).contains($0) } && popularity.contains { $0 > 0.7 })
         #expect(album.views[ViewName.moreByArtist]?.page.data.isEmpty == false)
         let more = APIRequest.catalogAlbumView(id: "1848167516", view: ViewName.moreByArtist, limit: 20)
         let page = try await live.fetch("álbum/more-by-artist", more)

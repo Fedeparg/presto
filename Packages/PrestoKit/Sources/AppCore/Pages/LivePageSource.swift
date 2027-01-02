@@ -547,8 +547,11 @@ public final class LivePageSource: PageSource {
             playlist = id
         }
         guard let context = access.context else { return info }
-        if let album, let page = await InfoMapper.saved(APIRequest<Page<Album>>.catalogAlbumPage(id: album), context: context, in: cache) {
-            info = InfoMapper.adding(page, to: info, trackID: trackID)
+        if let album {
+            var page = await InfoMapper.saved(APIRequest<Page<Album>>.catalogAlbumPage(id: album), context: context, in: cache)
+            // Saved by an earlier version, and not opened since.
+            if page == nil { page = await InfoMapper.saved(APIRequest<Page<Album>>.catalogAlbumPage(id: album, popularity: false), context: context, in: cache) }
+            if let page { info = InfoMapper.adding(page, to: info, trackID: trackID) }
         }
         // El compositor también viene en la página de la playlist en la que se ha visto.
         if info.composer == nil, trackID != nil, case .track(_, .playlist(let id, false)) = target { playlist = id }

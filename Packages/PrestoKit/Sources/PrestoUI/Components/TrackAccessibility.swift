@@ -12,6 +12,7 @@ enum TrackSpeech {
         var parts: [String] = []
         if let duration = track.durationMs { parts.append(spoken(milliseconds: duration)) }
         if track.isExplicit { parts.append(L10n.explicit.text) }
+        if track.isPopular { parts.append(L10n.isPopular.text) }
         if track.isFavorite { parts.append(L10n.isFavorite.text) }
         if track.isSuggestedLess { parts.append(L10n.isSuggestedLess.text) }
         if let mark = track.mark { parts.append((mark == .paused ? L10n.paused : mark == .loading ? .loading : .playing).text) }
@@ -36,11 +37,11 @@ enum TrackSpeech {
 struct TrackSpeechFormat: FormatStyle {
     struct Input: Hashable {
         var durationMs: Int?
-        var isExplicit, isPlayable, isFavorite, isSuggestedLess: Bool
+        var isExplicit, isPopular, isPlayable, isFavorite, isSuggestedLess: Bool
         var mark: TrackMark?
 
         init(_ track: TrackRow, isFavorite: Bool, isSuggestedLess: Bool = false, mark: TrackMark?) {
-            (durationMs, isExplicit, isPlayable) = (track.durationMs, track.isExplicit, track.isPlayable)
+            (durationMs, isExplicit, isPopular, isPlayable) = (track.durationMs, track.isExplicit, track.isPopular, track.isPlayable)
             (self.isFavorite, self.isSuggestedLess, self.mark) = (isFavorite, isSuggestedLess, mark)
         }
     }
@@ -65,7 +66,7 @@ struct TrackAccessibility: ViewModifier {
     var detail: String?
     /// La añade a lo elegido o la quita, como un ⌘clic: quien no puede hacer ese gesto (VoiceOver,
     /// Control por voz, Control por botón) elige así varias que no van seguidas. `nil`: no se ofrece.
-    var toggleSelection: (() -> Void)?
+    var toggleSelection: (@MainActor () -> Void)?
 
     @Environment(RootModel.self) private var root
     @Environment(\.accessibilityVoiceOverEnabled) private var usesVoiceOver
@@ -74,41 +75,41 @@ struct TrackAccessibility: ViewModifier {
     func body(content: Content) -> some View {
         let source = root.source
         let isFavorite = source.favorites?.isFavorite(track: track.id) == true, isSuggestedLess = source.favorites?.isSuggestedLess(track: track.id) == true
+        let details = TrackSpeech.details(track, in: route, detail: detail)
+        // Everything after the first line stays in a single modifier: with another app reading the window, each one costs.
         content
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: TrackSpeech.label(track)))
             .accessibilityValue(Text(TrackSpeechFormat.Input(track, isFavorite: isFavorite, isSuggestedLess: isSuggestedLess, mark: root.player?.marks.mark(for: track.id)), format: TrackSpeechFormat()))
-            .modifier(TrackDetails(track: track, route: route, detail: detail))
+            .accessibilityCustomContent(.album, details.album.map(Text.init(verbatim:)))
+            .accessibilityCustomContent(.trackNumber, details.number.map(Text.init(verbatim:)))
             // Control por voz: basta con decir el título.
             .accessibilityInputLabels([Text(verbatim: track.title)])
-            .modifier(SelectedTrait())
             .accessibilityAction { if track.isPlayable { root.play(track, in: route) } }
-            .accessibilityActions {
-                // De la última a la primera (ver `MenuActions`).
-                if let toggleSelection { ToggleSelectionAction(action: toggleSelection) }
-                if usesVoiceOver || offersAll {
-                    MenuActions(target: .track(track, route: route), root: root, skipsPlay: true)
-                } else {
-                    // Sin preguntar aquí adónde llevan, que sería una consulta por cada fila que aparece.
-                    if route.isArtist {
-                        // Es la suya.
-                    } else if track.artists.count > 1 {
-                        ForEach(track.artists.reversed(), id: \.self) { artist in Button(L10n.goToArtist.text(artist.name)) { root.open(artist.route) } }
-                    } else if !track.artist.isEmpty {
-                        Button(L10n.goToArtist.text(track.artist)) { go { if case .goToArtist = $0 { true } else { false } } }
-                    }
-                    if track.album != nil, !route.isAlbum { Button(L10n.goToAlbum.text) { go { if case .goToAlbum = $0 { true } else { false } } } }
-                    if source.canEditLibrary, source.favorites != nil, !track.isVideo {
-                        Button((isFavorite ? L10n.removeFromFavorites : .addToFavorites).text) {
-                            source.editLibrary(.setFavorite(!isFavorite), on: .track(track, route: route))
-                        }
-                    }
-                    if LibraryTarget.track(track, route: route).isQueueable {
-                        Button(L10n.playLast.text) { source.playLast(track, in: route) }
-                        Button(L10n.playNext.text) { source.playNext(track, in: route) }
-                    }
-                }
-            }
+            .modifier(RowActions(actions: usesVoiceOver || offersAll ? nil : actions(isFavorite: isFavorite), track: track, route: route, root: root, toggleSelection: toggleSelection))
+    }
+
+    private func actions(isFavorite: Bool) -> [NamedAction] {
+        var actions: [NamedAction] = []
+        if LibraryTarget.track(track, route: route).isQueueable {
+            actions.append(NamedAction(L10n.playNext.text) { root.source.playNext(track, in: route) })
+            actions.append(NamedAction(L10n.playLast.text) { root.source.playLast(track, in: route) })
+        }
+        if root.source.canEditLibrary, root.source.favorites != nil, !track.isVideo {
+            actions.append(NamedAction((isFavorite ? L10n.removeFromFavorites : .addToFavorites).text) {
+                root.source.editLibrary(.setFavorite(!isFavorite), on: .track(track, route: route))
+            })
+        }
+        // Without asking here where they lead: that would be a query for every row that appears.
+        if track.album != nil, !route.isAlbum { actions.append(NamedAction(L10n.goToAlbum.text) { go { if case .goToAlbum = $0 { true } else { false } } }) }
+        if route.isArtist {
+            // It is their own page.
+        } else if track.artists.count > 1 {
+            for artist in track.artists { actions.append(NamedAction(L10n.goToArtist.text(artist.name)) { root.open(artist.route) }) }
+        } else if !track.artist.isEmpty {
+            actions.append(NamedAction(L10n.goToArtist.text(track.artist)) { go { if case .goToArtist = $0 { true } else { false } } })
+        }
+        return actions
     }
 
     /// Da la orden del menú, si el menú la tiene.
@@ -118,34 +119,28 @@ struct TrackAccessibility: ViewModifier {
     }
 }
 
-/// Lo que se ve en la fila y no hace falta oír en cada una: VoiceOver lo guarda en «Más contenido».
-private struct TrackDetails: ViewModifier {
+/// Apart because adding or removing it from the selection depends on whether the row is selected.
+private struct RowActions: ViewModifier {
+    /// `nil`: everything the menu has, which means asking for every row that appears. Only with VoiceOver on.
+    let actions: [NamedAction]?
     let track: TrackRow
     let route: Route
-    let detail: String?
+    let root: RootModel
+    let toggleSelection: (@MainActor () -> Void)?
+
+    @Environment(\.isRowSelected) private var isSelected
 
     func body(content: Content) -> some View {
-        let details = TrackSpeech.details(track, in: route, detail: detail)
-        content
-            .accessibilityCustomContent(.album, details.album.map(Text.init(verbatim:)))
-            .accessibilityCustomContent(.trackNumber, details.number.map(Text.init(verbatim:)))
+        let toggle = toggleSelection.map { toggle in [NamedAction((isSelected ? L10n.selectionRemove : .selectionAdd).text, run: toggle)] } ?? []
+        let element = content.accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        if let actions { element.accessibilityActions(actions + toggle) } else {
+            element.modifier(MenuActions(target: .track(track, route: route), root: root, skipsPlay: true, others: toggle))
+        }
     }
 }
 
+/// Lo que se ve en la fila y no hace falta oír en cada una: VoiceOver lo guarda en «Más contenido».
 private extension AccessibilityCustomContentKey {
     static var album: AccessibilityCustomContentKey { AccessibilityCustomContentKey(Text(verbatim: L10n.columnAlbum.text), id: "album") }
     static var trackNumber: AccessibilityCustomContentKey { AccessibilityCustomContentKey(Text(verbatim: L10n.trackNumber.text), id: "number") }
-}
-
-private struct SelectedTrait: ViewModifier {
-    @Environment(\.isRowSelected) private var isSelected
-
-    func body(content: Content) -> some View { content.accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton) }
-}
-
-private struct ToggleSelectionAction: View {
-    let action: () -> Void
-    @Environment(\.isRowSelected) private var isSelected
-
-    var body: some View { Button((isSelected ? L10n.selectionRemove : .selectionAdd).text, action: action) }
 }

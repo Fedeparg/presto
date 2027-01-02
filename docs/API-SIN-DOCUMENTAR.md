@@ -42,6 +42,22 @@ Puede cambiar sin aviso: si algo deja de ir, se repite la sonda.
 | Ponerlo detrás de otro | `POST /v1/me/library/pins/{id}?after={positionUUID del otro}` | | 202 | 0,4 s | 0,7–0,9 s | No doc. |
 | Desfijar | `DELETE /v1/me/library/pins/{id}` | | 204 | 0,3 s | 0,7 s | No doc. |
 
+### How popular each song of an album is
+
+`meta[albums:tracks]=popularity` on `GET /v1/catalog/{sf}/albums/{id}`, undocumented. Tried on 2027-01-02 with public
+albums and no user token.
+
+- It arrives in each track, next to its attributes: `relationships.tracks.data[].meta.popularity`, for songs and music
+  videos. About 40 bytes per track before compression; no difference in time.
+- From 0 to 1, relative to the album: the most played one has 1. In the nine albums looked at, 1 to 5 songs passed 0.7.
+- **Apple marks what is above 0.7** (strictly), and only in albums. Both the parameter and the limit are in the code of
+  music.apple.com, whose playlists ask for `contributors` in that place instead.
+- `/albums/{id}/tracks`, where a long album continues, needs the same parameter again. There, `meta=popularity` and
+  `meta[songs]=popularity` are accepted and bring nothing.
+- It does not arrive with `meta[playlists:tracks]` in a playlist, `meta[artists:top-songs]` or `meta[songs]` in an
+  artist, nor `meta` or `meta[songs]` in a song or in an artist's top songs: 200, without the value.
+- Not tried: the library routes (`/v1/me/library/albums/{id}`).
+
 ## No funciona
 
 | Llamada | Responde |

@@ -69,6 +69,7 @@ enum Recipes {
         case .album(let id, let library):
             return CollectionRecipe(
                 head: library ? .libraryAlbum(id: id) : .catalogAlbumPage(id: id),
+                formerHead: library ? nil : .catalogAlbumPage(id: id, popularity: false),
                 freshness: library ? libraryFreshness : catalogFreshness,
                 embeddedTracks: \.tracks,
                 render: DisplayMapper.album

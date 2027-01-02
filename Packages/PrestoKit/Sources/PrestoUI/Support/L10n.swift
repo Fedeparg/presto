@@ -113,6 +113,8 @@ enum L10n: String, CaseIterable {
     case emptyPage = "status.empty"
     case updating = "status.updating"
     case explicit = "status.explicit"
+    /// One of the most played songs of its album.
+    case isPopular = "status.popular"
     case playbackPosition = "status.playbackPosition"
     case playing = "status.playing"
     case paused = "status.paused"

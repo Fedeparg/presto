@@ -332,6 +332,7 @@ import Testing
         #expect(album.artists?.data.first?.name == "ROSALÍA")
         guard case .song(let song)? = album.tracks?.data.last else { Issue.record("no es una canción"); return }
         #expect(song.trackNumber == 2 && song.discNumber == 1)
+        #expect(song.popularity == nil, "this answer did not ask for it")
         #expect(album.viewOrder == [ViewName.otherVersions, ViewName.relatedVideos, ViewName.moreByArtist, ViewName.appearsOn, ViewName.youMightAlsoLike])
         #expect(album.views[ViewName.moreByArtist]?.title == "More by ROSALÍA")
         #expect(album.views[ViewName.youMightAlsoLike]?.page.data.map(\.name) == ["VERANO SAUDADE - EP", "EUSEXUA"])
@@ -339,9 +340,21 @@ import Testing
 
         let single: Album = try single("album-detail-single")
         #expect(single.isSingle)
+        guard case .song(let only)? = single.tracks?.data.first else { Issue.record("not a song"); return }
+        #expect(only.popularity == 1)
         #expect(single.upc == "00602508574665", "los ceros de delante son parte del código")
         #expect(single.views[ViewName.otherVersions]?.page.data.first?.name == "Blinding Lights - EP")
         #expect(single.views["audio-extras"]?.title == "More to Hear")
+    }
+
+    /// Made up. A value that is not a number is as if it were missing: the song is still there.
+    @Test(arguments: [(#""meta": {"popularity": 0.25},"#, 0.25), (#""meta": {"popularity": 0},"#, 0), (#""meta": {},"#, nil), (#""meta": {"popularity": "high"},"#, nil), ("", nil)] as [(String, Double?)])
+    func popularity(meta: String, expected: Double?) throws {
+        let json = #"{"id": "1", "type": "songs", \#(meta) "attributes": {"name": "Uno", "artistName": "Ana"}}"#
+        let song = try MusicAPIDecoder.decode(Song.self, from: Data(json.utf8))
+        #expect(song.popularity == expected && song.name == "Uno")
+        let video = try MusicAPIDecoder.decode(MusicVideo.self, from: Data(json.replacingOccurrences(of: #""songs""#, with: #""music-videos""#).utf8))
+        #expect(video.popularity == expected && video.name == "Uno")
     }
 
     @Test func playlistPage() throws {

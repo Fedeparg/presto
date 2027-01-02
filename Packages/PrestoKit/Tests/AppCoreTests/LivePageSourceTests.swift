@@ -243,6 +243,48 @@ final class FakeAppleMusic: Sendable {
         #expect(states.last?.content?.cardTitles == ["Álbum 100"])
     }
 
+    private func albumPage(popularity: Double?) -> [String: Any] {
+        var song = Sample.song("11", library: false)
+        if let popularity { song["meta"] = ["popularity": popularity] }
+        return Sample.page([Sample.album("10", library: false, relationships: ["tracks": Sample.page([song])])])
+    }
+
+    private func marks(_ content: PageContent?) -> [Bool]? {
+        if case .detail(_, let tracks, _)? = content { tracks.map(\.isPopular) } else { nil }
+    }
+
+    /// An album saved before popularity was asked for opens as it was, and gets its marks when the new answer arrives.
+    /// Without a network, it stays.
+    @Test(arguments: [true, false]) func anAlbumSavedWithoutPopularityStillOpens(hasNetwork: Bool) async throws {
+        let store = LocalStore.inMemory(), route = Route.album(id: "10", library: false), answer = Sample.data(albumPage(popularity: 1))
+        try store.state.set(testContext, for: .apiContext)
+        let former = RawRequest(APIRequest<Page<Album>>.catalogAlbumPage(id: "10", popularity: false), context: testContext)
+        try await store.responses.store(Sample.data(albumPage(popularity: nil)), forKey: former.cacheKey)
+        let server = StubServer { url, _ in
+            if !hasNetwork { return .offline }
+            return url.path == "/v1/me/storefront" ? .json(Sample.storefront) : .init(body: answer)
+        }
+        let access = makeAccess(server, store: store)
+        let source = LivePageSource(access: access, cache: store.responses, library: makeLibrary(store, access: access))
+        #expect(marks(source.cachedState(for: route)?.content) == [false])
+        let last = await collect(source.states(for: route)) { !$0.isRefreshing }.last
+        #expect(marks(last?.content) == [hasNetwork])
+    }
+
+    /// The parameter is not documented: if Apple stops taking it, the album opens without marks.
+    @Test func anAlbumOpensIfPopularityIsRejected() async throws {
+        let store = LocalStore.inMemory(), answer = Sample.data(albumPage(popularity: nil))
+        try store.state.set(testContext, for: .apiContext)
+        let server = StubServer { url, _ in
+            if url.path == "/v1/me/storefront" { return .json(Sample.storefront) }
+            return url.query?.contains("popularity") == true ? .init(status: 400) : .init(body: answer)
+        }
+        let access = makeAccess(server, store: store)
+        let source = LivePageSource(access: access, cache: store.responses, library: makeLibrary(store, access: access))
+        let last = await collect(source.states(for: .album(id: "10", library: false))) { !$0.isRefreshing }.last
+        #expect(marks(last?.content) == [false] && last?.errorMessage == nil)
+    }
+
     /// Los parámetros de Inicio no están documentados: si Apple los rechaza, se pide como en la 0.1. Un problema de
     /// sesión o de red no se arregla así, y se dice.
     @Test(arguments: [(400, true), (404, true), (401, false), (429, false), (500, false)])

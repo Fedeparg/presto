@@ -165,11 +165,11 @@ public struct APIParameter: Hashable, Sendable {
     }
 
     /// Lo que también vale para una lista que cuelga del recurso pedido: qué campos se quieren de
-    /// cada tipo y las relaciones con tipo (`include[songs]`).
+    /// cada tipo y las relaciones con tipo (`include[songs]`). Also typed `meta`: the rest of a long album needs it again.
     var isInheritedByNestedPage: Bool {
         switch Self.base(name) {
         case "fields", "omit", "format", "art", "l", "platform": true
-        case "include", "extend": name.hasSuffix("]")
+        case "include", "extend", "meta": name.hasSuffix("]")
         default: false
         }
     }

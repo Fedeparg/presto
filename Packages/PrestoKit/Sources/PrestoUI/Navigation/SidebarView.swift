@@ -210,16 +210,13 @@ private struct PinActions: ViewModifier {
 
     func body(content: Content) -> some View {
         content.modifier(DragActions {
-            if root.source.canEditLibrary, let index = root.sidebar.pins.firstIndex(where: { $0.id == pin.id }) {
-                // De la última a la primera (ver `MenuActions`).
-                ForEach(LibraryMoves(at: index, of: root.sidebar.pins.count).each.reversed(), id: \.self) { button(.movePin($0)) }
-                button(.unpin(PinKind(pin.target)))
-            }
+            guard root.source.canEditLibrary, let index = root.sidebar.pins.firstIndex(where: { $0.id == pin.id }) else { return [] }
+            return [action(.unpin(PinKind(pin.target)))] + LibraryMoves(at: index, of: root.sidebar.pins.count).each.map { action(.movePin($0)) }
         })
     }
 
-    private func button(_ command: MenuCommand) -> some View {
-        Button(command.title.text) { root.perform(command, on: pin.target) }
+    private func action(_ command: MenuCommand) -> NamedAction {
+        NamedAction(command.title.text) { root.perform(command, on: pin.target) }
     }
 }
 

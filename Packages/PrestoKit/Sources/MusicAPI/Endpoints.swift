@@ -289,9 +289,12 @@ extension APIRequest where Response == Page<Album> {
 
     /// Página de un álbum del catálogo con canciones y pie: más del artista, también te puede
     /// gustar, otras versiones, dónde aparece y vídeos.
+    ///
+    /// - Parameter popularity: how popular each song is within the album. Without it, the request made before.
     public static func catalogAlbumPage(
         id: String,
-        views: [String] = [ViewName.moreByArtist, ViewName.youMightAlsoLike, ViewName.otherVersions, ViewName.appearsOn, ViewName.relatedVideos]
+        views: [String] = [ViewName.moreByArtist, ViewName.youMightAlsoLike, ViewName.otherVersions, ViewName.appearsOn, ViewName.relatedVideos],
+        popularity: Bool = true
     ) -> Self {
         var fields = FieldSet.cards
         // Del propio álbum hacen falta fecha, sello, copyright y reseña, y `fields` valdría para
@@ -302,6 +305,7 @@ extension APIRequest where Response == Page<Album> {
         for type in ["fields[songs]", "fields[music-videos]"] { fields[type, default: ""] += ",trackNumber,discNumber" }
         fields["fields[artists]"] = "name,url"
         fields.merge(FieldSet.trackArtists) { $1 }
+        if popularity { fields["meta[albums:tracks]"] = "popularity" }
         return Self(path: APIPath.catalog("albums", id), parameters: merge(web, withoutExtras, fields, query(["include": "tracks,artists", "views": list(views)])))
     }
 
