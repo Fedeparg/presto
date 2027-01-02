@@ -16,6 +16,8 @@ In music, *presto* means very fast. This is a native client that works the way t
 
 <sub>Medians on one MacBook Pro with M1 Pro, December 31, 2026, nothing playing. [How it was measured, and where Presto loses](#performance)</sub>
 
+**[Download Presto 0.2](https://github.com/Fedeparg/presto/releases/download/v0.2.0/Presto-0.2.0.zip)** · [How to open it the first time](#install) · [What is new](CHANGELOG.md)
+
 An independent project: not made, sponsored or endorsed by Apple. You need your own Apple Music subscription.
 
 English · [Español](README.es.md)
@@ -23,13 +25,13 @@ English · [Español](README.es.md)
 ![macOS 26+](https://img.shields.io/badge/macOS-26%2B-555555)
 ![Swift 6](https://img.shields.io/badge/Swift-6-555555)
 [![MIT License](https://img.shields.io/badge/License-MIT-555555)](LICENSE)
-[![Version 0.1.0 beta](https://img.shields.io/badge/Version-0.1.0_beta-555555)](CHANGELOG.md)
+[![Version 0.2.0 beta](https://img.shields.io/badge/Version-0.2.0_beta-555555)](CHANGELOG.md)
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/capturas/en/home-dark.png"><img src="docs/assets/capturas/en/home-light.png" alt="The Home page in Presto"></picture>
 
 </div>
 
-> **Presto 0.1 is a beta: the first public version, in early development.** Expect rough edges.
+> **Presto 0.2 is a beta, in early development.** Expect rough edges.
 > The project is open to suggestions: [open an issue](../../issues) with ideas, bugs or comparisons with Music.
 
 ## Why Presto
@@ -99,21 +101,21 @@ The method and the full tables are in [docs/COMPARATIVA.md](docs/COMPARATIVA.md)
 
 ## What it does
 
-- **Catalog:** Home, New, Radio, and album, playlist and artist pages.
+- **Catalog:** Home, New, Radio, and album, playlist and artist pages, with a dot beside the popular songs of an album, and concerts near you if you turn them on.
 - **Your library:** songs, albums, artists, playlists and music videos, kept in a local database so they open without waiting for the
   network. Sort a list, find something in the page you are looking at, and select several songs at once.
 - **Search** in all of Apple Music or only in your library.
 - **Player:** queue with history, shuffle, repeat, volume and live radio. Autoplay, for when the queue ends, and an experimental crossfade
-  are there too, both off until you turn them on.
+  are there too, both off until you turn them on. Library Mix picks songs of yours that go well together.
 - **Synced lyrics** that fill in progressively, word by word when Apple provides that timing, with translation and pronunciation when it
   has them. In a side panel or the full window.
 - **Moving artwork** on albums, playlists and artists that have it.
 - **Music videos** in their own window.
-- **Mini player** with its own lyrics and queue.
+- **Now Playing** over the page or in its own window, and a **mini player** with its own lyrics and queue.
 - **Library editing:** add and remove music, favorites, Suggest Less, pins, playlist folders; create, rename, reorder and delete playlists; drag
   and drop. **It is on from the start, and changes reach your Apple Music account and all your devices.** You can turn it off in Settings.
 - **Get Info** for songs, albums, playlists and music videos, with song credits, and stations created from a song or an artist.
-- **Settings:** account, text size, moving artwork, crossfade, library changes, and which windows stay in front.
+- **Settings:** account, text size, moving artwork, crossfade, concerts, library changes, updates, and which windows stay in front.
 - **Accessibility:** VoiceOver labels and actions, keyboard control, adjustable text size, Reduce Motion.
 - **English and Spanish**, following the system language.
 
@@ -121,13 +123,13 @@ The method and the full tables are in [docs/COMPARATIVA.md](docs/COMPARATIVA.md)
 
 Presto has been tried on **one Mac, with one account, on macOS 27.3**. There are automated tests for all of the above, but most of them use made-up data.
 
-- **With a real account:** playback, the queue, crossfade, lyrics with translation, one music video, adding and removing an album, and creating, editing
-  and deleting playlists. Favorites and adding single songs worked with an earlier build and were not repeated. The sound was checked by what the system's player reports, **not by ear**.
-- **From the app, only with made-up data or not at all:** autoplay, created stations, credits, Suggest Less, pins, folders, drag and drop, reordering playlists,
-  signing out and switching accounts, and VoiceOver by ear.
-- **Known problem:** the window can freeze for up to 1.7 seconds when one song gives way to the next, mostly if you have opened the queue. The music does not stop.
+- **With a real account:** playback, the queue, autoplay, crossfade, lyrics with translation, one music video, adding and removing an album, creating, editing
+  and deleting playlists, signing out and back in, and updating from one version to the next. Some of it was tried with 0.1 and not repeated. Gaps between songs, the crossfade and the timing of the
+  lyrics were checked by what the system's player reports, **not by ear**.
+- **From the app, only with made-up data or not at all:** created stations, credits, Suggest Less, pins, folders, drag and drop into playlists, reordering playlists,
+  Library Mix, concerts, switching to another account, and VoiceOver by ear.
 
-The full list of limits is in [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
+The full list of limits is in [docs/releases/0.2.0.md](docs/releases/0.2.0.md).
 
 ## What it does not do
 
@@ -142,7 +144,7 @@ The full list of limits is in [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 You need a Mac with **Apple silicon**, **macOS 26 or later** and an Apple Music subscription, signed in to the Music app on that Mac.
 It has only been tested on macOS 27.3.
 
-1. Download `Presto-0.1.0.zip` from [Releases](../../releases), where it is marked as a pre-release, and open it to unzip it.
+1. Download [`Presto-0.2.0.zip`](https://github.com/Fedeparg/presto/releases/download/v0.2.0/Presto-0.2.0.zip) and open it to unzip it.
 2. Move `Presto.app` to your Applications folder.
 3. Open it. macOS will block it, because the app is **not notarized by Apple**: that requires a paid developer account,
    which this project does not have. Close the warning without moving the app to the Trash.
@@ -150,7 +152,7 @@ It has only been tested on macOS 27.3.
    about Presto. The button is there for about an hour after you tried to open the app.
 5. macOS warns you once more: confirm that you want to open it, and enter your login password. You only have to do this once, unless you download another version by hand.
 6. Presto explains that it needs access to Apple Music, and macOS asks for your permission. Without it, it cannot show your library or
-   play anything. macOS asks again with each new version.
+   play anything. If you come from 0.1, macOS asks again.
 
 Not notarized means that Apple has not checked this app for malicious software. Do this only if you trust where you
 downloaded it from; Apple explains the steps and the risk [here](https://support.apple.com/guide/mac-help/mh40616/mac). If you would rather not, build it
