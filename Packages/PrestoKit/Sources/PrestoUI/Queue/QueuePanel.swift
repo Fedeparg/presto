@@ -116,12 +116,10 @@ private struct QueueList: View {
         let textScale: CGFloat
     }
 
-    /// How much of a long queue the list has. What comes next goes in first, and then what has been played: both at once make the
-    /// table call itself too. See `QueueDisplay.listLimit`.
-    private enum Reach { case nearby, upcoming, all }
-    @State private var reach: Reach
+    /// How much of a long queue the list has. See `QueueDisplay.listLimit`.
+    @State private var reach: QueueDisplay.Reach
 
-    private static func start(of queue: QueueDisplay) -> Reach { queue.isLong ? .nearby : .all }
+    private static func start(of queue: QueueDisplay) -> QueueDisplay.Reach { queue.isLong ? .nearby : .all }
 
     private var wanted: Filling { Filling(arrangement: shown.arrangement, replacement: shown.replacement, textScale: textScale) }
 
@@ -137,7 +135,7 @@ private struct QueueList: View {
 
     private struct Contents: Equatable {
         let queue: QueueDisplay
-        let reach: Reach
+        let reach: QueueDisplay.Reach
     }
 
     private final class Scroll {
@@ -193,7 +191,7 @@ private struct QueueList: View {
                 await withCheckedContinuation { done in AfterCommit.run { done.resume() } }
                 try? await Task.sleep(for: .milliseconds(17))
                 if Task.isCancelled { return }
-                reach = reach == .nearby ? .upcoming : .all
+                reach = shown.queue.reach(after: reach)
             }
         }
     }

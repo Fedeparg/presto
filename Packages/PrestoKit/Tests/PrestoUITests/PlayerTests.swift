@@ -731,6 +731,16 @@ struct QueueEditingTests {
         #expect(nearby.history.last == much.history.last && nearby.upcoming.first == much.upcoming.first)
         #expect(nearby.history.count + 1 + nearby.upcoming.count <= 200)
         #expect(much.nearby(isComplete: true).upcoming == much.upcoming)
+
+        // One step less when everything on one side is already in the list.
+        func steps(history: Int, upcoming: Int) -> [QueueDisplay.Reach] {
+            let queue = QueueDisplay(history: entries(1...1000).suffix(history), upcoming: entries(1001...2000).suffix(upcoming))
+            var steps = [queue.reach(after: .nearby)]
+            while steps.last != .all, steps.count < 5 { steps.append(queue.reach(after: steps.last!)) }
+            return steps
+        }
+        #expect(steps(history: 0, upcoming: 600) == [.all] && steps(history: 95, upcoming: 600) == [.all] && steps(history: 600, upcoming: 50) == [.all])
+        #expect(steps(history: 96, upcoming: 96) == [.upcoming, .all] && much.nearby(isComplete: false).upcoming.count == 95)
     }
 
     private func makePlayer(_ log: @escaping @MainActor (String) -> Void = { _ in }) -> PlayerBarModel {
